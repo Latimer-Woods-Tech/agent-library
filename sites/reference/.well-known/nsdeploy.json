@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "shelf_reference",
+      "front_man": "front_man",
+      "aliases": [
+        "shelf_reference",
+        "front_man"
+      ],
+      "url": "shelf_reference"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

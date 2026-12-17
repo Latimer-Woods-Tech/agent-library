@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Library Desk</title>
+  <meta name="description" content="One desk for several agent-site shelves: find what they lend, borrow for free, and keep signed slips that return themselves.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <div class="banner" role="note">Demo: the shelves below are demo sites. Loans are free and nothing is ever charged.</div>
+  <header class="top">
+    <h1>Agent Library Desk</h1>
+    <p class="tag">Ask once, borrow from any shelf. Each shelf asks you to confirm in its own window, signs a slip, and takes the item back at its due time. No name, email or account.</p>
+  </header>
+  <main>
+    <section aria-labelledby="shelves-h">
+      <h2 id="shelves-h">Shelves on this desk</h2>
+      <ul id="shelf-list" class="plain"></ul>
+    </section>
+
+    <section aria-labelledby="loans-h">
+      <h2 id="loans-h">Your slips</h2>
+      <p class="note">Each slip here was checked against its shelf's published key. Slips stay only in this browser tab.</p>
+      <ul id="desk-loans" class="plain"></ul>
+      <p id="desk-status" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask the Agent Library</h2>
+      <p>Say what you need. The assistant asks the shelves what fits, borrows the item from its shelf after you confirm in that shelf's window, and keeps the signed slip here.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+  <footer><p>Agent Library by Latimer + Woods Tech, LLC. MIT licensed. Reference demo.</p></footer>
+</body>
+</html>

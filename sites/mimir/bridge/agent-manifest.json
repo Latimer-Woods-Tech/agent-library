@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "shelf_mimir"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

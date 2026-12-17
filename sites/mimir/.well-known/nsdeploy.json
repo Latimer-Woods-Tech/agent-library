@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "shelf_mimir",
+      "front_man": "front_man",
+      "aliases": [
+        "shelf_mimir",
+        "front_man"
+      ],
+      "url": "shelf_mimir"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

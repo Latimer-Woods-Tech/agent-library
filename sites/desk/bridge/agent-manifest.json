@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "library_desk"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

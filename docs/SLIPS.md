@@ -1,0 +1,27 @@
+# Signed loan slips: trust model
+
+## What a slip is
+`checkout` and `borrow_item` return `{slip_id, item_id, issuer_origin, terms_version, terms_hash, issued_at, due_at}` plus `key_id` and `signature`. The signature is Ed25519 over `agentlibrary-slip/v1` + newline + the JSON of those seven fields in that fixed order (see `sites/desk/slips.js`). `terms_hash` is the SHA-256 of the shelf's whole catalog and terms, so changing either retires every slip.
+
+`slip_id` is `s_<due time, base36 seconds>_<first 6 of terms_hash>_<first 8 of sha256(terms_hash|due|item)>`, so a shelf can tell from the id alone whether a loan has ended or the terms changed, without storage.
+
+## Where the key lives
+- Public key: each shelf publishes it as a JWK in the `slips` block of its own `/agent-manifest.json`, with `key_id`, `issuer_origin`, `terms_version`, `terms_hash` and `signed_through`.
+- Signing key (secret): only in `.keys/<shelf>.private.jwk`, gitignored, created by `node scripts/gen-demo-keys.mjs` (mode 0600). No public file, shard, manifest or test holds it.
+
+## How a static shelf signs
+The shelves are static and hold no secret key. `gen-demo-keys.mjs` precomputes one signature per lendable item per 30-minute window for 45 days (`sites/<shelf>/slips/<UTC day>.json`). A slip is deterministic for a window and item, so the shelf looks its signature up. A window with no published signature is refused (`slip_unavailable`); the shelf never lends unsigned. Reference-only items have no slips at all.
+
+## What the desk checks (WebCrypto)
+In order: signature present (`unsigned`), every field present, issuer origin is one of the desk's shelves (`unknown_issuer`), key readable (`key_unavailable`), signature valid under the shelf's published key (`bad_signature`), terms hash equal to the shelf's current one (`terms_changed`), not past `due_at` (`loan_ended`). Only `verified` slips are kept; a forgery is reported as such before anything else.
+
+## Where loans live
+- The shelf keeps this browser's loans in its own origin's `localStorage` (the page and its bridge window share it), max 3, pruned when due. That is what makes `already_on_loan`, `loan_limit` and the renewal window work.
+- The desk keeps copies of verified slips in `sessionStorage`, for this tab only.
+- Nothing about the visitor crosses sites: the desk sends a shelf an item id, and gets back a slip.
+
+## What this does and does not prove
+- It proves the slip came from whoever controls the shelf origin's manifest, was not altered, was made under the shelf's current terms, and is not past due.
+- It does not stop a visitor from clearing the shelf's storage to reset their loan count: a limit kept in the borrower's browser is a courtesy, not enforcement. Real enforcement needs a server, which this static demo does not have.
+- The shards are public, so anyone can read a valid slip for any future window. That is intended: a slip is a signed loan record, not a secret, and opening an item gives only its public card.
+- Placeholder origins (`*.agentlibrary.example`) are replaced, and slips re-signed, by `scripts/build-deployment.mjs`.

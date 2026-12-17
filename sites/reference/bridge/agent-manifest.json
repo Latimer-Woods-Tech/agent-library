@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "shelf_reference"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

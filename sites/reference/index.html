@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference shelf (Agent Library demo)</title>
+  <meta name="description" content="A shelf in the Agent Library demo that lends small public-domain reference tables as free, time-limited, signed loans.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <div class="banner" role="note" id="shelf-notice">Demo shelf. Loans are free and nothing is ever charged.</div>
+  <header class="top">
+    <h1 id="shelf-name">Reference shelf</h1>
+    <p class="tag">Borrow a reference table for an hour. It returns itself. Some items stay in the reading room.</p>
+  </header>
+  <main>
+    <section aria-labelledby="terms-h">
+      <h2 id="terms-h">Loan terms</h2>
+      <dl class="facts">
+        <dt>Loan length</dt><dd id="terms-period"></dd>
+        <dt>Loans</dt><dd id="terms-limit"></dd>
+        <dt>Renewals</dt><dd id="terms-renew"></dd>
+        <dt>Cost</dt><dd id="terms-billing"></dd>
+        <dt>Privacy</dt><dd id="terms-privacy"></dd>
+        <dt>Terms version</dt><dd id="terms-version"></dd>
+        <dt>Catalog and terms hash (SHA-256)</dt><dd id="terms-hash" class="mono"></dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="loans-h">
+      <h2 id="loans-h">Your loans (<span id="loan-count">0</span>)</h2>
+      <ul id="loan-list" class="plain"></ul>
+      <div id="shelf-status" role="status" aria-live="polite" hidden></div>
+      <pre id="opened-item" hidden></pre>
+    </section>
+
+    <section aria-labelledby="catalog-h">
+      <h2 id="catalog-h">On this shelf</h2>
+      <ul id="catalog-list" class="plain catalog"></ul>
+    </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask the Reference shelf</h2>
+      <p>Ask what this shelf lends and on what terms, borrow an item for free until its due time, or open, renew or return your loans. Demo shelf: nothing is charged.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+  <footer><p>Part of the Agent Library demo by Latimer + Woods Tech, LLC. MIT licensed. Every item on this shelf is public-domain fact or text.</p></footer>
+</body>
+</html>

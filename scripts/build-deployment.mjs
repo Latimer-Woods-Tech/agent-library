@@ -1,0 +1,136 @@
+// Builds the three Agent Library sites for their public HTTPS origins, in a new folder, without
+// touching sites/. Modelled on the agentic-web repo's examples/build_marrow_point_deployment.mjs.
+// Run from the repo root (Node.js 22 or newer):
+//   node scripts/build-deployment.mjs <new-output-directory> --skill <agentify-website skill dir>
+//        --desk <host> --mimir <host> --reference <host> [--from YYYY-MM-DD] [--days N]
+//
+// For each site it copies the folder, swaps every placeholder origin (https://*.agentlibrary.example)
+// for the real host, re-signs the shelves' slips for the real issuer origin (the signature
+// covers the origin, so the placeholder slips would not verify), rebuilds the network files
+// and writes a _headers file with the CORS and sandbox rules. Each output folder is named by its
+// host: publish its contents at the root of https://<host>/, including .well-known/.
+import { execFileSync } from "node:child_process";
+import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+
+const sites = [
+  { id: "desk", network: "library_desk", placeholder: "https://desk.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "library_desk.hocon", "links.json", "desk_logic.js"] },
+  { id: "mimir", network: "shelf_mimir", placeholder: "https://mimir.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_mimir.hocon", "bridge/borrow-window.js"] },
+  { id: "reference", network: "shelf_reference", placeholder: "https://reference.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_reference.hocon", "bridge/borrow-window.js"] },
+];
+
+// Test folders and source-only files stay out of the published roots.
+const SKIP = new Set(["tests"]);
+
+/**
+ * Reads the command line into options.
+ *
+ * :param argv: The arguments after the script name.
+ * :return: The options, or null when they are incomplete.
+ */
+function parseArgs(argv) {
+  const [destination, ...rest] = argv;
+  const options = { destination: destination, hosts: {}, signArgs: [] };
+  for (let i = 0; i < rest.length; i += 2) {
+    const key = rest[i];
+    const value = rest[i + 1];
+    if (!value) return null;
+    if (key === "--skill") options.skill = path.resolve(value);
+    else if (["--desk", "--mimir", "--reference"].includes(key)) options.hosts[key.slice(2)] = value.replace(/^https:\/\//, "").replace(/\/$/, "");
+    else if (key === "--from" || key === "--days") options.signArgs.push(key, value);
+    else return null;
+  }
+  const complete = destination && !destination.startsWith("--") && options.skill && sites.every((site) => options.hosts[site.id]);
+  return complete ? options : null;
+}
+
+/**
+ * The _headers rules for one site: CORS on the public agent files, a locked-down sandbox worker.
+ *
+ * :param network: The network name.
+ * :return: The _headers file contents.
+ */
+function deploymentHeaders(network) {
+  const publicFiles = [
+    "/agent-manifest.json",
+    `/${network}.network.json`,
+    "/links.json",
+    "/agent-mcp.json",
+    "/.well-known/nsdeploy.json",
+    "/.well-known/nsdeploy-agent.json",
+  ];
+  return publicFiles.map((file) => `${file}\n  Access-Control-Allow-Origin: *\n`).join("") +
+    "/runtime/sandbox-worker.js\n" +
+    "  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'\n";
+}
+
+/**
+ * Copies one site into the output folder and swaps the placeholder origins.
+ *
+ * :param output: The output folder.
+ * :param site: The site entry.
+ * :param hosts: The real host of each site, by id.
+ */
+async function copySite(output, site, hosts) {
+  const source = path.join(ROOT, "sites", site.id);
+  const target = path.join(output, site.id);
+  await cp(source, target, { recursive: true, filter: (file) => !SKIP.has(path.basename(file)) });
+  for (const file of site.rewrite) {
+    let contents = await readFile(path.join(target, file), "utf8");
+    for (const peer of sites) {
+      contents = contents.replaceAll(peer.placeholder, `https://${hosts[peer.id]}`);
+    }
+    if (contents.includes(".agentlibrary.example")) {
+      throw new Error(`${site.id}/${file} still names a .agentlibrary.example origin`);
+    }
+    await writeFile(path.join(target, file), contents);
+  }
+}
+
+/**
+ * Rebuilds one copied site's network files, then drops the HOCON source and adds _headers.
+ *
+ * :param output: The output folder.
+ * :param site: The site entry.
+ * :param skill: The agentify-website skill folder.
+ */
+async function finishSite(output, site, skill) {
+  const target = path.join(output, site.id);
+  const hocon = path.join(target, `${site.network}.hocon`);
+  const builder = path.join(skill, "scripts", "build_network.mjs");
+  execFileSync(process.execPath, [builder, hocon, "--manifest", path.join(target, "agent-manifest.json")], { stdio: "inherit" });
+  await rm(hocon);
+  await writeFile(path.join(target, "_headers"), deploymentHeaders(site.network));
+}
+
+const options = parseArgs(process.argv.slice(2));
+if (!options) {
+  console.error("Usage: node scripts/build-deployment.mjs <new-output-directory> --skill <skill dir> --desk <host> --mimir <host> --reference <host> [--from YYYY-MM-DD] [--days N]");
+  process.exitCode = 2;
+} else {
+  const output = path.resolve(options.destination);
+  try {
+    await mkdir(output);
+    for (const site of sites) {
+      await copySite(output, site, options.hosts);
+    }
+    // Slips first: they change each shelf's manifest, which the network build copies into bridge/.
+    execFileSync(process.execPath, [
+      path.join(ROOT, "scripts", "gen-demo-keys.mjs"),
+      "--sites-dir", output,
+      "--origin-mimir", `https://${options.hosts.mimir}`,
+      "--origin-reference", `https://${options.hosts.reference}`,
+      ...options.signArgs,
+    ], { stdio: "inherit" });
+    for (const site of sites) {
+      await finishSite(output, site, options.skill);
+      await rename(path.join(output, site.id), path.join(output, options.hosts[site.id]));
+    }
+    console.log(`Agent Library site roots are ready in ${output}`);
+  } catch (error) {
+    console.error(`Deployment build failed: ${error.message}`);
+    process.exitCode = 1;
+  }
+}

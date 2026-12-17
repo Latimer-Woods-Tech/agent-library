@@ -1,0 +1,97 @@
+{
+  "brand": "Reference Shelf Assistant",
+  "networks": [
+    {
+      "name": "shelf_reference",
+      "front_man": "front_man",
+      "hocon": "./shelf_reference.network.json",
+      "description": "Lend small public-domain reference tables as free, time-limited, signed loans: browse, borrow, open, renew and return.",
+      "tags": [
+        "agentified-website",
+        "agent-library"
+      ],
+      "sample_queries": [
+        "What tables do you have about space or chemistry?",
+        "Borrow the planets table for an hour.",
+        "Can I borrow the Constitution's preamble?",
+        "Open my loan and show me the rows."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only. Other sites may call this shelf's network; it calls no partners."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "shelf_reference",
+    "front_man": "front_man",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#2f6b3a"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "shelf_reference",
+        "front_man": "front_man",
+        "aliases": [
+          "shelf_reference",
+          "front_man"
+        ],
+        "url": "shelf_reference"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_catalog",
+      "get_loan_terms",
+      "checkout",
+      "borrow_item",
+      "open_item",
+      "renew_loan",
+      "return_item"
+    ]
+  },
+  "slips": {
+    "protocol": "agentlibrary-slip/v1",
+    "alg": "Ed25519",
+    "issuer_origin": "https://reference.agentlibrary.example",
+    "key_id": "5de2fad2daa08cf6",
+    "public_key_jwk": {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "zPB5aS3_rrjY7kM60j_6KYQLd5TorwwbyyNxiAcKZ3Y"
+    },
+    "terms_version": "2026-12-17.1",
+    "terms_hash": "57d154e7f4de2899cfdde7471bcfecc75f71a5f2656e7f43e429e1b73ce0ad10",
+    "signed_through": "2027-01-30",
+    "note": "Demo slips: signed ahead of time from a gitignored key. See docs/SLIPS.md."
+  }
+}

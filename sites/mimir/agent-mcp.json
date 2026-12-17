@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "shelf_mimir",
+  "front_man": "front_man",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

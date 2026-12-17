@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "networks": {
+    "library_desk": {
+      "shelf_mimir": "https://mimir.agentlibrary.example/shelf_mimir",
+      "shelf_reference": "https://reference.agentlibrary.example/shelf_reference"
+    }
+  }
+}

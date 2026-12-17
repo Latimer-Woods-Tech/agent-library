@@ -1,0 +1,79 @@
+{
+  "brand": "Agent Library Desk Assistant",
+  "networks": [
+    {
+      "name": "library_desk",
+      "front_man": "library_desk",
+      "hocon": "./library_desk.network.json",
+      "description": "One desk for several agent-site shelves: find what they lend, borrow an item for free (each shelf confirms in its own window), and keep the signed slips with their due times.",
+      "tags": [
+        "agentified-website",
+        "agent-library"
+      ],
+      "sample_queries": [
+        "I need something that makes a QR code. Can I borrow one?",
+        "What do the shelves have about planets?",
+        "Borrow the metric prefixes table and the chart service.",
+        "Borrow Send SMS and text my friend."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://mimir.agentlibrary.example",
+    "https://reference.agentlibrary.example"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the shelf sites in allowed_peers, after the visitor agrees, plus page-local actions. Placeholder origins: replace before deploy."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "library_desk",
+    "front_man": "library_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#7a4b1c"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "library_desk",
+        "front_man": "library_desk",
+        "aliases": [
+          "library_desk"
+        ],
+        "url": "library_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_desk",
+      "record_loan"
+    ]
+  }
+}
