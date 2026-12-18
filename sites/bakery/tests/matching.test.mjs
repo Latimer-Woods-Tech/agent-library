@@ -1,0 +1,98 @@
+// Matching a standing request to tonight's lots: kind, diet tags and allergens are checked
+// in code from the donor's own catalog, never guessed from a title. Written against whatever
+// catalog the site has, so the kitchen and bakery share it byte for byte.
+// Run from the site folder: node --test "tests/*.test.mjs"
+import assert from "node:assert/strict";
+import test from "node:test";
+
+const { Library, MemoryStore } = await import("../library.js");
+const { Requests } = await import("../requests.js");
+const { Stock } = await import("../stock.js");
+let clock = Date.parse("2026-12-20T18:00:00Z");
+Library.now = () => clock;
+Library.storage = new MemoryStore();
+Stock.plan = null;
+const FROM = "https://shelter.example";
+const UNTIL = new Date(clock + 3 * 3600000).toISOString();
+const ITEMS = Library.CATALOG.items;
+const LENT = Library.itemIds().filter((id) => !ITEMS[id].reference_only);
+const ALL_KINDS = Requests.RULES.takes;
+
+/**
+ * The ids that fit a fresh card with these needs.
+ */
+function fitsFor(needs) {
+  const left = Requests.leave({ takes: ALL_KINDS, portions: 10, until: UNTIL, ...needs }, FROM);
+  assert.equal(left.ok, true, left.reason);
+  return Requests.fits(left.card);
+}
+
+test("every released lot says what it contains, from the kitchen's own fixed list", () => {
+  for (const id of LENT) {
+    assert.ok(Array.isArray(ITEMS[id].contains), `${id} has no contains list`);
+    for (const c of ITEMS[id].contains) {
+      assert.ok(Requests.RULES.avoids.includes(c), `${id} contains "${c}", which a card can't name`);
+    }
+  }
+  for (const h of Library.TERMS.handles ?? []) {
+    assert.ok(Requests.RULES.avoids.includes(h), `the kitchen handles "${h}", which a card can't name`);
+  }
+});
+
+test("a lot containing what a card avoids never fits, and one the kitchen handles says may_contain", () => {
+  for (const avoid of Requests.RULES.avoids) {
+    const fits = fitsFor({ avoid: [avoid] });
+    for (const fit of fits) {
+      assert.ok(!ITEMS[fit.item_id].contains.includes(avoid), `${fit.item_id} contains ${avoid} but fit`);
+      assert.equal(fit.may_contain?.includes(avoid) ?? false, (Library.TERMS.handles ?? []).includes(avoid), `${fit.item_id} may_contain for ${avoid}`);
+    }
+    const expected = LENT.filter((id) => !ITEMS[id].contains.includes(avoid)).sort();
+    assert.deepEqual(fits.map((f) => f.item_id).sort(), expected, `avoid ${avoid}`);
+  }
+  assert.ok(fitsFor({}).every((fit) => !fit.may_contain), "no avoid, no trace warning");
+});
+
+test("a diet needs its tag on the lot: a title that sounds vegan isn't enough", () => {
+  for (const diet of Requests.RULES.diets) {
+    const fits = fitsFor({ diet: [diet] });
+    assert.deepEqual(fits.map((f) => f.item_id).sort(), LENT.filter((id) => ITEMS[id].tags.includes(diet)).sort(), diet);
+  }
+  const both = fitsFor({ diet: ["vegan"], avoid: ["wheat"] });
+  assert.ok(both.every((f) => ITEMS[f.item_id].tags.includes("vegan") && !ITEMS[f.item_id].contains.includes("wheat")));
+});
+
+test("a lot with no contains list never fits a card that avoids anything", () => {
+  const id = LENT[0];
+  const saved = ITEMS[id].contains;
+  delete ITEMS[id].contains;
+  try {
+    assert.ok(!fitsFor({ avoid: ["sesame"] }).some((f) => f.item_id === id), "unknown contents is not 'none'");
+    assert.ok(fitsFor({}).some((f) => f.item_id === id), "it still fits a card with no allergies");
+  } finally {
+    ITEMS[id].contains = saved;
+  }
+});
+
+test("needs off the fixed lists are refused, not dropped, and the card keeps what was asked", () => {
+  for (const bad of [{ diet: ["halal"] }, { avoid: ["nuts"] }, { avoid: "peanuts" }, { diet: [""] }]) {
+    const left = Requests.leave({ takes: ["hot"], portions: 10, until: UNTIL, ...bad }, FROM);
+    assert.equal(left.code, "bad_request", JSON.stringify(bad));
+    assert.match(left.reason, /ask the kitchen/);
+  }
+  const left = Requests.leave({ takes: ["cold"], portions: 10, until: UNTIL, diet: ["vegan", "vegan"], avoid: ["peanuts", "tree_nuts"] }, FROM);
+  assert.deepEqual([left.card.diet, left.card.avoid], [["vegan"], ["peanuts", "tree_nuts"]]);
+  assert.deepEqual([Requests.offersFor(FROM).request.diet, Requests.offersFor(FROM).request.avoid], [["vegan"], ["peanuts", "tree_nuts"]]);
+});
+
+test("a card past its until time is deleted from the donor's storage, not just hidden", () => {
+  fitsFor({ avoid: ["celery"] });
+  assert.match(Library.store().getItem(Requests.KEY), /celery/);
+  const saved = clock;
+  clock = Date.parse(UNTIL) + 1;
+  try {
+    assert.deepEqual(Requests.active(), []);
+    assert.doesNotMatch(Library.store().getItem(Requests.KEY), /celery/);
+  } finally {
+    clock = saved;
+  }
+});

@@ -17,6 +17,9 @@ import { Stock } from "./stock.js";
 // --- REQUEST RULES ---------------------------------------------------------------------
 const RULES = {
   takes: ["hot", "cold", "shelf-stable"],
+  // A card may need every lot to carry these tags, and avoid lots that contain these.
+  diets: ["vegetarian", "vegan"],
+  avoids: ["milk", "eggs", "wheat", "soy", "peanuts", "tree_nuts", "fish", "shellfish", "sesame", "celery", "mustard", "pork"],
   max_cards: 5,
   max_portions: 500,
   max_hours_ahead: 24,
@@ -37,7 +40,8 @@ export class Requests {
   static keyStore = globalThis.indexedDB ? Custody.browserKeyStore("donor") : Custody.memoryKeyStore();
 
   /**
-   * Read the cards still open, leaving out those past their until time.
+   * Read the cards still open. A card past its until time is deleted, not just hidden, so a
+   * receiver's needs aren't kept longer than it asked.
    *
    * :return: The cards, oldest first.
    */
@@ -49,7 +53,12 @@ export class Requests {
       saved = [];
     }
     const nowMs = Library.now();
-    return (Array.isArray(saved) ? saved : []).filter((card) => Date.parse(card?.until) > nowMs);
+    const all = Array.isArray(saved) ? saved : [];
+    const open = all.filter((card) => Date.parse(card?.until) > nowMs);
+    if (open.length !== all.length) {
+      Requests.save(open);
+    }
+    return open;
   }
 
   /**
@@ -68,12 +77,15 @@ export class Requests {
   /**
    * Leave or replace the caller's card. A receiver has one card per donor.
    *
-   * :param args: takes, portions, min_minutes_left and until.
+   * :param args: takes, portions, min_minutes_left, until, and optionally diet (tags every lot
+   *     must carry) and avoid (what no lot may contain).
    * :param from: The caller's exact origin, from the bridge, never from the arguments.
    * :return: {ok: true, card} or {ok: false, code, reason}.
    */
   static leave(args, from) {
     const takes = Array.isArray(args?.takes) ? [...new Set(args.takes)] : [];
+    const diet = Array.isArray(args?.diet) ? [...new Set(args.diet)] : [];
+    const avoid = Array.isArray(args?.avoid) ? [...new Set(args.avoid)] : [];
     const portions = args?.portions;
     const minutes = args?.min_minutes_left ?? 0;
     const untilMs = Date.parse(args?.until);
@@ -83,6 +95,9 @@ export class Requests {
     }
     if (!takes.length || takes.some((t) => !RULES.takes.includes(t))) {
       return { ok: false, code: "bad_request", reason: `takes must list some of: ${RULES.takes.join(", ")}.` };
+    }
+    if ((args?.diet !== undefined && !Array.isArray(args.diet)) || diet.some((d) => !RULES.diets.includes(d)) || (args?.avoid !== undefined && !Array.isArray(args.avoid)) || avoid.some((a) => !RULES.avoids.includes(a))) {
+      return { ok: false, code: "bad_request", reason: `diet may list: ${RULES.diets.join(", ")}. avoid may list: ${RULES.avoids.join(", ")}. Anything else, ask the kitchen by phone: this card can't promise it.` };
     }
     if (!Number.isInteger(portions) || portions < 1 || portions > RULES.max_portions || !Number.isInteger(minutes) || minutes < 0) {
       return { ok: false, code: "bad_request", reason: `portions must be 1 to ${RULES.max_portions}, and min_minutes_left a whole number of minutes.` };
@@ -94,17 +109,20 @@ export class Requests {
     if (others.length >= RULES.max_cards) {
       return { ok: false, code: "requests_full", reason: `${Library.CATALOG.shelf} already holds ${RULES.max_cards} standing requests. Try again after one ends.` };
     }
-    const card = { from: from, takes: takes, portions: portions, min_minutes_left: minutes, until: new Date(untilMs).toISOString(), left_at: new Date(nowMs).toISOString(), offers: [] };
+    const card = { from: from, takes: takes, diet: diet, avoid: avoid, portions: portions, min_minutes_left: minutes, until: new Date(untilMs).toISOString(), left_at: new Date(nowMs).toISOString(), offers: [] };
     Requests.save([...others, card]);
     return { ok: true, card: card, note: `${Library.CATALOG.shelf} will see which lots fit until ${card.until}. Ask again for offers.` };
   }
 
   /**
-   * The lots that fit a card now: released, on hand, of a kind it takes, and safe for long enough.
-   * A half counts when the whole lot would be more than the card asks for.
+   * The lots that fit a card now: released, on hand, of a kind it takes, carrying every diet
+   * tag it needs, containing nothing it avoids, and safe for long enough. A lot that may
+   * carry traces of what the card avoids (the donor handles it) still fits, with
+   * may_contain saying so: the receiver decides. A lot whose catalog entry has no contains
+   * list never fits a card that avoids anything.
    *
    * :param card: A card.
-   * :return: A list of {item_id, title, portions, part_of, due_at}.
+   * :return: A list of {item_id, title, portions, part_of, due_at, may_contain}.
    */
   static fits(card) {
     const nowMs = Library.now();
@@ -114,11 +132,16 @@ export class Requests {
       if (item.reference_only || Library.availability(id) || !item.tags?.some((tag) => card.takes.includes(tag))) {
         continue;
       }
+      const avoid = card.avoid ?? [];
+      if ((card.diet ?? []).some((d) => !item.tags.includes(d)) || (avoid.length && (!Array.isArray(item.contains) || item.contains.some((c) => avoid.includes(c))))) {
+        continue;
+      }
       const dueAt = Library.slots(id)[0].due_at;
       if ((Date.parse(dueAt) - nowMs) / 60000 < card.min_minutes_left) {
         continue;
       }
-      fits.push({ item_id: id, title: item.title, portions: item.preview?.portions ?? null, ...(item.part_of ? { part_of: item.part_of } : {}), due_at: dueAt });
+      const traces = (Library.TERMS.handles ?? []).filter((a) => avoid.includes(a));
+      fits.push({ item_id: id, title: item.title, portions: item.preview?.portions ?? null, ...(item.part_of ? { part_of: item.part_of } : {}), due_at: dueAt, ...(traces.length ? { may_contain: traces } : {}) });
     }
     return fits;
   }
@@ -155,7 +178,8 @@ export class Requests {
       return { ok: false, code: "no_request", reason: `No open standing request from ${args?.from}.` };
     }
     if (!Requests.fits(card).some((fit) => fit.item_id === args.item_id)) {
-      return { ok: false, code: "does_not_fit", reason: `That lot doesn't fit the request from ${card.from}: it takes ${card.takes.join(", ")} with at least ${card.min_minutes_left} minutes of safe time left.` };
+      const needs = [card.diet?.length ? `only ${card.diet.join(" and ")}` : "", card.avoid?.length ? `nothing containing ${card.avoid.join(", ")}` : ""].filter(Boolean).join(", ");
+      return { ok: false, code: "does_not_fit", reason: `That lot doesn't fit the request from ${card.from}: it takes ${card.takes.join(", ")}${needs ? ` (${needs})` : ""} with at least ${card.min_minutes_left} minutes of safe time left.` };
     }
     const check = Library.checkCheckout({ item_id: args.item_id, slot: args.slot ?? 0 });
     return check.ok ? { ok: true, card: card, check: check } : check;
@@ -248,6 +272,6 @@ export class Requests {
   static offersFor(from) {
     const card = Requests.active().find((c) => c.from === from);
     const offers = card ? Requests.live(card) : [];
-    return { ok: true, shelf: Library.CATALOG.shelf, request: card ? { takes: card.takes, portions: card.portions, min_minutes_left: card.min_minutes_left, until: card.until } : null, offers: offers, custody: offers.map((ticket) => card.custody?.[ticket.slip_id] ?? null), withdrawn: card?.withdrawn ?? [] };
+    return { ok: true, shelf: Library.CATALOG.shelf, request: card ? { takes: card.takes, diet: card.diet ?? [], avoid: card.avoid ?? [], portions: card.portions, min_minutes_left: card.min_minutes_left, until: card.until } : null, offers: offers, custody: offers.map((ticket) => card.custody?.[ticket.slip_id] ?? null), withdrawn: card?.withdrawn ?? [] };
   }
 }

@@ -46,7 +46,7 @@ class BridgeActions {
   static leaveRequestAction() {
     return {
       name: "leave_request",
-      description: `Leave a standing request with ${Library.CATALOG.shelf}, replacing your earlier one: the kinds of food you take, portions, the least safe time you need, and until when. The person approves it in a window on ${Library.CATALOG.shelf}'s site. The card names your site, never a person. The kitchen sees which lots fit and may offer one; ask get_offers later. Returns ok true with the card, or ok false with a reason.`,
+      description: `Leave a standing request with ${Library.CATALOG.shelf}, replacing your earlier one: the kinds of food you take, any diet every lot must meet and anything it must not contain, portions, the least safe time you need, and until when. The person approves it in a window on ${Library.CATALOG.shelf}'s site. The card names your site, never a person. The kitchen sees which lots fit and may offer one; ask get_offers later. Returns ok true with the card, or ok false with a reason.`,
       effect: "write",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,
@@ -56,6 +56,8 @@ class BridgeActions {
         required: ["takes", "portions", "until"],
         properties: {
           takes: { type: "array", minItems: 1, maxItems: Requests.RULES.takes.length, items: { type: "string", enum: Requests.RULES.takes } },
+          diet: { type: "array", maxItems: Requests.RULES.diets.length, items: { type: "string", enum: Requests.RULES.diets }, description: "Tags every lot must carry. Leave out when the visitor named no diet." },
+          avoid: { type: "array", maxItems: Requests.RULES.avoids.length, items: { type: "string", enum: Requests.RULES.avoids }, description: "What no lot may contain. Include every allergy the visitor names; never drop one. A lot that may carry traces still fits, marked may_contain." },
           portions: { type: "integer", minimum: 1, maximum: Requests.RULES.max_portions },
           min_minutes_left: { type: "integer", minimum: 0, maximum: 1440, description: "The least safe time a lot must have left when offered." },
           until: { type: "string", minLength: 20, maxLength: 30, description: `ISO time the request ends, within ${Requests.RULES.max_hours_ahead} hours.` },

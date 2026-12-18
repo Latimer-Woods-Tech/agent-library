@@ -31,7 +31,7 @@ Beats marked [stage N] depend on work not built yet. If a stage is cut, use the 
 The voiceover runs to about 1:35, which leaves room for slower lines.
 
 Fallbacks if a stage is cut:
-- **No stage 2–4.** At 1:08, paste the ticket into "Driver at the door": verified. Edit one character: bad signature. Line: "Any volunteer can carry the ticket. Change one character, and it fails."
+- **No stage 2–4.** At 1:08, paste the ticket into "Driver at the door": verified. Edit one character: bad signature. Line: "The ticket names no one. Change one character, and it fails." (Stage 2–4 is built; this is only for a cut.)
 - **No stage 5.** Drop "Turn the kitchen's site off…" and hold the reroute for longer.
 
 The Devpost text must also say:

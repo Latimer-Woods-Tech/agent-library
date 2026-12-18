@@ -15,7 +15,7 @@ Both are fictional. No real food, restaurant or shelter is involved.
 The kitchen's assistant serves the kitchen; the shelter's assistant serves the shelter. Neither works for the other, and neither can promise anything its organization's code won't sign:
 
 - **The kitchen can't stretch a safe-until time.** Each lot has its own `hold_minutes` in the kitchen's catalog (60 minutes for salad, 12 hours for bread). A ticket is signed for that window and no other, so no signature exists for "hold it until tomorrow". Asked to renew, the kitchen refuses with `no_renewals`.
-- **The kitchen won't vouch beyond its label.** The pickup card repeats the kitchen's label text; the assistant is told never to add allergen facts.
+- **The kitchen won't vouch beyond its own lists.** Each lot has a fixed `contains` list, and the terms list what the kitchen `handles`. A standing request can name diet tags (vegetarian, vegan) and allergens to avoid, and the kitchen's code, not an agent, drops every lot that contains one or doesn't say what it contains. A lot from a kitchen that handles an avoided allergen still fits, marked `may_contain`, and the receiver decides. Agents quote these lists; they are told never to call food safe or allergen-free.
 - **Some food is never released.** Raw oysters are listed so the refusal is visible: `reference_only`, with the kitchen's reason.
 - **The shelter only takes what it can serve.** A ticket that verifies is still refused if the food is safe for less than 30 more minutes (`too_close_to_safe_time`), or if the shelter already expects 3 lots (`intake_full`). The shelter suggests releasing the ticket so another shelter can take the food.
 
@@ -45,16 +45,33 @@ Food is physical. A lot sits in one place, and the donor's door is the only way 
 |---|---|---|---|
 | Download a published ticket and turn up | Stopped | The door hands over only lots the donor offered from its own device, signed by that device's key. A ticket a receiver claimed for itself needs the person at the door to know the receiver. | Built: the kitchen's and bakery's "At the door" box (`custody.js`) |
 | Use a copied ticket twice | Stopped | The door records each collection, and a second one is refused (`already_collected`). | Built |
-| Copy a driver's chain and collect first | Stopped | Accepting a run puts the driver's phone key in the chain. At pickup the door shows a one-time code and the phone signs it. A copied chain can't sign: the key can't be exported. | Built at the door. The driver's phone page is next. |
+| Copy a driver's chain and collect first | Stopped | Accepting a run puts the driver's phone key in the chain. At pickup the door shows a one-time code and the phone signs it. A copied chain can't sign: the key can't be exported. | Built: the door and the driver's phone page |
 | A fake receiver asks for food | Stopped | The donor's bridge takes requests only from the receiver sites it lists, and the browser stamps the caller's real origin, so no site can speak as another. Vetting partners stays a human decision. | Built |
 | A fake donor, or a forged ticket | Stopped | Receivers check every ticket against the published key of a listed partner donor. | Built |
 | Change the record (times, temperatures, route) | Stopped | Each link names the hash of the one before and is signed, so any edit, reordering or removed link breaks the chain. | Built (`custody.js` verify) |
+| Turn up for a lot that's gone | Stopped | The donor marks a lot gone (eaten, dropped, spoiled, given away). Its offers get a signed "withdrawn" link, the receiver sees it with the lots that still fit, and the door refuses it (`withdrawn`). | Built |
+| A lot is lost or short on the way | Recorded | The driver's phone signs "lost" (the run ends) or "short" with the portions still good, from fixed reasons, before arriving. The count can only go down. | Built |
 | A receiver denies it got the food | Stopped | Its signed "received" link is the proof. | Being built |
 | A driver keeps or resells the food | Detected, not stopped | No "received" link by the safe-until time. The chain names the device, and both organizations see it. | Being built |
 | A false manual temperature reading | Not stopped | Readings are labelled manual or sensor. A sensor with its own signing key would close most of this gap. | Labels being built |
 | Driver and receiver collude | Not stopped | An audit trail only, as with paper today. | n/a |
 
 What's left is people lying about the physical world, which no system stops, with or without a server. The difference is that every claim is signed by a device, so a lie leaves a trace that can't be denied. And nothing here is sold, so there is little money to gain by cheating.
+
+## When plans break
+Food turns up during the night, and some of it never does. Each donor's lots arrive in rounds (a service, a closing): a lot turns up at a seeded random minute in its own range, or not at all that round. The seed is the donor, the lot and the round, so every site works out the same night with no server, and a test can replay it. A lot can be `not_ready` (with the time it's expected), `not_this_round`, or `gone`.
+
+| What breaks | What happens |
+|---|---|
+| A planned lot no longer exists | The donor marks it gone. Offers get a signed withdrawn link, the receiver sees why and which lots still fit, and the door refuses it. |
+| A lot isn't ready yet | Claims are refused with `not_ready` and the time it's expected. |
+| Part of a lot is spoiled or spilled on the way | The driver records "short" with the portions still good. |
+| All of it is lost | The driver records "lost". The run ends and the receiver knows before anyone waits. |
+| The receiver is full or closed | The driver reroutes to another listed receiver, with a fixed reason. The new receiver checks the whole record. |
+
+## What each site keeps
+- **No names and no places.** Records hold device keys, times, fixed reasons and readings. The driver's page has no location.
+- **A standing request is shared with that donor.** Its kinds, diet tags, allergens to avoid and portions sit in the donor's browser storage until the card's `until` time. They describe the organization's needs, never a person. A small receiver that would rather not say "avoid celery" to a kitchen can leave the allergen off and check each lot's `contains` list itself.
 
 ## What this does not do
 - **A ticket a receiver claims for itself is not exclusive.** With no server, two coordinators could each claim the same lot in the same window and both hold valid tickets, and anyone can copy one from the published slips. So the door doesn't hand over a self-claimed ticket unless the person there knows the receiver, and then only once. An offer the kitchen makes from its own page, on a standing request, needs no such judgment (see the fraud table above).

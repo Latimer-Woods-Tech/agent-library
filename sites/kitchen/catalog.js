@@ -10,6 +10,9 @@
 // lot hot or chilled until the slot, and the safe time counts from the slot's start (the
 // demo's rule, not food-safety advice). A lot with part_of is a share of that lot, signed
 // on its own, so a receiver that needs less can claim half and leave half for someone else.
+//
+// contains lists the allergens (and pork) in a lot, in the words requests.js matches on, so
+// a receiver's "avoid" is checked by code, not read from the label by an agent.
 export const CATALOG = {
   shelf: "Juniper Row Kitchen",
   reference_notice: "Demo: Juniper Row Kitchen is a fictional restaurant. Nothing here is real food, and nothing is charged.",
@@ -20,7 +23,7 @@ export const CATALOG = {
     note: "Fictional lots written for this demo.",
   },
   terms: {
-    terms_version: "2026-12-18.4",
+    terms_version: "2026-12-19.1",
     // A claim is a lease: collect by issued_at + 45 minutes (never after safe-until), or the
     // ticket goes back to the kitchen and the lot can be claimed again.
     lease_minutes: 45,
@@ -33,7 +36,9 @@ export const CATALOG = {
     privacy: "No name, email or account. Tickets are kept only in this browser, on the kitchen's own site.",
     later_slots: "Some lots can be claimed for a later 30-minute slot, up to the number of slots the kitchen holds them for. The ticket can be used from its slot's start.",
     shares: "Some lots can also be claimed as a half. A whole lot and a half of it can't be held together.",
-    bearer: "Any driver holding the ticket can collect the lot: the ticket, not the person, is what the kitchen checks.",
+    bearer: "Only the phone that accepted the run collects the lot: at the door it signs a one-time code, so a copied ticket or record gets nothing. The kitchen checks the phone, never the person.",
+    // Allergens this kitchen handles anywhere, so any lot may carry traces of them.
+    handles: ["milk", "eggs", "wheat", "soy", "peanuts", "tree_nuts", "fish", "shellfish", "sesame"],
   },
   words: { loan: "pickup ticket", loans: "pickup tickets", borrow: "Claim", ended: "the lot's safe-until time has passed" },
   items: {
@@ -41,6 +46,7 @@ export const CATALOG = {
       title: "Roasted vegetable trays",
       summary: "Six covered pans of roasted root vegetables from dinner prep, about 40 portions. Hot-held.",
       tags: ["hot", "vegetarian", "vegan", "40 portions"],
+      contains: [],
       hold_minutes: 120,
       reference_only: false,
       slots_ahead: 2,
@@ -56,6 +62,7 @@ export const CATALOG = {
       title: "Roasted vegetable trays, half 1 of 2",
       summary: "Three of the six pans of roasted root vegetables, about 20 portions. Hot-held.",
       tags: ["hot", "vegetarian", "vegan", "20 portions"],
+      contains: [],
       part_of: "roast-veg",
       hold_minutes: 120,
       reference_only: false,
@@ -72,6 +79,7 @@ export const CATALOG = {
       title: "Roasted vegetable trays, half 2 of 2",
       summary: "Three of the six pans of roasted root vegetables, about 20 portions. Hot-held.",
       tags: ["hot", "vegetarian", "vegan", "20 portions"],
+      contains: [],
       part_of: "roast-veg",
       hold_minutes: 120,
       reference_only: false,
@@ -88,6 +96,7 @@ export const CATALOG = {
       title: "Chicken and rice",
       summary: "Braised chicken thighs over rice, about 30 portions. Hot-held.",
       tags: ["hot", "meat", "30 portions"],
+      contains: ["soy", "wheat"],
       hold_minutes: 90,
       reference_only: false,
       slots_ahead: 1,
@@ -103,6 +112,7 @@ export const CATALOG = {
       title: "Day's bread",
       summary: "Twenty-five loaves baked this morning. Keeps well.",
       tags: ["shelf-stable", "vegetarian", "25 loaves"],
+      contains: ["wheat", "milk"],
       hold_minutes: 720,
       reference_only: false,
       slots_ahead: 4,
@@ -118,6 +128,7 @@ export const CATALOG = {
       title: "Green salad",
       summary: "Undressed mixed greens with dressing on the side, about 20 portions. Chilled.",
       tags: ["cold", "vegetarian", "20 portions"],
+      contains: ["eggs", "mustard"],
       hold_minutes: 60,
       reference_only: false,
       preview: {
@@ -132,6 +143,7 @@ export const CATALOG = {
       title: "Raw oysters",
       summary: "Left over from the raw bar.",
       tags: ["raw", "shellfish"],
+      contains: ["shellfish"],
       reference_only: true,
       reference_reason: "The kitchen never releases raw shellfish: it can't vouch for how it's kept once it leaves the kitchen.",
       preview: {
