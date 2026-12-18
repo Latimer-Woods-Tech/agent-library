@@ -15,13 +15,16 @@ export const CATALOG = {
     note: "Fictional lots written for this demo.",
   },
   terms: {
-    terms_version: "2026-12-18.1",
+    terms_version: "2026-12-18.2",
+    // A claim is a lease: collect by issued_at + 45 minutes (never after safe-until), or the
+    // ticket goes back to the kitchen and the lot can be claimed again.
+    lease_minutes: 45,
     max_renewals: 0,
     renew_within_minutes: 0,
     no_renewal_reason: "Food safety time can't be extended. A ticket ends at the lot's safe-until time, and no signature exists for a later one.",
     max_loans: 2,
     billing: "None. Surplus is donated; nothing is charged or paid.",
-    returns: "A ticket ends at its safe-until time. Release it early if no driver can go, so the lot can go to someone else.",
+    returns: "Collect the lot by the ticket's pickup-by time (45 minutes after its slot starts), or the ticket goes back to the kitchen. Release it early if no driver can go, so the lot can go to someone else.",
     privacy: "No name, email or account. Tickets are kept only in this browser, on the kitchen's own site.",
     bearer: "Any driver holding the ticket can collect the lot: the ticket, not the person, is what the kitchen checks.",
   },

@@ -46,6 +46,8 @@ Library.SHARDS.clear();
 // The shelf's items, from its own catalog.
 const ITEM_IDS = Library.itemIds();
 const LENDABLE = ITEM_IDS.filter((id) => !Library.CATALOG.items[id].reference_only);
+// A lot the site never releases, such as the kitchen's raw oysters.
+const NOT_RELEASED = ITEM_IDS.find((id) => Library.CATALOG.items[id].reference_only);
 const REFERENCE_ONLY = ITEM_IDS.filter((id) => Library.CATALOG.items[id].reference_only);
 
 // Page scripts touch the DOM when they load, so give them a stand-in first.
@@ -325,8 +327,8 @@ class ShelfSiteTest {
       }
     }
     assert.equal(instructions.includes("Partner tools ask another site's assistant"), callsPartner, "Keep {partner_rules} exactly when the front agent calls a partner site.");
-    assert.ok(instructions.includes("This kitchen cannot:"), "The grounding rules lose the line that lists what the kitchen cannot do.");
-    assert.ok(instructions.includes("You work for the kitchen"), "The kitchen's agent must say whom it serves.");
+    assert.match(instructions, /This (kitchen|bakery) cannot:/, "The grounding rules lose the line that lists what the site cannot do.");
+    assert.match(instructions, /You work for the (kitchen|bakery)/, "The site's agent must say whom it serves.");
   }
 
   /**
@@ -608,7 +610,11 @@ class ShelfSiteTest {
     Library.saveLoans([]);
     const slot = Library.windowStart(NOW);
     const seen = new Set();
-    for (const id of LENDABLE.slice(0, Library.TERMS.max_loans)) {
+    // Lots with different hold times come first, so the check covers more than one.
+    const holds = new Set();
+    const varied = LENDABLE.filter((id) => !holds.has(Library.CATALOG.items[id].hold_minutes) && holds.add(Library.CATALOG.items[id].hold_minutes));
+    const picked = [...varied, ...LENDABLE.filter((id) => !varied.includes(id))];
+    for (const id of picked.slice(0, Library.TERMS.max_loans)) {
       const minutes = Library.CATALOG.items[id].hold_minutes;
       assert.ok(minutes > Library.TERMS.slip_window_minutes, `${id} must stay safe longer than one ticket slot.`);
       const result = await Library.checkout({ item_id: id });
@@ -636,7 +642,8 @@ class ShelfSiteTest {
     Library.saveLoans([]);
     const first = await Library.checkout({ item_id: LENDABLE[0] });
     try {
-      clock = Date.parse(first.slip.due_at) - 5 * 60000;
+      // Inside the pickup lease and before safe-until: still no renewal.
+      clock = Date.parse(first.slip.pickup_by) - 5 * 60000;
       const refused = await Library.renew({ slip_id: first.slip.slip_id });
       assert.equal(refused.code, "no_renewals");
       assert.equal(refused.reason, Library.TERMS.no_renewal_reason);
@@ -647,7 +654,36 @@ class ShelfSiteTest {
   }
 
   /**
-   * The bridge shares claim_lot only with the shelter's exact origin, in the kitchen's own
+   * A claim is a lease. The ticket carries pickup_by (issued_at plus the terms' lease, never
+   * after safe-until). After it, the door check refuses not_collected and the ticket drops
+   * out of this browser's list, so the lot can be claimed again.
+   */
+  static async testLease() {
+    clock = NOW;
+    Library.saveLoans([]);
+    const first = await Library.checkout({ item_id: LENDABLE[0] });
+    try {
+      assert.equal(first.ok, true);
+      const lease = Date.parse(first.slip.issued_at) + Library.TERMS.lease_minutes * 60000;
+      assert.equal(first.slip.pickup_by, new Date(Math.min(lease, Date.parse(first.slip.due_at))).toISOString());
+      clock = Date.parse(first.slip.pickup_by) - 60000;
+      const open = await Library.openItem({ slip_id: first.slip.slip_id, signature: first.slip.signature });
+      assert.equal(open.ok, true);
+      assert.equal(open.pickup_by, first.slip.pickup_by);
+      clock = Date.parse(first.slip.pickup_by);
+      assert.ok(clock < Date.parse(first.slip.due_at), "The lease should end before safe-until for this lot.");
+      const late = await Library.openItem({ slip_id: first.slip.slip_id, signature: first.slip.signature });
+      assert.equal(late.code, "not_collected");
+      assert.equal(Library.loans().length, 0);
+      assert.equal(Library.checkCheckout({ item_id: LENDABLE[0] }).ok, true);
+    } finally {
+      clock = NOW;
+      Library.saveLoans([]);
+    }
+  }
+
+  /**
+   * The bridge shares claim_lot only with the two receivers' exact origins, in the kitchen's own
    * window, and refuses a lot the kitchen never releases.
    */
   static async testBridgeClaimCallers() {
@@ -657,13 +693,13 @@ class ShelfSiteTest {
     assert.equal(definition.effect, "irreversible");
     assert.equal(definition.availability, "bridge");
     assert.equal(definition.confirmsInWindow, true);
-    assert.deepEqual(definition.callerOrigins, ["https://shelter.agentlibrary.example"]);
+    assert.deepEqual(definition.callerOrigins, ["https://shelter.agentlibrary.example", "https://pantry.agentlibrary.example"]);
     assert.deepEqual(BorrowWindow.CALLERS, definition.callerOrigins);
     clock = NOW;
     Library.saveLoans([]);
-    const refused = definition.execute({ item_id: "raw-oysters" }, { callerOrigin: definition.callerOrigins[0] });
+    const refused = definition.execute({ item_id: NOT_RELEASED }, { callerOrigin: definition.callerOrigins[0] });
     assert.equal(refused.code, "reference_only");
-    assert.match(refused.reason, /never releases raw shellfish/);
+    assert.ok(refused.reason.includes(Library.CATALOG.items[NOT_RELEASED].reference_reason), refused.reason);
     assert.deepEqual(Library.loans(), []);
   }
 
@@ -736,7 +772,8 @@ class ShelfSiteTest {
     Library.saveLoans([]);
     const result = await Library.checkout({ item_id: LENDABLE[0] });
     assert.equal(result.ok, true, result.reason);
-    const dueMs = Date.parse(result.slip.due_at);
+    // An uncollected ticket goes back at pickup_by, which comes before safe-until.
+    const dueMs = Date.parse(result.slip.pickup_by);
     try {
       clock = dueMs - 1;
       assert.equal(Library.loans().length, 1);
@@ -871,10 +908,11 @@ test("a call the shelf would refuse opens no dialog", ShelfSiteTest.testRefusedC
 test("a browser holds at most two pickup tickets", ShelfSiteTest.testLoanLimit);
 test("each lot's ticket is safe until its own hold time", ShelfSiteTest.testSafeUntilIsPerLot);
 test("a ticket cannot be renewed or extended, by any tool", ShelfSiteTest.testNoRenewal);
-test("the bridge shares claim_lot only with the shelter's exact origin", ShelfSiteTest.testBridgeClaimCallers);
+test("the bridge shares claim_lot only with the shelter's and the fridge's exact origins", ShelfSiteTest.testBridgeClaimCallers);
+test("a ticket nobody collects by pickup_by goes back to the kitchen", ShelfSiteTest.testLease);
 test("show_pickup shows a good ticket and refuses a bad signature or a lot past safe until", ShelfSiteTest.testOpenItem);
 test("a pickup ticket verifies against the manifest key, and a tampered one does not", ShelfSiteTest.testSlipVerifies);
-test("loans return themselves at their due time", ShelfSiteTest.testLoansReturnThemselves);
+test("an uncollected ticket returns itself at pickup_by", ShelfSiteTest.testLoansReturnThemselves);
 test("the public catalog shows the reading room only for reference-only items", ShelfSiteTest.testReadingRoomOnlyForReferenceItems);
 test("the bridge's get_lots leaves out your_loans", ShelfSiteTest.testBridgeCatalogOmitsLoans);
 test("BorrowWindow.start refuses a reference-only item at once without touching document", ShelfSiteTest.testBorrowWindowRefusesReferenceOnly);

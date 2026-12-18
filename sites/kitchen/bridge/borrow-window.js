@@ -13,11 +13,13 @@ import { Library } from "../library.js";
  */
 export class BorrowWindow {
   /**
-   * The sites allowed to claim through this window, as exact origins with the port.
-   * Never "*". PLACEHOLDER: scripts/build-deployment.mjs swaps in the deployed shelter origin.
+   * The sites allowed to claim through this window, as exact origins with the port: the
+   * shelter and the community fridge. Never "*". PLACEHOLDER: scripts/build-deployment.mjs
+   * swaps in the deployed origins.
    */
   static CALLERS = [
     "https://shelter.agentlibrary.example",
+    "https://pantry.agentlibrary.example",
   ];
 
   /**
@@ -33,7 +35,7 @@ export class BorrowWindow {
   static definition() {
     return {
       name: "claim_lot",
-      description: "Claim one surplus lot for pickup, free, in one call. Call website_get_lots first and use its ids. A window opens on the kitchen's own site, where the person checks the lot and its safe-until time and confirms; it asks for no name or email. It returns only once they have confirmed or cancelled there. Returns the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature) to copy exactly, or ok false with the kitchen's reason, such as reference_only (not released) or the person cancelling. The safe-until time is fixed per lot; a ticket cannot be extended.",
+      description: `Claim one surplus lot for pickup, free, in one call. Call website_get_lots first and use its ids. A window opens on ${Library.CATALOG.shelf}'s own site, where the person checks the lot and its safe-until time and confirms; it asks for no name or email. It returns only once they have confirmed or cancelled there. Returns the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature) to copy exactly, or ok false with the kitchen's reason, such as reference_only (not released) or the person cancelling. The safe-until time is fixed per lot; a ticket cannot be extended.`,
       effect: "irreversible",
       availability: "bridge",
       callerOrigins: BorrowWindow.CALLERS,
@@ -98,7 +100,7 @@ export class BorrowWindow {
     const intro = BorrowWindow.element("section", "", "intro");
     intro.append(
       BorrowWindow.element("h1", `Claim ${state.check.item.title}?`),
-      BorrowWindow.element("p", `The assistant on ${state.caller} asked the kitchen to release this lot for pickup. Nothing is charged, and no name or email is needed. When you confirm, its chat gets the signed pickup ticket.`),
+      BorrowWindow.element("p", `The assistant on ${state.caller} asked ${Library.CATALOG.shelf} to release this lot for pickup. Nothing is charged, and no name or email is needed. When you confirm, its chat gets the signed pickup ticket.`),
     );
     const card = BorrowWindow.element("section", "", "panel");
     card.setAttribute("aria-label", "What you are confirming");
@@ -156,7 +158,7 @@ export class BorrowWindow {
       BorrowWindow.element("p", `This window closes now. The chat on ${state.caller} has the ticket too.`),
     );
     box.replaceChildren(done);
-    state.resolve({ ...result, note: "Claimed. The person confirmed in the kitchen's window, which has now closed. Copy the pickup ticket exactly." });
+    state.resolve({ ...result, note: `Claimed. The person confirmed in ${Library.CATALOG.shelf}'s window, which has now closed. Copy the pickup ticket exactly.` });
   }
 
   /**
@@ -179,7 +181,7 @@ export class BorrowWindow {
     state.resolve({
       ok: false,
       code: "cancelled",
-      reason: "The person cancelled in the kitchen's window. Nothing was released.",
+      reason: `The person cancelled in ${Library.CATALOG.shelf}'s window. Nothing was released.`,
     });
   }
 

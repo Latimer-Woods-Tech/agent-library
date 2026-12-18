@@ -22,7 +22,8 @@ class ShelterPage {
       ok: true,
       kitchens: Intake.KITCHENS.map((k) => ({ id: k.id, label: k.label, about: k.about, link: k.site })),
       rules: Intake.RULES,
-      expected: Intake.expected().map((k) => ({ kitchen: k.label, item_id: k.ticket.item_id, slip_id: k.ticket.slip_id, due_at: k.ticket.due_at, minutes_left: Math.floor((Date.parse(k.ticket.due_at) - nowMs) / 60000), link: Intake.KITCHENS.find((x) => x.id === k.kitchen)?.site })),
+      needs: Intake.NEEDS,
+      expected: Intake.expected().map((k) => ({ kitchen: k.label, item_id: k.ticket.item_id, slip_id: k.ticket.slip_id, due_at: k.ticket.due_at, pickup_by: k.pickup_by ?? null, minutes_left: Math.floor((Date.parse(k.ticket.due_at) - nowMs) / 60000), link: Intake.KITCHENS.find((x) => x.id === k.kitchen)?.site })),
       version: this.version,
     };
   }
@@ -68,6 +69,10 @@ export class App {
     }
     App.set("rule-minutes", `At least ${Intake.RULES.min_minutes_left} minutes of safe time left when the ticket is checked`);
     App.set("rule-room", `${Intake.RULES.max_expected} lots at a time`);
+    App.set("need-portions", `About ${Intake.NEEDS.portions_tonight} tonight`);
+    App.set("need-equipment", Intake.NEEDS.equipment);
+    App.set("need-takes", Intake.NEEDS.takes.join(", "));
+    App.set("need-serving", Intake.NEEDS.serving);
     App.showExpected();
     setInterval(App.showExpected, 30000);
     document.getElementById("check-form")?.addEventListener("submit", App.onCheck);
@@ -138,7 +143,8 @@ export class App {
     for (const kept of expected) {
       const li = document.createElement("li");
       const minutes = Math.max(0, Math.floor((Date.parse(kept.ticket.due_at) - Intake.now()) / 60000));
-      li.textContent = `${kept.label}: ${kept.ticket.item_id}, safe until ${kept.ticket.due_at} (${minutes} min left). Ticket ${kept.ticket.slip_id}, signature verified.`;
+      const collect = kept.pickup_by ? ` Collect by ${kept.pickup_by}${Date.parse(kept.pickup_by) <= Intake.now() ? " (passed: unless a driver has it, the lot went back to the kitchen)" : ""}.` : "";
+      li.textContent = `${kept.label}: ${kept.ticket.item_id}, safe until ${kept.ticket.due_at} (${minutes} min left).${collect} Ticket ${kept.ticket.slip_id}, signature verified.`;
       // The whole ticket, to hand to whichever driver takes the run. It names no one.
       const fold = document.createElement("details");
       const summary = document.createElement("summary");

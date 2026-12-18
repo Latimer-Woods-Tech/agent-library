@@ -2,6 +2,7 @@
 // repo root:
 //   node scripts/gen-demo-keys.mjs [--from 2026-12-17] [--days 105]
 //        [--origin-mimir https://...] [--origin-reference https://...] [--origin-kitchen https://...]
+//        [--origin-bakery https://...]
 //        [--sites-dir <dir>]
 //
 // --sites-dir points at a folder holding the shelf folders (default: sites/). The
@@ -27,7 +28,7 @@ import { pathToFileURL } from "node:url";
 import { Slips } from "../sites/desk/slips.js";
 
 const ROOT = new URL("../", import.meta.url);
-const SHELVES = ["mimir", "reference", "kitchen"];
+const SHELVES = ["mimir", "reference", "kitchen", "bakery"];
 
 /**
  * Reads the command line into options.
@@ -135,6 +136,9 @@ async function generate(shelf, origin, options) {
     public_key_jwk: publicJwk,
     terms_version: terms.terms_version,
     terms_hash: Library.termsHash(),
+    // A site whose tickets must be collected in time publishes the lease, so a verifier can
+    // work out pickup_by from the signed issued_at.
+    ...(terms.lease_minutes ? { lease_minutes: terms.lease_minutes } : {}),
     signed_through: last,
     note: "Demo slips: signed ahead of time from a gitignored key. See docs/SLIPS.md.",
   };

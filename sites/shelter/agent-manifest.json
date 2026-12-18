@@ -13,6 +13,7 @@
       ],
       "sample_queries": [
         "What can the kitchens send us tonight?",
+        "We have 30 for dinner, no oven, several people don't eat pork, and the van is free at 18:15. What should we take?",
         "Claim the roasted vegetables for tonight's dinner.",
         "Can the kitchen hold the chicken until tomorrow morning?",
         "Take the raw oysters too."
@@ -25,7 +26,8 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://kitchen.agentlibrary.example"
+    "https://kitchen.agentlibrary.example",
+    "https://bakery.agentlibrary.example"
   ],
   "peer_policy": {
     "mode": "closed",

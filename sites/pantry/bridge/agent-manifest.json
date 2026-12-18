@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "pantry_intake"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "bakery_rescue",
+      "front_man": "front_man",
+      "aliases": [
+        "bakery_rescue",
+        "front_man"
+      ],
+      "url": "bakery_rescue"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

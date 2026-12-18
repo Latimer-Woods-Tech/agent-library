@@ -3,15 +3,24 @@
 # checking that the shelves share their lending code byte for byte: only catalog.js,
 # index.html, styles.css and the network differ between shelves. The rescue kitchen runs the
 # same library.js; its page and actions speak of lots and tickets, so only library.js is checked.
+# The bakery shares the kitchen's files and the fridge the shelter's.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 for f in library.js script.js site-actions.js site.js bridge/bridge-actions.js bridge/borrow-window.js tests/agentified.test.mjs; do
   cmp "sites/mimir/$f" "sites/reference/$f" || { echo "sites/mimir/$f and sites/reference/$f differ"; exit 1; }
 done
 cmp sites/mimir/library.js sites/kitchen/library.js || { echo "sites/mimir/library.js and sites/kitchen/library.js differ"; exit 1; }
+# The bakery is a second donor: only its catalog, page, styles and network differ from the kitchen.
+for f in library.js script.js site-actions.js site.js bridge/bridge-actions.js bridge/borrow-window.js tests/agentified.test.mjs; do
+  cmp "sites/kitchen/$f" "sites/bakery/$f" || { echo "sites/kitchen/$f and sites/bakery/$f differ"; exit 1; }
+done
+# The fridge is a second receiver: only its intake-config.js, page, styles and network differ.
+for f in intake.js script.js site-actions.js site.js slips.js tests/agentified.test.mjs; do
+  cmp "sites/shelter/$f" "sites/pantry/$f" || { echo "sites/shelter/$f and sites/pantry/$f differ"; exit 1; }
+done
 cmp sites/desk/slips.js sites/shelter/slips.js || { echo "sites/desk/slips.js and sites/shelter/slips.js differ"; exit 1; }
 echo "== shared shelf files identical"
-for s in desk mimir reference kitchen shelter; do
+for s in desk mimir reference kitchen bakery shelter pantry; do
   echo "== $s"
   node --test "sites/$s/tests/*.test.mjs"
 done

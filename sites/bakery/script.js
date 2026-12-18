@@ -1,0 +1,269 @@
+// Page script for the rescue kitchen. It exports App so that site-actions.js and site.js
+// share one page object. The page's buttons and the agent actions call the same methods, so
+// the release rules live in library.js (the same file the library shelves run) and nowhere
+// else. A pickup ticket is a library slip whose due time is the lot's safe-until time.
+import { Library } from "./library.js";
+
+/**
+ * The page object: reads the lots and terms, claims a lot, releases a ticket and shows a
+ * ticket's pickup card. The tickets are kept by library.js in the kitchen's own storage.
+ */
+class ShelfPage {
+  constructor() {
+    this.version = 0;
+    this.opened = null;
+  }
+
+  /**
+   * Return the lots, with this browser's tickets and the pickup card shown last.
+   *
+   * :return: Plain JSON data.
+   */
+  getCatalog() {
+    return {
+      ...Library.publicCatalog(),
+      shown_pickup: this.opened ? { item_id: this.opened.item_id, title: this.opened.title } : null,
+      version: this.version,
+    };
+  }
+
+  /**
+   * Return the ticket terms.
+   *
+   * :return: The terms with version and hash.
+   */
+  getTerms() {
+    return Library.loanTerms();
+  }
+
+  /**
+   * Check a checkout the way checkout would, without lending or showing anything, so a
+   * confirmation dialog can show a refusal before it opens.
+   *
+   * :param args: item_id.
+   * :return: {ok: true, ...} or the refusal.
+   */
+  checkCheckout(args) {
+    return Library.checkCheckout(args);
+  }
+
+  /**
+   * Claim a lot and show the ticket.
+   *
+   * :param args: item_id.
+   * :return: A promise of the ticket, or the refusal.
+   */
+  async checkout(args) {
+    const result = await Library.checkout(args);
+    this.changed(result, `Claimed ${result.title ?? ""}. Safe until ${result.slip?.due_at ?? ""}.`);
+    return result;
+  }
+
+  /**
+   * Release a ticket early, so the lot can go to someone else.
+   *
+   * :param args: slip_id.
+   * :return: The release, or the refusal.
+   */
+  returnItem(args) {
+    const result = Library.returnItem(args);
+    if (result.ok && this.opened?.slip_id === args.slip_id) {
+      this.opened = null;
+    }
+    this.changed(result, "Released. The lot can go to someone else.");
+    return result;
+  }
+
+  /**
+   * Check a ticket and show its lot's pickup card.
+   *
+   * :param args: slip_id and signature.
+   * :return: A promise of the card, or the refusal.
+   */
+  async openItem(args) {
+    const result = await Library.openItem(args);
+    if (result.ok) {
+      this.opened = { ...result, slip_id: args.slip_id };
+    }
+    App.showOpened(result);
+    return result;
+  }
+
+  /**
+   * Count a change, redraw the tickets and say what happened.
+   *
+   * :param result: The library's answer.
+   * :param done: What to say when it worked.
+   */
+  changed(result, done) {
+    if (result.ok) {
+      this.version += 1;
+    }
+    App.showLoans();
+    App.say(result.ok ? done : result.reason, !result.ok);
+  }
+}
+
+/**
+ * Binds the page's buttons to the page object.
+ */
+export class App {
+  static page = new ShelfPage();
+
+  /**
+   * Fill the page from the lots and terms, and start the ticket countdowns.
+   */
+  static start() {
+    const catalog = Library.CATALOG;
+    const terms = Library.TERMS;
+    App.set("shelf-name", catalog.shelf);
+    App.set("shelf-notice", catalog.reference_notice);
+    App.set("terms-period", `Set per lot: a ticket is safe until the lot's time after the start of the ${terms.slip_window_minutes}-minute slot it is claimed in. Each lot below says how long.`);
+    App.set("terms-limit", `${terms.max_loans} at a time`);
+    App.set("terms-renew", terms.no_renewal_reason);
+    App.set("terms-bearer", terms.bearer);
+    App.set("terms-billing", terms.billing);
+    App.set("terms-privacy", terms.privacy);
+    App.set("terms-version", terms.terms_version);
+    App.set("terms-hash", Library.termsHash());
+    App.showCatalog();
+    App.showLoans();
+    setInterval(App.showLoans, 30000);
+  }
+
+  /**
+   * Set an element's text, when the page has it.
+   *
+   * :param id: The element id.
+   * :param text: The text.
+   */
+  static set(id, text) {
+    const element = document.getElementById(id);
+    if (element) {
+      element.textContent = text;
+    }
+  }
+
+  /**
+   * List the lots, each with its safe time and a Claim button, or why it is not released.
+   */
+  static showCatalog() {
+    const list = document.getElementById("catalog-list");
+    list.replaceChildren();
+    for (const [id, item] of Object.entries(Library.CATALOG.items)) {
+      const li = document.createElement("li");
+      const heading = document.createElement("h3");
+      heading.textContent = item.title;
+      const summary = document.createElement("p");
+      summary.textContent = item.summary;
+      li.append(heading, summary);
+      if (item.reference_only) {
+        const note = document.createElement("p");
+        note.className = "note";
+        note.textContent = `Not released: ${item.reference_reason}`;
+        li.append(note);
+      } else {
+        const safe = document.createElement("p");
+        safe.className = "note";
+        safe.textContent = `Safe for up to ${Library.holdMinutes(id)} minutes after the ticket's ${Library.TERMS.slip_window_minutes}-minute slot starts.`;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `Claim ${item.title}`;
+        li.append(safe);
+        button.addEventListener("click", App.onBorrow.bind(null, id));
+        li.append(button);
+      }
+      list.append(li);
+    }
+  }
+
+  /**
+   * List this browser's tickets with the time left and their buttons.
+   */
+  static showLoans() {
+    const list = document.getElementById("loan-list");
+    if (!list) {
+      return;
+    }
+    list.replaceChildren();
+    const loans = Library.loans();
+    App.set("loan-count", `${loans.length} of ${Library.TERMS.max_loans}`);
+    for (const loan of loans) {
+      const li = document.createElement("li");
+      const minutes = Math.max(0, Math.ceil((Date.parse(loan.due_at) - Library.now()) / 60000));
+      const line = document.createElement("p");
+      line.textContent = `${Library.CATALOG.items[loan.item_id]?.title}: safe until ${loan.due_at} (${minutes} min left). Ticket ${loan.slip_id}.`;
+      li.append(line);
+      for (const [label, handler] of [["Show pickup", App.onOpen], ["Release", App.onReturn]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.addEventListener("click", handler.bind(null, loan));
+        li.append(button);
+      }
+      list.append(li);
+    }
+  }
+
+  /**
+   * Claim from the page's own button.
+   *
+   * :param itemId: The lot.
+   * :return: A promise that settles when the ticket is shown.
+   */
+  static async onBorrow(itemId) {
+    await App.page.checkout({ item_id: itemId });
+  }
+
+  /**
+   * Show a ticket's pickup card from its button.
+   *
+   * :param loan: The ticket.
+   * :return: A promise that settles when the card is shown.
+   */
+  static async onOpen(loan) {
+    await App.page.openItem({ slip_id: loan.slip_id, signature: loan.signature });
+  }
+
+  /**
+   * Release a ticket from its button.
+   *
+   * :param loan: The ticket.
+   */
+  static onReturn(loan) {
+    App.page.returnItem({ slip_id: loan.slip_id });
+  }
+
+  /**
+   * Show a ticket's pickup card, or why the ticket was refused.
+   *
+   * :param result: The library's answer.
+   */
+  static showOpened(result) {
+    const box = document.getElementById("opened-item");
+    if (!box) {
+      return;
+    }
+    box.hidden = false;
+    box.textContent = result.ok ? `${result.title} (safe until ${result.due_at})\n${JSON.stringify(result.preview, null, 2)}` : result.reason;
+  }
+
+  /**
+   * Say what the last button or action did.
+   *
+   * :param text: The message.
+   * :param bad: Whether it is a refusal.
+   */
+  static say(text, bad) {
+    const box = document.getElementById("shelf-status");
+    if (box) {
+      box.hidden = false;
+      box.className = bad ? "bad" : "";
+      box.textContent = text;
+    }
+  }
+}
+
+if (typeof window !== "undefined") {
+  App.start();
+}

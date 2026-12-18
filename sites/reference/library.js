@@ -82,6 +82,22 @@ export class Library {
   }
 
   /**
+   * When a slip must be collected by: issued_at plus the terms' lease_minutes, never later
+   * than due_at. Only a site whose terms set lease_minutes has one (the rescue kitchens):
+   * an uncollected ticket falls back to the issuer, so every lot always has an owner.
+   *
+   * :param slip: A slip with issued_at and due_at.
+   * :return: The ISO time, or null when the terms set no lease.
+   */
+  static pickupBy(slip) {
+    if (!TERMS.lease_minutes) {
+      return null;
+    }
+    const leaseMs = Date.parse(slip.issued_at) + TERMS.lease_minutes * 60000;
+    return new Date(Math.min(leaseMs, Date.parse(slip.due_at))).toISOString();
+  }
+
+  /**
    * Return the item ids, in catalog order.
    *
    * :return: A list of ids.
@@ -300,6 +316,7 @@ export class Library {
       issuer_origin: signed.issuer_origin,
       key_id: signed.key_id,
       signature: signed.signature,
+      ...(Library.pickupBy(unsigned) ? { pickup_by: Library.pickupBy(unsigned) } : {}),
     };
   }
 
@@ -336,7 +353,7 @@ export class Library {
       saved = [];
     }
     const nowMs = Library.now();
-    return (Array.isArray(saved) ? saved : []).filter((loan) => Date.parse(loan?.due_at) > nowMs && loan.terms_hash === Library.termsHash());
+    return (Array.isArray(saved) ? saved : []).filter((loan) => Date.parse(loan?.due_at) > nowMs && !(Date.parse(loan.pickup_by) <= nowMs) && loan.terms_hash === Library.termsHash());
   }
 
   /**
@@ -377,8 +394,10 @@ export class Library {
     if (loans.length >= TERMS.max_loans) {
       return { ok: false, code: "loan_limit", reason: `You already have ${TERMS.max_loans} ${WORDS.loans} from ${CATALOG.shelf}, the most allowed. Return one first.` };
     }
-    const dueMs = Library.windowStart(Library.now()) + Library.holdMinutes(id) * 60000;
-    return { ok: true, item: item, due_at: new Date(dueMs).toISOString() };
+    const windowStartMs = Library.windowStart(Library.now());
+    const dueAt = new Date(windowStartMs + Library.holdMinutes(id) * 60000).toISOString();
+    const pickupBy = Library.pickupBy({ issued_at: new Date(windowStartMs).toISOString(), due_at: dueAt });
+    return { ok: true, item: item, due_at: dueAt, ...(pickupBy ? { pickup_by: pickupBy } : {}) };
   }
 
   /**
@@ -498,6 +517,10 @@ export class Library {
       if (!signed || signed.signature !== args.signature) {
         return { ok: false, code: "bad_signature", reason: "That signature is not the one this shelf issued for the slip." };
       }
+      const pickupBy = Library.pickupBy(unsigned);
+      if (pickupBy && Library.now() >= Date.parse(pickupBy)) {
+        return { ok: false, code: "not_collected", reason: `Nobody collected this ${WORDS.loan} by ${pickupBy}, so it went back to ${CATALOG.shelf}. ${WORDS.borrow} the item again if it is still listed.` };
+      }
       const item = CATALOG.items[id];
       return {
         ok: true,
@@ -505,6 +528,7 @@ export class Library {
         item_id: id,
         title: item.title,
         due_at: unsigned.due_at,
+        ...(pickupBy ? { pickup_by: pickupBy } : {}),
         preview: item.preview,
       };
     }

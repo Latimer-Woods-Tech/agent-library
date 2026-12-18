@@ -1,0 +1,81 @@
+{
+  "brand": "Eastside Community Fridge Assistant",
+  "networks": [
+    {
+      "name": "pantry_intake",
+      "front_man": "pantry_intake",
+      "hocon": "./pantry_intake.network.json",
+      "description": "A fictional community fridge's intake desk: ask partner kitchens what surplus they have tonight, claim a lot (each kitchen confirms in its own window), and expect the delivery only when its signed pickup ticket passes the fridge's rules.",
+      "tags": [
+        "agentified-website",
+        "agent-library",
+        "food-rescue"
+      ],
+      "sample_queries": [
+        "What can the kitchens send us tonight?",
+        "We have room on two shelves, nothing hot, and a lot of people come by after 21:00. What fits?",
+        "Claim the bread for the fridge tonight.",
+        "Can the kitchen hold the chicken until tomorrow morning?",
+        "Take the raw oysters too."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://kitchen.agentlibrary.example",
+    "https://bakery.agentlibrary.example"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the partner kitchen sites in allowed_peers, after the visitor agrees, plus page-local actions. Placeholder origins: replace before deploy."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "pantry_intake",
+    "front_man": "pantry_intake",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#2f6b3a"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "pantry_intake",
+        "front_man": "pantry_intake",
+        "aliases": [
+          "pantry_intake"
+        ],
+        "url": "pantry_intake"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_intake",
+      "expect_delivery"
+    ]
+  }
+}

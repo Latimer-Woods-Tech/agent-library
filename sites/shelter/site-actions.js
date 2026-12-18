@@ -26,7 +26,7 @@ class SiteActions {
   static readIntakeAction() {
     return {
       name: "get_intake",
-      description: "Read the shelter's partner kitchens (each with what it gives and the link to its own page), its intake rules (min_minutes_left, max_expected) and the deliveries it expects tonight (kitchen, item_id, slip_id, safe until due_at, minutes_left). Changes nothing. Call it before asking a kitchen.",
+      description: "Read the shelter's partner kitchens (each with what it gives and the link to its own page), its intake rules (min_minutes_left, max_expected), tonight's needs (portions, equipment, what it takes, serving time) and the deliveries it expects tonight (kitchen, item_id, slip_id, safe until due_at, pickup_by, minutes_left). Changes nothing. Call it before asking a kitchen.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -54,7 +54,7 @@ class SiteActions {
   static expectDeliveryAction() {
     return {
       name: "expect_delivery",
-      description: "Check a pickup ticket a kitchen returned and, when it passes, expect the delivery tonight. Call it only when the visitor asks to claim a lot or check a ticket, after a kitchen returns one. Copy every field exactly as the kitchen returned it. The page verifies the Ed25519 signature against the kitchen's published key, then applies the shelter's rules: at least 30 minutes of safe time left, and room for the lot. Returns ok true with the ticket and minutes_left, or ok false with a code (bad_signature, unknown_issuer, terms_changed, past_safe_time, key_unavailable, unsigned, too_close_to_safe_time, intake_full) and a reason. Never present a refused ticket as an expected delivery.",
+      description: "Check a pickup ticket a kitchen returned and, when it passes, expect the delivery tonight. Call it only when the visitor asks to claim a lot or check a ticket, after a kitchen returns one. Copy every field exactly as the kitchen returned it. The page verifies the Ed25519 signature against the kitchen's published key, then applies the shelter's rules: at least 30 minutes of safe time left, and room for the lot. Returns ok true with the ticket, minutes_left and pickup_by (collect from the kitchen by then, or the lot goes back), or ok false with a code (bad_signature, unknown_issuer, terms_changed, past_safe_time, key_unavailable, unsigned, too_close_to_safe_time, intake_full) and a reason. Never present a refused ticket as an expected delivery.",
       // "write" runs immediately: it only keeps a copy of a ticket in this tab.
       effect: "write",
       inputSchema: {
@@ -71,6 +71,7 @@ class SiteActions {
           due_at: { type: "string", maxLength: 40, description: "due_at from the kitchen." },
           key_id: { type: "string", maxLength: 40, description: "key_id from the kitchen." },
           signature: { type: "string", maxLength: 128, description: "The whole signature from the kitchen, unchanged." },
+          pickup_by: { type: "string", maxLength: 40, description: "pickup_by from the kitchen, if it gave one. The page works it out again from the kitchen's published lease." },
         },
       },
       execute: SiteActions.expectDelivery,

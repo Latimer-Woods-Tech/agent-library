@@ -1,0 +1,97 @@
+{
+  "brand": "Calder Street Bakery Assistant",
+  "networks": [
+    {
+      "name": "bakery_rescue",
+      "front_man": "front_man",
+      "hocon": "./bakery_rescue.network.json",
+      "description": "A fictional bakery café's agent: releases tonight's surplus food on signed pickup tickets that end at each lot's safe-until time. Browse lots, claim, show a pickup card, release.",
+      "tags": [
+        "agentified-website",
+        "agent-library",
+        "food-rescue"
+      ],
+      "sample_queries": [
+        "What surplus do you have tonight, and how long is each lot safe?",
+        "Claim the lentil soup for the shelter.",
+        "Can you hold the sandwiches until tomorrow?",
+        "Do the sandwiches have pork in them?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only. The shelter's and the community fridge's sites may call this bakery's network; the bakery calls no partners."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "bakery_rescue",
+    "front_man": "front_man",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#6b4f2a"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "bakery_rescue",
+        "front_man": "front_man",
+        "aliases": [
+          "bakery_rescue",
+          "front_man"
+        ],
+        "url": "bakery_rescue"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_lots",
+      "get_ticket_terms",
+      "claim_lot",
+      "show_pickup",
+      "release_ticket"
+    ]
+  },
+  "slips": {
+    "protocol": "agentlibrary-slip/v1",
+    "alg": "Ed25519",
+    "issuer_origin": "https://bakery.agentlibrary.example",
+    "key_id": "d3b4c030aaa64f8b",
+    "public_key_jwk": {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "3AMDFL--O_OPsPCsggcZKF8NHFqvn0vAqaVXA9Se6v0"
+    },
+    "terms_version": "2026-12-18.1",
+    "terms_hash": "020f025fb63c56160a6fe828ee8944dedc826a2c8a5870ce85028b34baa64964",
+    "lease_minutes": 45,
+    "signed_through": "2027-03-31",
+    "note": "Demo slips: signed ahead of time from a gitignored key. See docs/SLIPS.md."
+  }
+}

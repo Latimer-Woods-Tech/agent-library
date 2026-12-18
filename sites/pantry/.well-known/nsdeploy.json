@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "pantry_intake",
+      "front_man": "pantry_intake",
+      "aliases": [
+        "pantry_intake"
+      ],
+      "url": "pantry_intake"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

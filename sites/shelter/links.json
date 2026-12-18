@@ -2,7 +2,8 @@
   "version": 1,
   "networks": {
     "shelter_intake": {
-      "kitchen_rescue": "https://kitchen.agentlibrary.example/kitchen_rescue"
+      "kitchen_rescue": "https://kitchen.agentlibrary.example/kitchen_rescue",
+      "bakery_rescue": "https://bakery.agentlibrary.example/bakery_rescue"
     }
   }
 }

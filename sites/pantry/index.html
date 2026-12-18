@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eastside Community Fridge intake (food rescue demo)</title>
+  <meta name="description" content="A fictional community fridge's intake desk: take surplus food from partner kitchens as signed, time-boxed pickup tickets that any volunteer driver can carry.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <div class="banner" role="note">Demo: Eastside Community Fridge and its partner kitchens are fictional. No real food moves, and nothing is charged.</div>
+  <header class="top">
+    <h1>Eastside Community Fridge intake</h1>
+    <p class="tag">Take tonight's surplus from partner kitchens. Each kitchen releases a lot in its own window and signs a pickup ticket with a safe-until time. Any volunteer driver can carry the ticket.</p>
+  </header>
+  <main>
+    <section aria-labelledby="kitchens-h">
+      <h2 id="kitchens-h">Partner kitchens</h2>
+      <ul id="kitchen-list" class="plain"></ul>
+    </section>
+
+    <section aria-labelledby="rules-h">
+      <h2 id="rules-h">Intake rules</h2>
+      <dl class="facts">
+        <dt>Safe time</dt><dd id="rule-minutes"></dd>
+        <dt>Room</dt><dd id="rule-room"></dd>
+      </dl>
+      <h3>Tonight's needs</h3>
+      <p class="note">Published so each kitchen's agent can offer what fits. Facts about the building, never about the people here.</p>
+      <dl class="facts">
+        <dt>Portions</dt><dd id="need-portions"></dd>
+        <dt>Equipment</dt><dd id="need-equipment"></dd>
+        <dt>Takes</dt><dd id="need-takes"></dd>
+        <dt>Serving</dt><dd id="need-serving"></dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="expected-h">
+      <h2 id="expected-h">Expected tonight</h2>
+      <p class="note">Each ticket here was checked against its kitchen's published key. They stay only in this browser tab.</p>
+      <ul id="expected-list" class="plain"></ul>
+      <p id="intake-status" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section aria-labelledby="check-h">
+      <h2 id="check-h">Driver at the door: check a ticket</h2>
+      <p class="note">Paste the ticket the driver shows. The fridge fetches the kitchen's public key and checks the signature, the terms and the safe-until time. Change the ticket, lot, kitchen, terms or a time and it fails. Nothing is kept.</p>
+      <form id="check-form">
+        <label for="check-ticket">Ticket (JSON)</label>
+        <textarea id="check-ticket" rows="6" spellcheck="false" placeholder='{"slip_id": "...", "item_id": "...", "signature": "..."}'></textarea>
+        <button type="submit">Check ticket</button>
+      </form>
+      <p id="check-result" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask the fridge's assistant</h2>
+      <p>Ask what the partner kitchens have tonight. The assistant asks each kitchen's own assistant, claims a lot after you confirm in the kitchen's window, and expects the delivery here only if it meets the fridge's rules.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+  <footer><p>Food rescue demo on the Agent Library protocol, by Latimer + Woods Tech, LLC. MIT licensed. All organizations here are fictional.</p></footer>
+</body>
+</html>

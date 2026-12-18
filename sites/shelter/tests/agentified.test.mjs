@@ -1,4 +1,4 @@
-// Checks that the Harbor Lane Shelter's network, manifest and actions work together, and
+// Checks that a receiving site's (the Harbor Lane Shelter's or the Eastside Community Fridge's) network, manifest and actions work together, and
 // that the shelter expects only deliveries whose pickup tickets verify and meet its rules.
 // Run: node --test "sites/shelter/tests/*.test.mjs"   (Node 22 does not accept a bare folder.)
 // These tests use the real runtime, the real page code and real signed tickets from the
@@ -15,13 +15,14 @@ import { StubElement } from "./stub_element.mjs";
 import { StubOption } from "./stub_option.mjs";
 import { ScriptedModel } from "./scripted_model.mjs";
 
-const NETWORK_NAME = "shelter_intake";
+// The receiving site under test: the shelter or the fridge, from its own manifest.
+const NETWORK_NAME = JSON.parse(await readFile(new URL("../agent-manifest.json", import.meta.url), "utf8")).networks[0].name;
 const READ_ACTION = "get_intake";
 const WRITE_ACTION = "expect_delivery";
 // The shelter has no irreversible action: the kitchen confirms each release in its own window.
 const IRREVERSIBLE_ACTION = "NO_IRREVERSIBLE_ACTION";
 const SPECIALIST = "ticket_checker";
-const PARTNERS = ["https://kitchen.agentlibrary.example/kitchen_rescue"];
+const PARTNERS = ["https://kitchen.agentlibrary.example/kitchen_rescue", "https://bakery.agentlibrary.example/bakery_rescue"];
 // The page's address in these tests. site.js gives its own dialog only to actions from it.
 const BASE = "http://localhost:8080";
 // Most characters one model call may send: the system prompt and every tool definition.
@@ -543,11 +544,15 @@ class AgentifiedSiteTest {
       item_id: "roast-veg",
       slip_id: ticket.slip_id,
       due_at: ticket.due_at,
+      // The 10:00 slot plus the kitchen's published 45-minute lease.
+      pickup_by: "2026-12-20T10:45:00.000Z",
       minutes_left: 115,
       link: "https://kitchen.agentlibrary.example/",
     }]);
-    assert.deepEqual(state.kitchens.map((k) => k.link), ["https://kitchen.agentlibrary.example/"]);
+    assert.equal(kept.pickup_by, "2026-12-20T10:45:00.000Z");
+    assert.deepEqual(state.kitchens.map((k) => k.link), ["https://kitchen.agentlibrary.example/", "https://bakery.agentlibrary.example/"]);
     assert.deepEqual(state.rules, Intake.RULES);
+    assert.deepEqual(state.needs, Intake.NEEDS);
     // The page shows it too.
     assert.match(document.getElementById("expected-list").children.map((li) => li.textContent).join("\n"), /roast-veg/);
     assert.equal(document.getElementById("intake-status").hidden, false);
@@ -665,7 +670,8 @@ class AgentifiedSiteTest {
   static async testIntakeFull() {
     await AgentifiedSiteTest.freshShelter();
     const registry = await AgentifiedSiteTest.registry();
-    const lots = ["roast-veg", "chicken-rice", "bread"];
+    const order = ["roast-veg", "chicken-rice", "bread", "green-salad"];
+    const lots = order.slice(0, Intake.RULES.max_expected);
     assert.equal(lots.length, Intake.RULES.max_expected);
     const tickets = [];
     for (const lot of lots) {
@@ -673,11 +679,11 @@ class AgentifiedSiteTest {
       const kept = await AgentifiedSiteTest.run(registry, WRITE_ACTION, tickets.at(-1));
       assert.equal(kept.ok, true, kept.reason);
     }
-    const full = await AgentifiedSiteTest.run(registry, WRITE_ACTION, await AgentifiedSiteTest.claim("green-salad"));
+    const full = await AgentifiedSiteTest.run(registry, WRITE_ACTION, await AgentifiedSiteTest.claim(order[lots.length]));
     assert.equal(full.ok, false);
     assert.equal(full.code, "intake_full");
     assert.match(full.reason, /another shelter/);
-    assert.equal(Intake.expected().length, 3);
+    assert.equal(Intake.expected().length, Intake.RULES.max_expected);
     // The same ticket again replaces its entry.
     assert.equal((await AgentifiedSiteTest.run(registry, WRITE_ACTION, tickets[0])).ok, true);
     assert.deepEqual(Intake.expected().map((e) => e.ticket.item_id).sort(), [...lots].sort());
@@ -704,7 +710,7 @@ class AgentifiedSiteTest {
     assert.equal(oysters.code, "reference_only");
     assert.match(oysters.reason, /never releases raw shellfish/);
     const ticket = await AgentifiedSiteTest.claim("chicken-rice");
-    Intake.now = () => Date.parse(ticket.due_at) - 10 * 60000;
+    Intake.now = () => Date.parse(ticket.pickup_by) - 10 * 60000;
     const renew = await Kitchen.renew({ slip_id: ticket.slip_id });
     assert.equal(renew.ok, false);
     assert.equal(renew.code, "no_renewals");
@@ -731,9 +737,9 @@ class AgentifiedSiteTest {
     }
     // get_intake gives each delivery only these fields, never the signature.
     for (const delivery of state.expected) {
-      assert.deepEqual(Object.keys(delivery).sort(), ["due_at", "item_id", "kitchen", "link", "minutes_left", "slip_id"]);
+      assert.deepEqual(Object.keys(delivery).sort(), ["due_at", "item_id", "kitchen", "link", "minutes_left", "pickup_by", "slip_id"]);
     }
-    assert.deepEqual(Object.keys(state).sort(), ["expected", "kitchens", "ok", "rules", "version"]);
+    assert.deepEqual(Object.keys(state).sort(), ["expected", "kitchens", "needs", "ok", "rules", "version"]);
   }
 
   /**
@@ -920,8 +926,8 @@ test("expect_delivery keeps a real verified ticket and get_intake lists it with 
 test("tampered, foreign, keyless and changed-terms tickets are refused and not kept", AgentifiedSiteTest.testRefusedTicketsAreNotKept);
 test("checking a ticket at the door verifies without keeping it and names a forgery", AgentifiedSiteTest.testCheckTicketKeepsNothing);
 test("after its safe-until time a ticket is past_safe_time and an expected lot drops out", AgentifiedSiteTest.testSafeTimeEnds);
-test("the shelter refuses a verified ticket with too little safe time left", AgentifiedSiteTest.testTooCloseToSafeTime);
-test("the shelter refuses a fourth lot when it can store three", AgentifiedSiteTest.testIntakeFull);
+test("the site refuses a verified ticket with too little safe time left", AgentifiedSiteTest.testTooCloseToSafeTime);
+test("the site refuses one lot more than it can store", AgentifiedSiteTest.testIntakeFull);
 test("the kitchen sets each lot's safe time, never renews and never releases raw oysters", AgentifiedSiteTest.testKitchenRules);
 test("get_intake returns no personal fields", AgentifiedSiteTest.testGetIntakeHasNoPersonalFields);
 test("the kitchen is asked only behind a consent card, and a decline sends nothing", AgentifiedSiteTest.testPartnersNeedConsent);

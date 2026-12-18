@@ -170,7 +170,7 @@ class SiteActions {
   static openAction() {
     return {
       name: "show_pickup",
-      description: "Show a pickup ticket's card: give slip_id and the whole signature, copied exactly. The kitchen door uses this to check a driver's ticket. Returns the lot's pickup card (portions, packing, how to keep it, the label text, where to pick up) and its safe-until time, or ok false (loan_ended = past safe until, bad_signature, terms_changed) with a reason. Changes nothing but the card shown on the page.",
+      description: "Show a pickup ticket's card: give slip_id and the whole signature, copied exactly. The door uses this to check a driver's ticket. Returns the lot's pickup card (portions, packing, how to keep it, the label text, where to pick up) and its safe-until time, or ok false (loan_ended = past safe until, bad_signature, terms_changed) with a reason. Changes nothing but the card shown on the page.",
       effect: "read",
       inputSchema: {
         type: "object",

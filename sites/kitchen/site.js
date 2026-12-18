@@ -25,7 +25,7 @@ export class AssistantMount {
   static DIALOGS = {
     "claim_lot": {
       title: "Claim this lot for pickup?",
-      sentence: "The kitchen releases it on a signed pickup ticket that ends at the lot's safe-until time below. Any driver holding the ticket can collect it. No name, email or payment is taken.",
+      sentence: `${Library.CATALOG.shelf} releases it on a signed pickup ticket that ends at the lot's safe-until time below. Collect it by the pickup-by time, or it goes back to ${Library.CATALOG.shelf}. Any driver holding the ticket can collect it. No name, email or payment is taken.`,
       confirm: "Claim the lot",
       decline: "Don't claim",
     },
