@@ -10,6 +10,10 @@
 // signs for that site in that room. A real deployment pins the keys instead of trusting the
 // first use.
 //
+// Neighbour exchanges (lend, ride, help, sale: protocol/exchange.js) use the same rule: append
+// only, first acceptance holds, a lapsed one can be replaced. Their keys are people's, not
+// sites', so they aren't bound to an origin; offers on a post are notes beside the chain.
+//
 // What is kept: custody chains, standing request cards and the donor's gone/collected marks.
 // No names, phone numbers or locations: the same fixed lists the sites use. Cards die at
 // their until time; chains and marks die with the room.
@@ -18,6 +22,7 @@
 // server, a Durable Object in the Worker). Node 22 and Workers run it the same way.
 import { Custody } from "../sites/kitchen/custody.js";
 import { Slips } from "../sites/shelter/slips.js";
+import { Exchange } from "../protocol/exchange.js";
 
 // --- RELAY RULES -----------------------------------------------------------------------
 const RULES = {
@@ -31,6 +36,9 @@ const RULES = {
   // How far a signed card or mark's time may be from the relay's clock.
   max_skew_ms: 5 * 60000,
   marks: ["gone", "collected"],
+  // Neighbour exchanges (protocol/exchange.js), and offers on each post.
+  max_exchanges: 500,
+  max_offers: 50,
 };
 // --- END RELAY RULES -------------------------------------------------------------------
 
@@ -107,6 +115,27 @@ export class Relay {
       }
       if (method === "PUT") {
         return this.putChain(room.id, what[1], body?.chain);
+      }
+    }
+    if (what[0] === "exchanges" && what.length === 1 && method === "GET") {
+      return { status: 200, body: { ok: true, exchanges: await this.exchangesFor(room.id, url.searchParams.get("key")) } };
+    }
+    if (what[0] === "exchanges" && what.length === 2 && CHAIN_ID.test(what[1])) {
+      if (method === "GET") {
+        const chain = await this.store.get(`${room.id}/exchange/${what[1]}`);
+        return chain ? { status: 200, body: { ok: true, ...(await this.describeExchange(chain)), chain: chain } } : fail(404, "no_exchange", "This room holds no such exchange.");
+      }
+      if (method === "PUT") {
+        return this.putExchange(room.id, what[1], body?.chain);
+      }
+    }
+    if (what[0] === "offers" && what.length === 1 && CHAIN_ID.test(url.searchParams.get("post") ?? "")) {
+      const post = url.searchParams.get("post");
+      if (method === "GET") {
+        return { status: 200, body: { ok: true, offers: await this.store.list(`${room.id}/offer/${post}|`) } };
+      }
+      if (method === "PUT") {
+        return this.putOffer(room.id, post, body);
       }
     }
     if (what[0] === "cards" && what.length === 1) {
@@ -265,6 +294,85 @@ export class Relay {
     }
     await this.store.put(`${roomId}/chain/${id}`, chain);
     return { status: held ? 200 : 201, body: { ok: true, ...(await this.describe(chain)) } };
+  }
+
+  /**
+   * State, lapse and the two keys of an exchange.
+   */
+  async describeExchange(chain) {
+    const verified = await Exchange.verify(chain, { nowMs: this.now() });
+    return { id: await Custody.hash(chain[0]), profile: chain[0]?.profile ?? null, state: verified.ok ? verified.state : "bad", open: verified.ok && verified.open, keys: [chain[0]?.key, verified.taker_key].filter(Boolean), lapsed: Exchange.lapsedAt(chain, this.now()) !== -1 };
+  }
+
+  /**
+   * The exchanges a key is in, or all of them.
+   */
+  async exchangesFor(roomId, key) {
+    const out = [];
+    for (const chain of await this.store.list(`${roomId}/exchange/`)) {
+      const seen = await this.describeExchange(chain);
+      if (!key || seen.keys.includes(key)) {
+        out.push({ ...seen, chain: chain });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Store a longer version of an exchange, by the same rule as a run: append only, and a
+   * lapsed acceptance may be replaced from the step before it.
+   */
+  async putExchange(roomId, id, chain) {
+    const fail = (status, code, reason, extra = {}) => ({ status: status, body: { ok: false, code: code, reason: reason, ...extra } });
+    if (!Array.isArray(chain) || chain.length < 1) {
+      return fail(400, "bad_chain", "Send {chain: [post, steps...]}.");
+    }
+    if ((await Custody.hash(chain[0])) !== id) {
+      return fail(400, "wrong_id", "An exchange's id is the hash of its post.");
+    }
+    const verified = await Exchange.verify(chain, { nowMs: this.now() });
+    if (!verified.ok) {
+      return fail(400, verified.code, verified.reason);
+    }
+    const held = await this.store.get(`${roomId}/exchange/${id}`);
+    if (!held && (await this.store.list(`${roomId}/exchange/`)).length >= RULES.max_exchanges) {
+      return fail(429, "room_full", `A room holds at most ${RULES.max_exchanges} exchanges.`);
+    }
+    if (held) {
+      const lapsed = Exchange.lapsedAt(held, this.now());
+      const prefix = lapsed !== -1 && !(await this.extends(chain, held)) ? held.slice(0, lapsed + 1) : held;
+      if (!(await this.extends(chain, prefix))) {
+        return fail(409, "conflict", "This exchange moved on without this phone: here is the record that holds.", { chain: held });
+      }
+    }
+    await this.store.put(`${roomId}/exchange/${id}`, chain);
+    return { status: held ? 200 : 201, body: { ok: true, ...(await this.describeExchange(chain)) } };
+  }
+
+  /**
+   * Store an offer on a post the room holds: one per neighbour per post, never the poster's.
+   */
+  async putOffer(roomId, postId, note) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    const chain = await this.store.get(`${roomId}/exchange/${postId}`);
+    if (!chain) {
+      return fail(404, "no_exchange", "This room holds no such post.");
+    }
+    if (!note?.body || !Custody.isKey(note.key) || !(await Exchange.offerOk(note, chain[0]))) {
+      return fail(400, "bad_offer", "An offer is {body, key, sig}, signed on this post by someone other than its poster.");
+    }
+    if (!(Math.abs(Date.parse(note.body.at) - this.now()) <= RULES.max_skew_ms)) {
+      return fail(400, "bad_time", "An offer's time is the time it was signed.");
+    }
+    if (!(await Exchange.verify(chain, { nowMs: this.now() })).open) {
+      return fail(409, "closed", "This post isn't taking offers.");
+    }
+    const key = `${roomId}/offer/${postId}|${note.key}`;
+    if (!(await this.store.get(key)) && (await this.store.list(`${roomId}/offer/${postId}|`)).length >= RULES.max_offers) {
+      return fail(429, "full", `A post takes at most ${RULES.max_offers} offers.`);
+    }
+    await this.store.put(key, note);
+    return { status: 201, body: { ok: true } };
   }
 
   /**

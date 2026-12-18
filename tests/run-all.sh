@@ -42,3 +42,5 @@ for s in desk mimir reference kitchen bakery shelter pantry driver; do
 done
 echo "== relay"
 node --test "relay/tests/*.test.mjs"
+echo "== protocol"
+node --test "protocol/tests/*.test.mjs"

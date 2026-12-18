@@ -1,0 +1,115 @@
+// Exchanges between neighbours: each profile's whole run, and what each must refuse.
+// Run from the repo: node --test "protocol/tests/*.test.mjs"
+import assert from "node:assert/strict";
+import test from "node:test";
+
+const { Exchange } = await import("../exchange.js");
+const { Custody } = await import("../../sites/kitchen/custody.js");
+const START = Date.parse("2026-12-20T10:00:00Z");
+let clock = START;
+Custody.now = () => clock;
+const until = () => new Date(clock + 3 * 86400000).toISOString();
+const later = (minutes) => {
+  clock += minutes * 60000;
+};
+const people = async () => ({ poster: await Custody.newDeviceKey(), taker: await Custody.newDeviceKey(), stranger: await Custody.newDeviceKey() });
+const HASH = "a".repeat(64);
+
+test("lend: offered, accepted, handed over, returned, both rate", async () => {
+  clock = START;
+  const { poster, taker } = await people();
+  let chain = await Exchange.post("lend", { item: "tool", days: 3, text_hash: HASH }, until(), poster);
+  const note = await Exchange.offer(chain[0], taker);
+  assert.equal(await Exchange.offerOk(note, chain[0]), true);
+  assert.equal(await Exchange.offerOk(await Exchange.offer(chain[0], poster), chain[0]), false, "the poster can't offer on their own post");
+  chain = await Exchange.append(chain, "accepted", { taker_key: note.key, spot: "library-steps" }, poster);
+  later(60);
+  chain = await Exchange.append(chain, "handed_over", {}, taker);
+  later(3 * 1440);
+  chain = await Exchange.append(chain, "returned", { condition: "as_lent" }, poster);
+  chain = await Exchange.append(chain, "rated", { stars: 5 }, poster);
+  chain = await Exchange.append(chain, "rated", { stars: 4 }, taker);
+  const verified = await Exchange.verify(chain);
+  assert.equal(verified.ok, true, verified.reason);
+  assert.equal(verified.state, "returned");
+  assert.equal(verified.closed, true);
+  assert.deepEqual(verified.ratings, { [poster.public_x]: 5, [taker.public_x]: 4 });
+});
+
+test("ratings come only after the end, once per side, from the two people in it", async () => {
+  clock = START;
+  const { poster, taker, stranger } = await people();
+  let chain = await Exchange.post("help", { task: "groceries" }, until(), poster);
+  chain = await Exchange.append(chain, "accepted", { taker_key: taker.public_x }, poster);
+  assert.equal((await Exchange.verify(await Exchange.append(chain, "rated", { stars: 1 }, poster))).code, "out_of_order", "no rating before the end");
+  chain = await Exchange.append(chain, "done", {}, taker);
+  chain = await Exchange.append(chain, "confirmed", {}, poster);
+  assert.equal((await Exchange.verify(await Exchange.append(chain, "rated", { stars: 5 }, stranger))).code, "wrong_signer", "a stranger can't rate it");
+  const once = await Exchange.append(chain, "rated", { stars: 5 }, taker);
+  assert.equal((await Exchange.verify(await Exchange.append(once, "rated", { stars: 1 }, taker))).code, "rated_twice");
+  assert.equal((await Exchange.verify(await Exchange.append(chain, "rated", { stars: 9 }, taker))).code, "bad_field");
+  const unmatched = await Exchange.post("help", { task: "yard" }, until(), poster);
+  const withdrawn = await Exchange.append(unmatched, "withdrawn", { reason: "found_help" }, poster);
+  assert.equal((await Exchange.verify(await Exchange.append(withdrawn, "rated", { stars: 1 }, poster))).code, "wrong_signer", "nobody to rate when nobody was accepted");
+});
+
+test("each step is signed by its role: the taker can't confirm their own work, nor accept themselves", async () => {
+  clock = START;
+  const { poster, taker } = await people();
+  let chain = await Exchange.post("help", { task: "moving" }, until(), poster);
+  assert.equal((await Exchange.verify(await Exchange.append(chain, "accepted", { taker_key: taker.public_x }, taker))).code, "wrong_signer");
+  assert.equal((await Exchange.verify(await Exchange.append(chain, "accepted", { taker_key: poster.public_x }, poster))).code, "self_accept");
+  chain = await Exchange.append(chain, "accepted", { taker_key: taker.public_x }, poster);
+  chain = await Exchange.append(chain, "done", {}, taker);
+  assert.equal((await Exchange.verify(await Exchange.append(chain, "confirmed", {}, taker))).code, "wrong_signer");
+});
+
+test("a ride shares costs only: a fare, a phone number or a name has no field to go in", async () => {
+  clock = START;
+  const { poster } = await people();
+  assert.equal((await Exchange.verify(await Exchange.post("ride", { purpose: "medical", seats: 1, cost_share: true }, until(), poster))).ok, true);
+  for (const fields of [{ purpose: "medical", fare: 20 }, { purpose: "medical", phone: "555-0100" }, { purpose: "Ana's appointment" }, { seats: 40 }]) {
+    assert.equal((await Exchange.verify(await Exchange.post("ride", fields, until(), poster))).code, "bad_field", JSON.stringify(fields));
+  }
+  assert.equal((await Exchange.verify(await Exchange.post("childcare", {}, until(), poster))).code, "bad_post", "no profile for paid care");
+});
+
+test("sale: the first to claim holds it; the poster can't claim their own", async () => {
+  clock = START;
+  const { poster, taker } = await people();
+  let chain = await Exchange.post("sale", { item: "furniture", free: true }, until(), poster);
+  assert.equal((await Exchange.verify(await Exchange.append(chain, "taken", {}, poster))).code, "self_accept");
+  chain = await Exchange.append(chain, "taken", {}, taker);
+  chain = await Exchange.append(chain, "met", { spot: "park-gate" }, poster);
+  chain = await Exchange.append(chain, "completed", {}, poster);
+  chain = await Exchange.append(chain, "confirmed", {}, taker);
+  const verified = await Exchange.verify(chain);
+  assert.equal(verified.ok && verified.state, "confirmed", verified.reason);
+  assert.equal(verified.taker_key, taker.public_x);
+});
+
+test("an acceptance with no next step lapses at the profile's time", async () => {
+  clock = START;
+  const { poster, taker } = await people();
+  const post = await Exchange.post("ride", { purpose: "work", seats: 2, cost_share: true }, until(), poster);
+  const accepted = await Exchange.append(post, "accepted", { taker_key: taker.public_x }, poster);
+  later(59);
+  assert.equal(Exchange.lapsedAt(accepted, clock), -1);
+  later(2);
+  assert.equal(Exchange.lapsedAt(accepted, clock), 0, "the ride reopens from the post");
+  assert.equal(Exchange.lapsedAt(await Exchange.append(accepted, "met", {}, taker), clock), -1);
+});
+
+test("a changed field, a dropped step or a post open too long doesn't verify", async () => {
+  clock = START;
+  const { poster, taker } = await people();
+  let chain = await Exchange.post("lend", { item: "books", days: 7 }, until(), poster);
+  chain = await Exchange.append(chain, "accepted", { taker_key: taker.public_x }, poster);
+  chain = await Exchange.append(chain, "handed_over", {}, taker);
+  const changed = structuredClone(chain);
+  changed[0].fields.days = 30;
+  assert.equal((await Exchange.verify(changed)).code, "bad_signature");
+  assert.equal((await Exchange.verify([chain[0], chain[2]])).code, "broken_chain");
+  assert.equal((await Exchange.verify(await Exchange.post("lend", { item: "books" }, new Date(clock + 31 * 86400000).toISOString(), poster))).code, "bad_time");
+  await assert.rejects(Exchange.append(chain, "picked_up", {}, taker), /isn't a step/);
+});
