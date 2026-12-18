@@ -121,7 +121,7 @@ body > dialog button { margin-right: 8px; }
 }
 
 /* ---- Shelf ---- */
-ul.catalog { padding-left:0; list-style:none; display:grid; gap:12px; }
+ul.catalog { padding-left:0; list-style:none; display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; }
 ul.catalog > li { border-top:1px solid var(--border); padding-top:8px; }
 #loan-list li { margin-bottom:8px; }
 #loan-list button { margin:4px 6px 0 0; padding:6px 10px; }
