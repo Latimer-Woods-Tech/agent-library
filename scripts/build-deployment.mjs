@@ -12,10 +12,11 @@
 // For each site it copies the folder, swaps every placeholder origin (https://*.agentlibrary.example)
 // for the real host, re-signs the shelves' slips for the real issuer origin (the signature
 // covers the origin, so the placeholder slips would not verify), rebuilds the network files
-// and writes a _headers file with the CORS and sandbox rules. Each output folder is named by its
+// and writes a _headers file with the CORS and sandbox rules. The chat panel's words are swapped in
+// the published runtime copy (see WORDING). Each output folder is named by its
 // host: publish its contents at the root of https://<host>/, including .well-known/.
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -38,6 +39,56 @@ const USAGE = `Usage: node scripts/build-deployment.mjs <new-output-directory> -
 
 // Test folders and source-only files stay out of the published roots.
 const SKIP = new Set(["tests"]);
+
+// Words the chat panel shows, swapped in the published copy of the vendored runtime only (sites/*/
+// runtime stays byte for byte upstream). Longest phrases first. Each changed file gets a notice
+// line, as the Apache 2.0 licence asks of modified files. The build fails if a phrase is no longer
+// found anywhere, so an upstream rename can't slip through, or if any "AI model/provider/router"
+// remains.
+const WORDING = [
+  ["An AI provider key is required", "A key from a model company is required"],
+  ["connect an AI provider", "connect a model company"],
+  ["add an AI provider key", "add your own key from a model company"],
+  ["AI model settings", "Model settings"],
+  ["your AI model", "your model"],
+  ["an AI provider", "a model company"],
+  ["The AI provider", "The model company"],
+  ["your AI provider", "your model company"],
+  ["AI provider", "model company"],
+  ["local AI router", "local model router"],
+  ["configured AI router", "configured model router"],
+  ["AI router", "model router"],
+];
+const WORDING_LEFT = /\bAI (model|provider|router)/;
+const WORDING_NOTICE = "// Changed for this deployment: chat panel wording only (\"Model settings\", \"model company\"). Otherwise as published upstream.\n";
+
+/**
+ * Swaps the chat panel's words in one copied site's runtime folder.
+ *
+ * :param target: The copied site folder.
+ * :param used: The set of WORDING phrases found so far, added to.
+ */
+async function rewordRuntime(target, used) {
+  const runtime = path.join(target, "runtime");
+  const files = await readdir(runtime, { recursive: true }).catch(() => []);
+  for (const file of files.filter((name) => /\.(m?js)$/.test(name))) {
+    const full = path.join(runtime, file);
+    const before = await readFile(full, "utf8");
+    let after = before;
+    for (const [from, to] of WORDING) {
+      if (after.includes(from)) {
+        used.add(from);
+        after = after.replaceAll(from, to);
+      }
+    }
+    if (WORDING_LEFT.test(after)) {
+      throw new Error(`${full} still says "${after.match(WORDING_LEFT)[0]}"`);
+    }
+    if (after !== before) {
+      await writeFile(full, WORDING_NOTICE + after);
+    }
+  }
+}
 
 /**
  * Reads the command line into options.
@@ -134,8 +185,14 @@ if (!options) {
   const output = path.resolve(options.destination);
   try {
     await mkdir(output);
+    const used = new Set();
     for (const site of sites) {
       await copySite(output, site, options.hosts, options.scheme);
+      await rewordRuntime(path.join(output, site.id), used);
+    }
+    const unused = WORDING.filter(([from]) => !used.has(from)).map(([from]) => from);
+    if (unused.length) {
+      throw new Error(`the runtime no longer says ${unused.map((from) => `"${from}"`).join(", ")}: check WORDING`);
     }
     // Slips first: they change each shelf's manifest, which the network build copies into bridge/.
     execFileSync(process.execPath, [
