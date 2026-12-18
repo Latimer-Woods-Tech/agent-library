@@ -7,10 +7,20 @@
 // a name, a phone number, an address or a price. The app keeps its own words (a post's text) and
 // puts only their hash in the record, so the record proves the words weren't changed later.
 //
-// Roles: the poster signed link 0. The taker is the one other person in the exchange: named by
-// the poster's "accepted" (profiles where the poster picks among offers) or the signer of
-// "taken" (profiles where the first to claim holds it). Offers are separate signed notes, not
-// links, so many neighbours can offer without racing for the chain.
+// Every chain is a chain of many parties. A chain holds strands: one for a two-person exchange,
+// one per slot for shifts (a meal train: many takers on one post), one per hand-off for a ring
+// (a swap among several people that happens for everyone or for no one). Each strand has its own
+// state and its own taker. Each step says which strand it moves and which role signs it:
+//   poster   the device that signed link 0;
+//   taker    the strand's taker: named by the poster's "accepted", or the signer of "taken" or
+//            "took" (the first to claim holds it);
+//   either   the poster or the strand's taker;
+//   member   any key named in a ring's hand-offs;
+//   receiver the key a ring hand-off goes to.
+// Offers are separate signed notes, not links, so many neighbours can offer without racing.
+//
+// Time bank: a "done" step may carry minutes. Minutes count only once the other side signs
+// "confirmed", so hours come from exchanges both people signed and can't be bought or moved.
 //
 // What it proves: these steps happened in this order, signed by these two devices, unchanged.
 // What it doesn't prove: who owns a device key. The app that issues membership vouches for that.
@@ -21,6 +31,8 @@ import { Custody } from "../sites/kitchen/custody.js";
 // --- EXCHANGE PROFILES -----------------------------------------------------------------
 const STARS = { stars: { int: [1, 5] } };
 const RATED = { by: "either", after: "closed", data: STARS };
+const MINUTES = { minutes: { int: [15, 720] } };
+const BACKED_OUT = { reason: { one: ["cant_make_it", "not_safe", "other"] } };
 const PROFILES = {
   // Someone asks for a hand; a neighbour offers; the asker picks one.
   help: {
@@ -29,7 +41,7 @@ const PROFILES = {
     post: { task: { one: ["groceries", "errand", "yard", "moving", "tech", "company", "other"] }, text_hash: { hash: true } },
     events: {
       accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true } } },
-      done: { by: "taker", after: ["accepted"], data: {} },
+      done: { by: "taker", after: ["accepted"], data: MINUTES },
       confirmed: { by: "poster", after: ["done"], data: {} },
       withdrawn: { by: "poster", after: ["post", "accepted"], data: { reason: { one: ["not_needed", "found_help", "no_show", "other"] } } },
       backed_out: { by: "taker", after: ["accepted"], data: { reason: { one: ["cant_make_it", "not_safe", "other"] } } },
@@ -68,6 +80,51 @@ const PROFILES = {
     },
     closed: ["confirmed", "withdrawn", "backed_out"],
   },
+  // Pet care, unpaid: a walk, a feed, a visit, a night.
+  pet_care: {
+    accept_by: "poster",
+    lapse_minutes: 12 * 60,
+    post: { care: { one: ["walk", "feed", "visit", "overnight", "other"] }, pets: { int: [1, 6] }, days: { int: [1, 14] }, text_hash: { hash: true } },
+    events: {
+      accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true }, spot: { id: true } } },
+      done: { by: "taker", after: ["accepted"], data: MINUTES },
+      confirmed: { by: "poster", after: ["done"], data: {} },
+      withdrawn: { by: "poster", after: ["post", "accepted"], data: { reason: { one: ["not_needed", "found_help", "no_show", "other"] } } },
+      backed_out: { by: "taker", after: ["accepted"], data: BACKED_OUT },
+      rated: RATED,
+    },
+    closed: ["confirmed", "withdrawn", "backed_out"],
+  },
+  // Shifts: one post, many slots (a meal train, a volunteer rota, a lot too big for one car).
+  // Each slot is its own strand: the first to take it holds it, and a slot taken but not done
+  // within the lapse time may be taken again.
+  shifts: {
+    strands: "slots",
+    lapse_minutes: 12 * 60,
+    post: { task: { one: ["meal", "groceries", "ride", "visit", "pet_care", "chore", "food_run"] }, slots: { int: [1, 30] }, text_hash: { hash: true } },
+    events: {
+      took: { by: "taker", after: ["post", "released"], data: { slot: { int: [1, 30] } } },
+      released: { by: "taker", after: ["took"], data: { slot: { int: [1, 30] }, ...BACKED_OUT } },
+      done: { by: "taker", after: ["took"], data: { slot: { int: [1, 30] }, ...MINUTES } },
+      confirmed: { by: "poster", after: ["done"], data: { slot: { int: [1, 30] } } },
+      rated: { ...RATED, data: { slot: { int: [1, 30] }, ...STARS } },
+      withdrawn: { by: "poster", after: ["post"], whole: true, data: { reason: { one: ["not_needed", "found_help", "other"] } } },
+    },
+    closed: ["confirmed", "withdrawn"],
+  },
+  // A ring: several people each hand one thing to the next. Nothing moves until every member
+  // has joined; any member may pull out before that, and then it is off for everyone.
+  ring: {
+    strands: "legs",
+    lapse_minutes: 48 * 60,
+    post: { legs: { legs: 8 }, text_hash: { hash: true } },
+    events: {
+      joined: { by: "member", after: ["post"], whole: true, data: {} },
+      handed_over: { by: "receiver", after: ["set"], data: { leg: { int: [0, 7] } } },
+      withdrawn: { by: "member", after: ["post"], whole: true, data: BACKED_OUT },
+    },
+    closed: ["handed_over", "withdrawn"],
+  },
   // For sale or free: the first neighbour to claim it holds it.
   sale: {
     accept_by: "taker",
@@ -79,15 +136,16 @@ const PROFILES = {
       completed: { by: "poster", after: ["met"], data: {} },
       confirmed: { by: "taker", after: ["completed"], data: {} },
       withdrawn: { by: "poster", after: ["post", "taken"], data: { reason: { one: ["sold_elsewhere", "not_available", "no_show", "other"] } } },
-      backed_out: { by: "taker", after: ["taken"], data: { reason: { one: ["cant_make_it", "not_safe", "other"] } } },
+      backed_out: { by: "taker", after: ["taken"], data: BACKED_OUT },
       rated: RATED,
     },
     closed: ["confirmed", "withdrawn", "backed_out"],
   },
 };
+const ITEMS = ["tool", "kitchen", "outdoor", "kids", "books", "clothes", "furniture", "food", "other"];
 const RULES = {
   version: 1,
-  max_links: 20,
+  max_links: 80,
   max_skew_ms: 5 * 60000,
   // How long a post may stay open, at most.
   max_open_days: 30,
@@ -170,7 +228,8 @@ export class Exchange {
         (rule.bool && typeof value === "boolean") ||
         (rule.hash && typeof value === "string" && /^[0-9a-f]{64}$/.test(value)) ||
         (rule.key && Custody.isKey(value)) ||
-        (rule.id && typeof value === "string" && /^[a-z0-9-]{1,40}$/.test(value)));
+        (rule.id && typeof value === "string" && /^[a-z0-9-]{1,40}$/.test(value)) ||
+        (rule.legs && Exchange.legsOk(value, rule.legs)));
       if (!fits) {
         return name;
       }
@@ -179,12 +238,33 @@ export class Exchange {
   }
 
   /**
+   * Whether a ring's hand-offs are sound: 2 to max legs, each {from, to, item} between two
+   * different keys, and no hand-off listed twice.
+   */
+  static legsOk(legs, max) {
+    if (!Array.isArray(legs) || legs.length < 2 || legs.length > max) {
+      return false;
+    }
+    const seen = new Set();
+    for (const leg of legs) {
+      if (!leg || Object.keys(leg).sort().join() !== "from,item,to" || !Custody.isKey(leg.from) || !Custody.isKey(leg.to) || leg.from === leg.to || !ITEMS.includes(leg.item) || seen.has(`${leg.from}>${leg.to}`)) {
+        return false;
+      }
+      seen.add(`${leg.from}>${leg.to}`);
+    }
+    return true;
+  }
+
+  /**
    * Check a whole chain: the post, hashes, signatures, order, times, who signed, and fields.
    *
    * :param chain: The post, then steps.
    * :param options: nowMs (the checker's clock).
-   * :return: A promise of {ok: true, profile, state, poster_key, taker_key, ratings, last_at,
-   *     closed, open} or {ok: false, code, at, reason}.
+   * :return: A promise of {ok: true, profile, state, poster_key, taker_key, ratings, strands,
+   *     minutes, last_at, closed, open} or {ok: false, code, at, reason}. state, taker_key and
+   *     ratings are the main strand's (a two-person exchange has only that one). strands holds
+   *     every strand's {state, taker, ratings}; minutes lists {from, to, minutes} per
+   *     confirmed "done".
    */
   static async verify(chain, options = {}) {
     const nowMs = options.nowMs ?? Custody.now();
@@ -207,10 +287,22 @@ export class Exchange {
     if (!(await Exchange.signatureOk(post))) {
       return fail("bad_signature", 0, "The post's signature doesn't match its key.");
     }
-    let state = "post";
-    let takerKey = null;
+    // The strands, by name: "main" for a two-person exchange and for whole-post steps.
+    const strands = { main: { state: "post", taker: null, at: null, ratings: {}, minutes: 0 } };
+    const legs = profile.strands === "legs" ? post.fields.legs : [];
+    const members = new Set(legs.flatMap((leg) => [leg.from, leg.to]));
+    const joined = new Set();
+    if (profile.strands === "slots") {
+      if (!Number.isInteger(post.fields.slots)) {
+        return fail("bad_field", 0, "A shifts post says how many slots it has.");
+      }
+      for (let n = 1; n <= post.fields.slots; n += 1) strands[`slot:${n}`] = { state: "post", taker: null, at: null, ratings: {}, minutes: 0 };
+    }
+    legs.forEach((leg, n) => {
+      strands[`leg:${n}`] = { state: "post", taker: leg.to, at: null, ratings: {}, minutes: 0 };
+    });
+    const minutes = [];
     let lastAt = Date.parse(post.at);
-    const ratings = {};
     for (let i = 1; i < chain.length; i += 1) {
       const link = chain[i];
       const rule = profile.events[link?.event];
@@ -231,47 +323,111 @@ export class Exchange {
       if (field) {
         return fail("bad_field", i, `Step ${i}'s "${field}" isn't one the ${post.profile} list allows.`);
       }
+      const name = rule.whole ? "main" : "slot" in link.data ? `slot:${link.data.slot}` : "leg" in link.data ? `leg:${link.data.leg}` : profile.strands ? null : "main";
+      const strand = strands[name];
+      if (!strand) {
+        return fail("bad_field", i, `Step ${i} names a slot or hand-off this post doesn't have.`);
+      }
+      if (strands.main.state === "withdrawn" && link.event !== "rated") {
+        return fail("out_of_order", i, "This post was withdrawn: nothing more can happen on it.");
+      }
+      // A ring is set once every member has joined.
+      const state = profile.strands === "legs" && name !== "main" && joined.size === members.size ? (strand.state === "post" ? "set" : strand.state) : strand.state;
       const closed = profile.closed.includes(state);
-      if (rule.after === "closed" ? !closed : closed || !rule.after.includes(state)) {
+      // A slot taken but not done within the lapse time may be taken again.
+      const retake = link.event === "took" && state === "took" && at - strand.at > profile.lapse_minutes * 60000;
+      if (rule.after === "closed" ? !closed : !retake && (closed || !rule.after.includes(state))) {
         return fail("out_of_order", i, `"${link.event}" can't come after "${state}".`);
+      }
+      if (link.event === "withdrawn" && profile.strands === "legs" && joined.size === members.size) {
+        return fail("out_of_order", i, "Everyone has joined: the ring is set.");
       }
       if (link.event === "accepted") {
         if (link.data.taker_key === post.key) {
           return fail("self_accept", i, "The poster can't accept their own post.");
         }
-        takerKey = link.data.taker_key;
+        strand.taker = link.data.taker_key;
       }
-      if (link.event === "taken") {
+      if (link.event === "taken" || link.event === "took") {
         if (link.key === post.key) {
           return fail("self_accept", i, "The poster can't take their own post.");
         }
-        takerKey = link.key;
+        strand.taker = link.key;
       }
-      const roleKey = { poster: post.key, taker: takerKey }[rule.by];
-      if (rule.by === "either" ? ![post.key, takerKey].includes(link.key) || !takerKey : link.key !== roleKey) {
+      const signers = { poster: [post.key], taker: [strand.taker], either: [post.key, strand.taker], member: [...members], receiver: [strand.taker] }[rule.by];
+      if (!signers.includes(link.key) || (rule.by === "either" && !strand.taker)) {
         return fail("wrong_signer", i, `"${link.event}" must be signed by the ${rule.by === "either" ? "poster or the taker" : rule.by}.`);
       }
+      if (link.event === "joined") {
+        if (joined.has(link.key)) {
+          return fail("joined_twice", i, "Each member joins a ring once.");
+        }
+        if (Date.parse(post.at) + profile.lapse_minutes * 60000 < at) {
+          return fail("lapsed", i, "This ring lapsed before everyone joined.");
+        }
+        joined.add(link.key);
+        lastAt = at;
+        continue;
+      }
       if (link.event === "rated") {
-        if (ratings[link.key] !== undefined) {
+        if (strand.ratings[link.key] !== undefined) {
           return fail("rated_twice", i, "Each side rates an exchange once.");
         }
-        ratings[link.key] = link.data.stars;
+        strand.ratings[link.key] = link.data.stars;
+      } else {
+        if (link.event === "done") {
+          strand.minutes = link.data.minutes ?? 0;
+        }
+        if (link.event === "confirmed" && strand.minutes) {
+          minutes.push({ from: strand.taker, to: post.key, minutes: strand.minutes });
+        }
+        if (link.event === "released") {
+          strand.taker = null;
+        }
+        strand.state = link.event;
+        strand.at = at;
       }
-      // A rating leaves the state as it was.
-      state = link.event === "rated" ? state : link.event;
       lastAt = at;
     }
+    const main = strands.main;
+    const shown = Object.fromEntries(Object.entries(strands).map(([key, strand]) => [key, { state: strand.state, taker: strand.taker, ratings: strand.ratings }]));
+    const lapsedRing = profile.strands === "legs" && joined.size < members.size && Date.parse(post.at) + profile.lapse_minutes * 60000 < nowMs;
+    const state = lapsedRing ? "lapsed" : main.state;
+    const others = Object.entries(strands).filter(([key]) => key !== "main");
+    const allClosed = others.length > 0 && others.every(([, strand]) => profile.closed.includes(strand.state));
     return {
       ok: true,
       profile: post.profile,
-      state: state,
+      state: profile.strands === "legs" && joined.size === members.size ? (allClosed ? "done" : "set") : state,
       poster_key: post.key,
-      taker_key: takerKey,
-      ratings: ratings,
+      taker_key: main.taker,
+      ratings: main.ratings,
+      strands: shown,
+      minutes: minutes,
+      members: [...members],
+      joined: [...joined],
       last_at: new Date(lastAt).toISOString(),
-      closed: profile.closed.includes(state),
-      open: state === "post" && Date.parse(post.until) > nowMs,
+      closed: lapsedRing || profile.closed.includes(main.state) || allClosed,
+      open: state === "post" && Date.parse(post.until) > nowMs && !allClosed,
     };
+  }
+
+  /**
+   * Hours given and received per key, from chains that verify: only "done" steps the other side
+   * confirmed count. Hours can't be moved: there is no step that gives them to anyone else.
+   *
+   * :param verified: Results of verify().
+   * :return: {key: {given, received}} in minutes.
+   */
+  static timebank(verified) {
+    const out = {};
+    for (const result of verified.filter((r) => r.ok)) {
+      for (const { from, to, minutes } of result.minutes) {
+        out[from] = { given: (out[from]?.given ?? 0) + minutes, received: out[from]?.received ?? 0 };
+        out[to] = { given: out[to]?.given ?? 0, received: (out[to]?.received ?? 0) + minutes };
+      }
+    }
+    return out;
   }
 
   /**
