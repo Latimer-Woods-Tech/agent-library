@@ -4,9 +4,12 @@
 // at the donor's door it can't answer the one-time code.
 //
 // No location is ever taken: a checkpoint is a temperature the driver types. No names: the
-// record names sites and this phone's public key, never a person. Nothing leaves the phone
-// unless the driver copies the record.
+// record names sites and this phone's public key, never a person. In a room, each signed step
+// goes to the relay (relay-link.js), so the doors see it without a paste; the first phone to
+// accept a run holds it. Out of a room, nothing leaves the phone unless the driver copies it.
 import { Custody } from "./custody.js";
+import { RelayLink } from "./relay-link.js";
+import { RoomBar } from "./room-bar.js";
 
 /**
  * The run this phone is on, kept in this browser, and the steps the driver signs.
@@ -148,8 +151,74 @@ export class DriverRun {
     if (!checked.ok) {
       return checked;
     }
+    // In a room the relay must take the step first: if another phone holds the run, this
+    // phone keeps nothing. With the relay down, the step stays on this phone.
+    const sent = await RelayLink.push(next);
+    if (sent.code === "conflict") {
+      return { ok: false, code: "taken", reason: "Another phone holds this run now. This phone signed nothing." };
+    }
+    if (!sent.ok && sent.code !== "offline" && sent.code !== "no_room") {
+      return { ok: false, code: sent.code, reason: `The relay refused this step: ${sent.reason}` };
+    }
     DriverRun.save(next);
-    return { ...checked, record: next };
+    return { ...checked, record: next, shared: sent.ok };
+  }
+
+  /**
+   * The runs in this room a driver can take: offered, not yet safe-until, and either not
+   * accepted or accepted by a phone that never picked up (lapsed).
+   *
+   * :return: A promise of a list of {id, lot, from, to, safe_until, lapsed}.
+   */
+  static async openRuns() {
+    const out = [];
+    for (const run of await RelayLink.runs(null)) {
+      const open = run.state === "offered" || run.lapsed;
+      if (open && Date.parse(run.chain[0].due_at) > Custody.now()) {
+        out.push({ id: run.id, lot: run.chain[0].item_id, from: run.chain[0].issuer_origin, to: run.verified.offered_to ?? run.verified.destination, safe_until: run.chain[0].due_at, portions: run.verified.portions, lapsed: run.lapsed, chain: run.chain });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Take a run from the room. A lapsed run is taken from the link before the old acceptance.
+   *
+   * :param chain: The run's record from openRuns().
+   * :return: A promise of the accepted run, or the refusal.
+   */
+  static async take(chain) {
+    const accepted = chain.findIndex((link) => link.event === "accepted");
+    return DriverRun.accept(JSON.stringify(accepted === -1 ? chain : chain.slice(0, accepted)), "");
+  }
+
+  /**
+   * Bring this phone's run up to date from the room: a door's received or refused, the
+   * donor's withdrawal, or another phone taking the run after this one let it lapse.
+   *
+   * :return: A promise of {ok: true, changed} or the refusal.
+   */
+  static async refresh() {
+    const chain = DriverRun.current();
+    if (!chain || !RelayLink.room()) {
+      return { ok: true, changed: false };
+    }
+    const held = await RelayLink.pull(chain[0]);
+    if (!held.ok) {
+      return { ok: true, changed: false };
+    }
+    const mine = (await Custody.deviceKey(DriverRun.keyStore)).public_x;
+    if (held.verified.driver_key && held.verified.driver_key !== mine) {
+      DriverRun.clear();
+      return { ok: false, code: "taken", reason: "This run lapsed and another phone took it. Nothing to carry." };
+    }
+    const ours = await Promise.all(chain.map((link) => Custody.hash(link)));
+    const theirs = await Promise.all(held.chain.map((link) => Custody.hash(link)));
+    if (held.chain.length > chain.length && ours.every((h, i) => h === theirs[i])) {
+      DriverRun.save(held.chain);
+      return { ok: true, changed: true };
+    }
+    return { ok: true, changed: false };
   }
 
   /**
@@ -290,7 +359,51 @@ class App {
       DriverRun.clear();
       return { ok: true, cleared: true };
     });
+    App.on("runs-button", () => App.showRuns());
+    RoomBar.start(() => App.showRuns());
     App.show({ ok: true });
+    App.showRuns();
+    setInterval(async () => {
+      const fresh = await DriverRun.refresh();
+      if (fresh.changed || !fresh.ok) {
+        App.show(fresh);
+      }
+      RoomBar.draw();
+    }, 15000);
+  }
+
+  /**
+   * List the runs open in this room, each with a Take button.
+   *
+   * :return: A promise of {ok: true}.
+   */
+  static async showRuns() {
+    const list = document.getElementById("runs-list");
+    if (!list) {
+      return { ok: true };
+    }
+    const runs = await DriverRun.openRuns();
+    RoomBar.draw();
+    list.replaceChildren();
+    if (!runs.length) {
+      const li = document.createElement("li");
+      li.textContent = RelayLink.room() ? "No open runs in this room right now." : "Join a room to see open runs, or paste a record below.";
+      list.append(li);
+    }
+    for (const run of runs) {
+      const li = document.createElement("li");
+      li.textContent = `${run.lot}${run.portions ? `, ${run.portions} portions` : ""}: from ${run.from} to ${run.to}, safe until ${run.safe_until}.${run.lapsed ? " The last driver didn't pick it up." : ""} `;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `Take ${run.lot}`;
+      button.addEventListener("click", async () => {
+        await App.show(await DriverRun.take(run.chain));
+        await App.showRuns();
+      });
+      li.append(button);
+      list.append(li);
+    }
+    return { ok: true };
   }
 
   static value(id) {
@@ -323,7 +436,8 @@ class App {
       const steps = { offered: "offered", accepted: "accepted: go to the donor", picked_up: "picked up: on the way", checkpoint: "on the way", rerouted: "rerouted", short: "on the way, short", received: "received", refused: "refused", lost: "lost", withdrawn: "withdrawn by the donor" };
       const left = run.portions_left ? ` ${run.portions_left} portions left.` : "";
       const why = run.ended?.reason ? ` (${run.ended.reason.replace(/_/g, " ")})` : "";
-      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}`;
+      const sent = RelayLink.room() ? (RelayLink.status === "shared" ? " The doors see each step." : " Not sent yet: copy the record for the door.") : "";
+      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}${sent}`;
     }
     document.getElementById("record").value = chain ? JSON.stringify(chain) : "";
     // The status sits at the top; the buttons are far below it on a phone. Screen readers

@@ -4,7 +4,7 @@
 // Run from the repo root (Node.js 22 or newer):
 //   node scripts/build-deployment.mjs <new-output-directory> --skill <agentify-website skill dir>
 //        --home <host> --desk <host> --mimir <host> --reference <host> --kitchen <host> --bakery <host>
-//        --shelter <host> --pantry <host> --driver <host> [--from YYYY-MM-DD] [--days N] [--scheme http]
+//        --shelter <host> --pantry <host> --driver <host> --relay <host> [--from YYYY-MM-DD] [--days N] [--scheme http]
 //
 // --scheme http builds for http://127.0.0.1:<port> hosts, so the conformance check and the
 // browser end-to-end test can run every site on its own local origin before a deploy.
@@ -27,12 +27,15 @@ const sites = [
   { id: "desk", network: "library_desk", placeholder: "https://desk.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "library_desk.hocon", "links.json", "desk_logic.js"] },
   { id: "mimir", network: "shelf_mimir", placeholder: "https://mimir.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_mimir.hocon", "bridge/borrow-window.js"] },
   { id: "reference", network: "shelf_reference", placeholder: "https://reference.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_reference.hocon", "bridge/borrow-window.js"] },
-  { id: "kitchen", network: "kitchen_rescue", placeholder: "https://kitchen.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "kitchen_rescue.hocon", "bridge/borrow-window.js"] },
-  { id: "bakery", network: "bakery_rescue", placeholder: "https://bakery.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "bakery_rescue.hocon", "bridge/borrow-window.js"] },
-  { id: "shelter", network: "shelter_intake", placeholder: "https://shelter.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelter_intake.hocon", "links.json", "intake-config.js"] },
-  { id: "pantry", network: "pantry_intake", placeholder: "https://pantry.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "pantry_intake.hocon", "links.json", "intake-config.js"] },
+  { id: "kitchen", network: "kitchen_rescue", placeholder: "https://kitchen.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "kitchen_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"] },
+  { id: "bakery", network: "bakery_rescue", placeholder: "https://bakery.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "bakery_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"] },
+  { id: "shelter", network: "shelter_intake", placeholder: "https://shelter.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelter_intake.hocon", "links.json", "intake-config.js", "relay-link.js", "room-bar.js"] },
+  { id: "pantry", network: "pantry_intake", placeholder: "https://pantry.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "pantry_intake.hocon", "links.json", "intake-config.js", "relay-link.js", "room-bar.js"] },
   // The driver's phone page: plain HTML and the custody record, no agent.
-  { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html"] },
+  { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html", "relay-link.js", "room-bar.js"] },
+  // The relay (relay/): not a static site. Only its host is swapped into the pages; the build
+  // writes relay-issuers.json, the kitchens whose tickets it carries, for its deploy.
+  { id: "relay", network: null, placeholder: "https://relay.agentlibrary.example", rewrite: [], hostOnly: true },
 ];
 
 // The sites that sign tickets with their own key; gen-demo-keys re-signs them for the real origin.
@@ -189,7 +192,7 @@ if (!options) {
   try {
     await mkdir(output);
     const used = new Set();
-    for (const site of sites) {
+    for (const site of sites.filter((s) => !s.hostOnly)) {
       await copySite(output, site, options.hosts, options.scheme);
       await rewordRuntime(path.join(output, site.id), used);
     }
@@ -204,7 +207,13 @@ if (!options) {
       ...SIGNERS.flatMap((id) => [`--origin-${id}`, `${options.scheme}://${options.hosts[id]}`]),
       ...options.signArgs,
     ], { stdio: "inherit" });
-    for (const site of sites) {
+    const issuers = {};
+    for (const id of ["kitchen", "bakery"]) {
+      const slips = JSON.parse(await readFile(path.join(output, id, "agent-manifest.json"), "utf8")).slips;
+      issuers[slips.issuer_origin] = slips;
+    }
+    await writeFile(path.join(output, "relay-issuers.json"), `${JSON.stringify(issuers, null, 2)}\n`);
+    for (const site of sites.filter((s) => !s.hostOnly)) {
       await finishSite(output, site, options.skill);
       await rename(path.join(output, site.id), path.join(output, options.hosts[site.id]));
     }

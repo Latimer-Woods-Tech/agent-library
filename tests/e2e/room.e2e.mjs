@@ -1,0 +1,156 @@
+// Browser end-to-end check of a room: a kitchen tablet, a shelter phone and two driver phones,
+// each in its own browser context (its own storage and keys), that have never met. Nothing is
+// pasted between them; every record goes through the relay (relay/server.mjs), and every page
+// checks what the relay sends. It also tries what must fail: a second phone taking a run that
+// is held, a page in another room seeing the run, and the relay going away.
+//
+// Build the local sites first, with --relay 127.0.0.1:9110 (see rescue.e2e.mjs for the rest).
+// Then (Node.js 22 or newer):
+//   node tests/e2e/room.e2e.mjs <dir> --skill <skill dir> --chrome <chromium path>
+import { spawn } from "node:child_process";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Browser, Tap, pause, waitFor } from "./harness.mjs";
+
+const PORTS = { kitchen: 9104, shelter: 9106, driver: 9108 };
+const ORIGIN = Object.fromEntries(Object.entries(PORTS).map(([id, port]) => [id, `http://127.0.0.1:${port}`]));
+const RELAY = "http://127.0.0.1:9110";
+const CDP_PORT = 9335;
+
+const [buildDir, ...rest] = process.argv.slice(2);
+const option = (name) => rest[rest.indexOf(name) + 1];
+if (!buildDir || !rest.includes("--skill") || !rest.includes("--chrome")) {
+  console.error("Usage: node tests/e2e/room.e2e.mjs <local build dir> --skill <skill dir> --chrome <chromium path>");
+  process.exit(2);
+}
+const env = { ...process.env };
+for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"]) delete env[name];
+
+const children = [];
+const tap = new Tap();
+const check = (...args) => tap.check(...args);
+
+async function main() {
+  const serve = path.join(path.resolve(option("--skill")), "scripts", "serve_site.mjs");
+  const folders = await readdir(buildDir);
+  for (const [id, port] of Object.entries(PORTS)) {
+    if (!folders.includes(`127.0.0.1:${port}`)) throw new Error(`${buildDir} has no 127.0.0.1:${port} folder for ${id}`);
+    children.push(spawn(process.execPath, [serve, path.join(buildDir, `127.0.0.1:${port}`), "--host", "127.0.0.1", "--port", String(port)], { env, stdio: "ignore" }));
+  }
+  const server = fileURLToPath(new URL("../../relay/server.mjs", import.meta.url));
+  const relay = spawn(process.execPath, [server, "--port", "9110", "--issuers", path.join(buildDir, "relay-issuers.json")], { env, stdio: "ignore" });
+  children.push(relay);
+  await Promise.all(Object.values(ORIGIN).map((origin) => waitFor(`${origin}/`)));
+  // The relay answers an unknown room with 404, which is enough to know it is up.
+  for (let tries = 0; !(await fetch(`${RELAY}/v1/rooms/none00000`).then(() => true, () => false)); tries += 1) {
+    if (tries > 75) throw new Error("The relay did not answer");
+    await pause(200);
+  }
+
+  const profile = await mkdtemp(path.join(tmpdir(), "room-e2e-"));
+  children.push(spawn(option("--chrome"), ["--headless=new", "--no-sandbox", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--enable-experimental-web-platform-features", "about:blank"], { env, stdio: "ignore" }));
+  await waitFor(`http://127.0.0.1:${CDP_PORT}/json/version`);
+  const browser = await Browser.connect(CDP_PORT);
+
+  try {
+    // The kitchen tablet opens a room; the others join from its links.
+    const kitchen = await browser.open(`${ORIGIN.kitchen}/`, await browser.context());
+    await kitchen.click("Open a new room");
+    await kitchen.until(`new URLSearchParams(location.search).get("room")`);
+    const room = await kitchen.eval(`new URLSearchParams(location.search).get("room")`);
+    const links = await kitchen.eval(`[...document.querySelectorAll("#room-links a")].map((a) => a.href)`);
+    check(/^[a-z0-9]{10}$/.test(room) && links.includes(`${ORIGIN.shelter}/?room=${room}`) && links.includes(`${ORIGIN.driver}/?room=${room}`), "the kitchen opens a room and links the other sites into it", { room, links });
+
+    const shelter = await browser.open(`${ORIGIN.shelter}/?room=${room}`, await browser.context());
+    const driver = await browser.open(`${ORIGIN.driver}/?room=${room}`, await browser.context());
+    const second = await browser.open(`${ORIGIN.driver}/?room=${room}`, await browser.context());
+
+    // The shelter asks; the kitchen's page shows the card with no window or paste between them.
+    await shelter.until(`document.querySelectorAll("#ask-kitchens input").length > 0`);
+    await shelter.click("Leave the request");
+    await shelter.until(`!document.querySelector("#ask-result").hidden`);
+    const asked = await shelter.text("#ask-result");
+    check(/Kitchen[^.]*: left/.test(asked), "the shelter leaves its request with the kitchens through the room", asked);
+    await kitchen.reload();
+    await kitchen.until(`document.querySelector("#request-list")?.textContent.includes(${JSON.stringify(ORIGIN.shelter)})`, 20000);
+    check(true, "the kitchen's tablet shows the shelter's request");
+    await kitchen.click("Offer Roasted vegetable trays");
+    await kitchen.until(`document.querySelector("#shelf-status")?.textContent.startsWith("Offered Roasted vegetable trays to")`);
+    check(true, "the kitchen offers a lot on the request");
+
+    // The shelter sees the offer and expects it; both drivers see the open run.
+    await shelter.reload();
+    await shelter.until(`document.querySelector("#runs-list")?.textContent.includes("waiting for a driver")`, 20000);
+    check(/Now expected/.test(await shelter.text("#runs-list")), "the shelter's phone sees the offer and expects it", await shelter.text("#runs-list"));
+    await driver.reload();
+    await second.reload();
+    await driver.until(`document.querySelector("#runs-list")?.textContent.includes("Take roast-veg")`, 20000);
+    await second.until(`document.querySelector("#runs-list")?.textContent.includes("Take roast-veg")`, 20000);
+    check(true, "both driver phones see the open run");
+
+    // The first phone takes it; the second, a moment late, is told and signs nothing.
+    await driver.click("Take roast-veg");
+    await driver.until(`/Step: accepted/.test(document.querySelector("#run-status").textContent)`);
+    check(/doors see each step/.test(await driver.text("#run-status")), "the first driver takes the run and the room has it", await driver.text("#run-status"));
+    await second.eval(`document.querySelector("#run-status").textContent = ""`);
+    await second.click("Take roast-veg");
+    await second.until(`document.querySelector("#run-status").textContent !== ""`);
+    const late = await second.text("#run-status");
+    check(/Another phone holds this run/.test(late) && !(await second.eval(`document.querySelector("#record").value`)), "the second driver is told another phone holds it, and keeps no record", late);
+
+    // At the door: the driver signs the code the tablet shows; the tablet hands over with
+    // nothing pasted.
+    await kitchen.click("Show a pickup code");
+    const code = await kitchen.text("#door-code");
+    await driver.eval(`document.querySelector("#run-status").textContent = ""; document.querySelector("#pickup-code").value = ${JSON.stringify(code)}`);
+    await driver.click("Sign the pickup");
+    await driver.until(`/Step: picked up/.test(document.querySelector("#run-status").textContent)`);
+    await kitchen.eval(`document.querySelector("#door-chain").value = ""; document.querySelector("#door-result").textContent = ""`);
+    await kitchen.click("Check and hand over");
+    await kitchen.until(`document.querySelector("#door-result").textContent !== ""`);
+    const handed = await kitchen.text("#door-result");
+    check(/^Hand over Roasted vegetable trays/.test(handed), "the tablet finds the run by its code and hands over", handed);
+
+    // At the shelter: the run is in its list; it checks and signs received.
+    await shelter.reload();
+    await shelter.until(`[...document.querySelectorAll("#runs-list button")].some((b) => b.textContent.includes("Check roast-veg at the door"))`, 20000);
+    await shelter.click("Check roast-veg at the door");
+    await shelter.until(`/You can sign received/.test(document.querySelector("#arrive-result").textContent)`);
+    await shelter.eval(`document.querySelector("#arrive-result").textContent = ""`);
+    await shelter.click("Sign received");
+    await shelter.until(`document.querySelector("#arrive-result").textContent !== ""`);
+    check(/see it in the room/.test(await shelter.text("#arrive-result")), "the shelter signs received and sends it to the room", await shelter.text("#arrive-result"));
+    const held = await (await fetch(`${RELAY}/v1/rooms/${room}/chains`)).json();
+    check(held.ok && held.chains.length === 1 && held.chains[0].state === "received", "the relay holds one run, ended received", held.chains?.map((c) => c.state));
+
+    // Another room sees none of it.
+    const other = (await (await fetch(`${RELAY}/v1/rooms`, { method: "POST" })).json()).id;
+    const stranger = await browser.open(`${ORIGIN.driver}/?room=${other}`, await browser.context());
+    await stranger.until(`document.querySelector("#runs-list")?.textContent.includes("No open runs")`);
+    check(true, "a phone in another room sees no runs");
+
+    // The relay goes away: the pages say so and keep working alone.
+    relay.kill();
+    await new Promise((resolve) => relay.once("exit", resolve));
+    await stranger.click("Look again");
+    await stranger.until(`/isn't answering/.test(document.querySelector("#room-line").textContent)`);
+    check(true, "with the relay gone, the page says it works alone");
+
+    check(browser.errors.length === 0, "no page threw an uncaught error", browser.errors);
+  } catch (error) {
+    check(false, "the run finished", String(error.stack || error));
+  } finally {
+    browser.ws.close();
+    for (const child of children) child.kill();
+    await rm(profile, { recursive: true, force: true });
+  }
+  process.exit(tap.end());
+}
+
+main().catch((error) => {
+  console.error(error);
+  for (const child of children) child.kill();
+  process.exit(1);
+});

@@ -16,6 +16,12 @@
     <p class="tag">Take tonight's surplus from partner kitchens. Each kitchen releases a lot in its own window and signs a pickup ticket with a safe-until time. Any volunteer can take the run; only the phone that accepts it collects the lot.</p>
   </header>
   <main>
+    <section id="room-bar" class="room" aria-labelledby="room-h">
+      <h2 id="room-h">Room</h2>
+      <p id="room-line" role="status">This page works on this browser alone until it joins a room.</p>
+      <button type="button" id="room-open">Open a new room</button>
+      <ul id="room-links" class="room-links"></ul>
+    </section>
     <section aria-labelledby="kitchens-h">
       <h2 id="kitchens-h">Partner kitchens</h2>
       <ul id="kitchen-list" class="plain"></ul>
@@ -37,9 +43,33 @@
       </dl>
     </section>
 
+    <section aria-labelledby="ask-h">
+      <h2 id="ask-h">Ask the kitchens</h2>
+      <p class="note">Leave a standing request with each kitchen you tick: what you can take tonight and until when. It is signed by this phone and shared with those kitchens only: facts about the building, never about a resident. It ends at the time you give.</p>
+      <form id="ask-form">
+        <fieldset><legend>We take</legend><div id="ask-takes" class="ticks"></div></fieldset>
+        <fieldset><legend>Every lot must be</legend><div id="ask-diet" class="ticks"></div></fieldset>
+        <fieldset><legend>No lot may contain</legend><div id="ask-avoid" class="ticks"></div></fieldset>
+        <div class="row">
+          <div><label for="ask-portions">Portions</label><input id="ask-portions" inputmode="numeric" value="25" autocomplete="off"></div>
+          <div><label for="ask-minutes">Safe minutes we need after it arrives</label><input id="ask-minutes" inputmode="numeric" value="60" autocomplete="off"></div>
+          <div><label for="ask-hours">For the next (hours)</label><input id="ask-hours" inputmode="numeric" value="3" autocomplete="off"></div>
+        </div>
+        <fieldset><legend>Kitchens</legend><div id="ask-kitchens" class="ticks"></div></fieldset>
+        <button type="submit">Leave the request</button>
+      </form>
+      <p id="ask-result" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section aria-labelledby="runs-h">
+      <h2 id="runs-h">Runs for us in this room</h2>
+      <p class="note">Offers the kitchens made us, and where each run is. A run at our door can be checked from here without a paste.</p>
+      <ul id="runs-list" class="plain"></ul>
+    </section>
+
     <section aria-labelledby="expected-h">
       <h2 id="expected-h">Expected tonight</h2>
-      <p class="note">Each ticket here was checked against its kitchen's published key. They stay only in this browser tab.</p>
+      <p class="note">Each ticket here was checked against its kitchen's published key. This list stays in this browser tab; in a room, offers made to us land here by themselves.</p>
       <ul id="expected-list" class="plain"></ul>
       <p id="intake-status" role="status" aria-live="polite" hidden></p>
     </section>
@@ -57,7 +87,7 @@
 
     <section aria-labelledby="arrive-h">
       <h2 id="arrive-h">A delivery at our door: receive or refuse</h2>
-      <p class="note">Paste the record from the driver's phone. The shelter checks every signature, that the run was for this site, the safe-until time and the readings against this demo's rule (not food-safety advice: chilled at 5 °C or below, hot at 57 °C or above). Then this browser signs received or refused with its own key, so the kitchen and the driver can both see how the run ended.</p>
+      <p class="note">Pick the run in the list above, or paste the record from the driver's phone. The shelter checks every signature, that the run was for this site, the safe-until time and the readings against this demo's rule (not food-safety advice: chilled at 5 °C or below, hot at 57 °C or above). Then this browser signs received or refused with its own key, so the kitchen and the driver can both see how the run ended.</p>
       <form id="arrive-form">
         <label for="arrive-record">The driver's record (JSON)</label>
         <textarea id="arrive-record" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>

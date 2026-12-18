@@ -15,6 +15,13 @@
     <p class="tag">Carry a lot from a donor's door to a receiver's. This phone signs each step with its own key, which never leaves it. No location and no names.</p>
   </header>
   <main>
+    <section id="room-bar" class="room" aria-labelledby="room-h">
+      <h2 id="room-h">Room</h2>
+      <p id="room-line" role="status">This page works on this browser alone until it joins a room.</p>
+      <button type="button" id="room-open">Open a new room</button>
+      <ul id="room-links" class="room-links"></ul>
+    </section>
+
     <section aria-labelledby="run-h">
       <h2 id="run-h">This run</h2>
       <p id="run-status" role="status" aria-live="polite">Loading…</p>
@@ -28,7 +35,10 @@
 
     <section aria-labelledby="accept-h">
       <h2 id="accept-h">1. Take a run</h2>
-      <p class="note">Paste the record the receiver's page gives you. The phone checks every signature before it signs "accepted".</p>
+      <p class="note">Runs open in this room. The first phone to take one holds it; if it isn't picked up in 30 minutes, it opens again.</p>
+      <ul id="runs-list" class="runs"></ul>
+      <button type="button" id="runs-button">Look again</button>
+      <p class="note">Not in a room? Paste the record the receiver's page gives you. The phone checks every signature before it signs "accepted".</p>
       <label for="accept-record">The receiver's record</label>
       <textarea id="accept-record" rows="4" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
       <label for="accept-to">Receiver's site (only if the record doesn't name one)</label>

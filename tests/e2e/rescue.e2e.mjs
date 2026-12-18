@@ -16,6 +16,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Browser, Tap, pause, waitFor } from "./harness.mjs";
 
 const PORTS = { home: 9100, desk: 9101, mimir: 9102, reference: 9103, kitchen: 9104, bakery: 9105, shelter: 9106, pantry: 9107, driver: 9108 };
 const ORIGIN = Object.fromEntries(Object.entries(PORTS).map(([id, port]) => [id, `http://127.0.0.1:${port}`]));
@@ -32,147 +33,8 @@ const env = { ...process.env };
 for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"]) delete env[name];
 
 const children = [];
-let failures = 0;
-let count = 0;
-
-/**
- * Report one check in TAP form.
- *
- * :param ok: Whether it passed.
- * :param name: What it checks.
- * :param detail: Shown when it fails.
- */
-function check(ok, name, detail) {
-  count += 1;
-  if (!ok) failures += 1;
-  console.log(`${ok ? "ok" : "not ok"} ${count} - ${name}${ok ? "" : `\n  # ${JSON.stringify(detail)}`}`);
-}
-
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * Wait until a URL answers.
- *
- * :param url: The URL.
- * :param ms: How long to wait.
- */
-async function waitFor(url, ms = 15000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    try {
-      if ((await fetch(url)).ok) return;
-    } catch {
-      // Not up yet.
-    }
-    await pause(200);
-  }
-  throw new Error(`${url} did not answer`);
-}
-
-/**
- * A Chrome DevTools connection with flat sessions, one per page.
- */
-class Browser {
-  constructor(ws) {
-    this.ws = ws;
-    this.seq = 0;
-    this.pending = new Map();
-    this.created = [];
-    this.errors = [];
-    ws.addEventListener("message", (event) => {
-      const message = JSON.parse(event.data);
-      if (message.id && this.pending.has(message.id)) {
-        const { resolve, reject } = this.pending.get(message.id);
-        this.pending.delete(message.id);
-        message.error ? reject(new Error(message.error.message)) : resolve(message.result);
-      } else if (message.method === "Target.targetCreated" && message.params.targetInfo.type === "page") {
-        this.created.push(message.params.targetInfo);
-      } else if (message.method === "Runtime.exceptionThrown") {
-        this.errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
-      }
-    });
-  }
-
-  static async connect(port) {
-    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-    const ws = new WebSocket(version.webSocketDebuggerUrl);
-    await new Promise((resolve) => ws.addEventListener("open", resolve, { once: true }));
-    const browser = new Browser(ws);
-    await browser.send("Target.setDiscoverTargets", { discover: true });
-    return browser;
-  }
-
-  send(method, params = {}, sessionId) {
-    const id = ++this.seq;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-  }
-
-  async attach(targetId) {
-    const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true });
-    await this.send("Runtime.enable", {}, sessionId);
-    return new Page(this, sessionId);
-  }
-
-  async open(url) {
-    const { targetId } = await this.send("Target.createTarget", { url });
-    const page = await this.attach(targetId);
-    await page.until("document.readyState === 'complete'");
-    return page;
-  }
-
-  /**
-   * Wait for a pop-up window opened after `since` targets were known, and attach to it.
-   */
-  async popup(since, ms = 10000) {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      const target = this.created.slice(since).find((t) => t.openerId);
-      if (target) return this.attach(target.targetId);
-      await pause(100);
-    }
-    throw new Error("No pop-up window opened");
-  }
-}
-
-/**
- * One attached page.
- */
-class Page {
-  constructor(browser, sessionId) {
-    this.browser = browser;
-    this.sessionId = sessionId;
-  }
-
-  async eval(expression, { gesture = false } = {}) {
-    const result = await this.browser.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: gesture }, this.sessionId);
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
-    return result.result.value;
-  }
-
-  async until(expression, ms = 10000) {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      try {
-        if (await this.eval(expression)) return;
-      } catch {
-        // The page is still loading.
-      }
-      await pause(100);
-    }
-    throw new Error(`Timed out waiting for: ${expression}`);
-  }
-
-  /**
-   * Click the first button whose text includes `text`, as the visitor would.
-   */
-  async click(text) {
-    await this.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.includes(${JSON.stringify(text)}) && !b.disabled)`);
-    await this.eval(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes(${JSON.stringify(text)}) && !b.disabled).click()`, { gesture: true });
-  }
-}
+const tap = new Tap();
+const check = (...args) => tap.check(...args);
 
 /**
  * Call one of a site's bridge actions from a caller's page, the way the runtime does: a
@@ -335,8 +197,7 @@ async function main() {
     for (const child of children) child.kill();
     await rm(profile, { recursive: true, force: true });
   }
-  console.log(`1..${count}\n# pass ${count - failures}\n# fail ${failures}`);
-  process.exit(failures ? 1 : 0);
+  process.exit(tap.end());
 }
 
 main().catch((error) => {

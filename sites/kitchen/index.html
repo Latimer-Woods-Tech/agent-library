@@ -16,6 +16,12 @@
     <p class="tag">Tonight's surplus, released for rescue. Claim a lot and the kitchen signs a pickup ticket that ends when the food is no longer safe. A driver collects with the phone that accepted the run.</p>
   </header>
   <main>
+    <section id="room-bar" class="room" aria-labelledby="room-h">
+      <h2 id="room-h">Room</h2>
+      <p id="room-line" role="status">This page works on this browser alone until it joins a room.</p>
+      <button type="button" id="room-open">Open a new room</button>
+      <ul id="room-links" class="room-links"></ul>
+    </section>
     <section aria-labelledby="terms-h">
       <h2 id="terms-h">Ticket terms</h2>
       <dl class="facts">
@@ -39,7 +45,7 @@
 
     <section aria-labelledby="requests-h">
       <h2 id="requests-h">Standing requests</h2>
-      <p class="note">Receivers' sites leave these: what they take and until when. Offer a lot that fits, and the receiver collects the signed ticket when it next asks.</p>
+      <p class="note">Receivers leave these from their own page, or through their assistant: what they take and until when. Offer a lot that fits; in a room, the receiver and the drivers see the offer at once.</p>
       <ul id="request-list" class="plain"></ul>
     </section>
 
@@ -48,7 +54,7 @@
       <p class="note">Hand food only to a driver whose phone signs the code showing here, for a lot this kitchen offered. A ticket a receiver claimed for itself needs you to know the receiver. Each code works once, and each lot leaves once.</p>
       <button type="button" id="door-code-button">Show a pickup code</button>
       <p aria-live="polite">Code: <span id="door-code" class="mono door-code">none yet</span></p>
-      <label for="door-chain">The driver's custody record</label>
+      <label for="door-chain">The driver's custody record (in a room, leave this empty: the phone has already sent it)</label>
       <textarea id="door-chain" rows="4" spellcheck="false"></textarea>
       <button type="button" id="door-check-button">Check and hand over</button>
       <button type="button" id="door-vouch-button" hidden>Hand over anyway (I know this receiver)</button>

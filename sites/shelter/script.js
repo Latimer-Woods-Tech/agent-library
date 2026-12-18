@@ -1,6 +1,16 @@
 // Page script for the Harbor Lane Shelter. It exports App so that site-actions.js and
 // site.js share one page object. The rules live in intake.js.
 import { Intake } from "./intake.js";
+import { RelayLink } from "./relay-link.js";
+import { RoomBar } from "./room-bar.js";
+
+// The lists a kitchen's card takes (the kitchens' requests.js RULES). A card off them is
+// refused at the kitchen, so the form offers only these.
+const CARD = {
+  takes: ["hot", "cold", "shelf-stable"],
+  diets: ["vegetarian", "vegan"],
+  avoids: ["milk", "eggs", "wheat", "soy", "peanuts", "tree_nuts", "fish", "shellfish", "sesame", "celery", "mustard", "pork"],
+};
 
 /**
  * The page object: reads the intake and expects deliveries.
@@ -87,6 +97,114 @@ export class App {
     document.getElementById("receive-button")?.addEventListener("click", () => App.signArrival("received"));
     document.getElementById("refuse-button")?.addEventListener("click", () => App.signArrival("refused"));
     document.getElementById("arrive-copy")?.addEventListener("click", () => navigator.clipboard?.writeText(document.getElementById("arrive-signed").value).catch(() => {}));
+    App.startAsk();
+    RoomBar.start(() => App.sync());
+    App.sync();
+    setInterval(App.sync, 15000);
+  }
+
+  /**
+   * Draw the request form's ticks: kinds, diets, allergens and kitchens.
+   */
+  static startAsk() {
+    const ticks = (id, values, checked) => {
+      const box = document.getElementById(id);
+      for (const [value, label] of values) {
+        const tick = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.value = value;
+        input.checked = checked.includes(value);
+        tick.append(input, ` ${label}`);
+        box?.append(tick);
+      }
+    };
+    const plain = (list) => list.map((v) => [v, v.replace(/_/g, " ")]);
+    ticks("ask-takes", plain(CARD.takes), Intake.NEEDS.takes);
+    ticks("ask-diet", plain(CARD.diets), []);
+    ticks("ask-avoid", plain(CARD.avoids), []);
+    ticks("ask-kitchens", Intake.KITCHENS.map((k) => [k.origin, k.label]), Intake.KITCHENS.map((k) => k.origin));
+    document.getElementById("ask-form")?.addEventListener("submit", App.onAsk);
+  }
+
+  /**
+   * Leave the request with each ticked kitchen, through the room.
+   *
+   * :param event: The form's submit event.
+   * :return: A promise that settles when the answer is shown.
+   */
+  static async onAsk(event) {
+    event.preventDefault();
+    const box = document.getElementById("ask-result");
+    const picked = (id) => [...document.querySelectorAll(`#${id} input:checked`)].map((i) => i.value);
+    const number = (id) => Number(document.getElementById(id)?.value);
+    const card = { takes: picked("ask-takes"), diet: picked("ask-diet"), avoid: picked("ask-avoid"), portions: number("ask-portions"), min_minutes_left: number("ask-minutes") };
+    const hours = number("ask-hours");
+    const kitchens = picked("ask-kitchens");
+    if (!card.takes.length || !kitchens.length || !Number.isInteger(card.portions) || card.portions < 1 || !Number.isInteger(card.min_minutes_left) || card.min_minutes_left < 0 || !(hours > 0 && hours <= 24)) {
+      App.show(box, "Tick what you take and at least one kitchen; portions and minutes are whole numbers, and the hours 1 to 24.", true);
+      return;
+    }
+    if (!RelayLink.room()) {
+      App.show(box, "This page isn't in a room. Open a room (top of the page), or ask through the assistant.", true);
+      return;
+    }
+    const until = new Date(Intake.now() + hours * 3600000).toISOString();
+    const answers = [];
+    for (const to of kitchens) {
+      const sent = await RelayLink.putSigned("cards", { from: Intake.origin, to: to, until: until, card: card }, Intake.keyStore);
+      answers.push(`${Intake.KITCHENS.find((k) => k.origin === to)?.label ?? to}: ${sent.ok ? "left" : sent.reason}`);
+    }
+    App.show(box, `${answers.join(". ")}. It ends at ${until}.`, answers.some((a) => !a.endsWith("left")));
+  }
+
+  /**
+   * Read the runs for this site from the room: expect each new offer (its ticket checked
+   * against the kitchen's key, as any ticket is), and list where each run is.
+   *
+   * :return: A promise that settles when the list is drawn.
+   */
+  static async sync() {
+    const runs = Intake.origin ? await RelayLink.runs(Intake.origin) : [];
+    RoomBar.draw();
+    const list = document.getElementById("runs-list");
+    const expected = new Set(Intake.expected().map((k) => k.ticket.slip_id));
+    const lines = [];
+    for (const run of runs.filter((r) => (r.verified.destination ?? r.verified.offered_to) === Intake.origin)) {
+      let note = "";
+      if (run.state === "offered" && !expected.has(run.chain[0].slip_id)) {
+        const kept = await Intake.expectDelivery(run.chain[0]);
+        note = kept.ok ? " Now expected." : ` Not expected: ${kept.reason}`;
+        App.page.version += kept.ok ? 1 : 0;
+      }
+      lines.push({ run: run, note: note });
+    }
+    if (!list) {
+      return;
+    }
+    list.replaceChildren();
+    if (!lines.length) {
+      const li = document.createElement("li");
+      li.textContent = RelayLink.room() ? "No runs for us in this room yet." : "Not in a room: offers reach this page through the assistant.";
+      list.append(li);
+    }
+    const steps = { offered: "offered, waiting for a driver", accepted: "a driver is on the way to the kitchen", picked_up: "picked up, on the way", checkpoint: "on the way", rerouted: "rerouted", short: "on the way, short", received: "received", refused: "refused", lost: "lost on the way", withdrawn: "withdrawn by the kitchen" };
+    for (const { run, note } of lines) {
+      const li = document.createElement("li");
+      li.textContent = `${run.chain[0].item_id}${run.verified.portions ? `, ${run.verified.portions} portions` : ""}, safe until ${run.chain[0].due_at}: ${run.lapsed ? "the driver never picked it up; open to another driver" : steps[run.state] ?? run.state}${run.verified.ended?.reason ? ` (${String(run.verified.ended.reason).replace(/_/g, " ")})` : ""}.${note} `;
+      if (["picked_up", "checkpoint", "rerouted", "short"].includes(run.state)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `Check ${run.chain[0].item_id} at the door`;
+        button.addEventListener("click", () => {
+          document.getElementById("arrive-record").value = JSON.stringify(run.chain);
+          document.getElementById("arrive-form")?.requestSubmit();
+        });
+        li.append(button);
+      }
+      list.append(li);
+    }
+    App.showExpected();
   }
 
   /**
@@ -190,10 +308,11 @@ export class App {
       return;
     }
     document.getElementById("arrive-signed").value = JSON.stringify(done.chain);
+    const sent = await RelayLink.push(done.chain);
     App.enableArrival(false, false);
     App.page.version += 1;
     App.showExpected();
-    App.show(box, event === "received" ? `Signed received${done.portions ? `: ${done.portions} portions` : ""}. Copy the signed record for the driver.` : `Signed refused: ${reason.replaceAll("_", " ")}. The run ends here, and the record says why.`, false);
+    App.show(box, event === "received" ? `Signed received${done.portions ? `: ${done.portions} portions` : ""}. ${sent.ok ? "The kitchen and the driver see it in the room." : "Copy the signed record for the driver."}` : `Signed refused: ${reason.replaceAll("_", " ")}. The run ends here, and the record says why.`, false);
   }
 
   /**

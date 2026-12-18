@@ -4,7 +4,9 @@
 // else. A pickup ticket is a library slip whose due time is the lot's safe-until time.
 import { Custody } from "./custody.js";
 import { Library } from "./library.js";
+import { RelayLink } from "./relay-link.js";
 import { Requests } from "./requests.js";
+import { RoomBar } from "./room-bar.js";
 import { Stock } from "./stock.js";
 
 /**
@@ -42,10 +44,27 @@ class ShelfPage {
    */
   async door(text, vouched = false) {
     let chain = null;
-    try {
-      chain = JSON.parse(text);
-    } catch {
-      return { ok: false, code: "bad_chain", reason: "That isn't a custody chain. Paste the whole record from the driver's phone." };
+    if (!String(text).trim() && RelayLink.room() && this.doorCode) {
+      // In a room the driver's phone has already sent its pickup over this door's code.
+      const runs = await RelayLink.runs(globalThis.location?.origin ?? Library.CATALOG.origin);
+      chain = runs.find((run) => run.state === "picked_up" && run.chain.at(-1).data?.challenge === this.doorCode)?.chain ?? null;
+      if (!chain) {
+        return { ok: false, code: "no_pickup", reason: "No phone in this room has signed this door's code yet. Ask the driver to type it, then check again." };
+      }
+    } else {
+      try {
+        chain = JSON.parse(text);
+      } catch {
+        return { ok: false, code: "bad_chain", reason: "That isn't a custody chain. Paste the whole record from the driver's phone." };
+      }
+    }
+    if (Array.isArray(chain) && RelayLink.room()) {
+      // A run that lapsed and went to another phone: the room's record, not the pasted one, holds.
+      const held = await RelayLink.pull(chain[0]);
+      const shown = await Custody.verify(chain);
+      if (held.ok && shown.ok && held.verified.driver_key && held.verified.driver_key !== shown.driver_key) {
+        return { ok: false, code: "not_holder", reason: "Another phone holds this run in the room now. Don't hand over to this one." };
+      }
     }
     const ticket = Array.isArray(chain) ? chain[0] : null;
     const opened = await Library.openItem({ slip_id: ticket?.slip_id, signature: ticket?.signature });
@@ -164,6 +183,10 @@ class ShelfPage {
    */
   async offer(args) {
     const result = await Requests.offer(args);
+    if (result.ok && result.custody) {
+      const sent = await RelayLink.push(result.custody);
+      result.shared = sent.ok;
+    }
     this.changed(result, `Offered ${Library.CATALOG.items[args.item_id]?.title ?? ""} to ${args.from}. Its site collects the ticket when it next asks.`);
     return result;
   }
@@ -178,6 +201,11 @@ class ShelfPage {
    */
   async withdraw(itemId, reason) {
     const result = await Requests.withdraw(itemId, reason);
+    for (const card of result.ok ? Requests.active() : []) {
+      for (const gone of (card.withdrawn ?? []).filter((w) => w.custody && result.withdrawn.some((x) => x.slip_id === w.slip_id))) {
+        await RelayLink.push(gone.custody);
+      }
+    }
     const others = (result.replacements ?? []).filter((r) => r.fits.length).map((r) => `${r.to} could take ${r.fits.map((f) => f.title).join(" or ")} instead`);
     this.changed(result, `Marked ${Library.CATALOG.items[itemId]?.title ?? ""} gone. ${result.withdrawn?.length ? `Withdrew ${result.withdrawn.length} offer(s); the receiver sees it when it next asks.` : "It wasn't offered to anyone."}${others.length ? ` ${others.join("; ")}.` : ""}`);
     App.showCatalog();
@@ -256,6 +284,9 @@ export class App {
     App.showLoans();
     App.showRequests();
     App.startDoor();
+    RoomBar.start(() => App.sync());
+    App.sync();
+    setInterval(App.sync, 15000);
     setInterval(App.showLoans, 30000);
     setInterval(App.showRequests, 30000);
     // New lots turn up during the round.
@@ -285,6 +316,41 @@ export class App {
     checkButton?.addEventListener("click", () => check(false));
     vouchButton?.addEventListener("click", () => check(true));
   }
+
+  /**
+   * Take the standing request cards receivers in this room left for this kitchen. Each card
+   * is signed by the receiver's own device; its key becomes the receiver key in every offer,
+   * so only that device can sign how a run ended. A card already taken isn't taken again.
+   *
+   * :return: A promise that settles when the requests are redrawn.
+   */
+  static async sync() {
+    const here = globalThis.location?.origin;
+    let taken = [];
+    try {
+      taken = JSON.parse(Library.store().getItem(App.TAKEN_KEY) || "[]");
+    } catch {
+      taken = [];
+    }
+    for (const record of here ? await RelayLink.signed("cards", here) : []) {
+      if (taken.includes(record.sig) || record.body.to !== here) {
+        continue;
+      }
+      const left = Requests.leave({ ...record.body.card, until: record.body.until, receiver_key: record.key }, record.body.from);
+      if (left.ok) {
+        taken = [...taken, record.sig].slice(-50);
+      }
+    }
+    try {
+      Library.store().setItem(App.TAKEN_KEY, JSON.stringify(taken));
+    } catch {
+      // Storage blocked: a card may be taken again, which only resets its offers list.
+    }
+    RoomBar.draw();
+    App.showRequests();
+  }
+
+  static TAKEN_KEY = "rescue-relay-cards:v1";
 
   /**
    * Set an element's text, when the page has it.

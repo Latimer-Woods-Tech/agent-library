@@ -1,0 +1,157 @@
+// The relay with real kitchen tickets and real device keys: append only, first accept wins,
+// a lapsed accept can be replaced, one device per site per room, cards die at until.
+// Run from the repo: node --test "relay/tests/*.test.mjs"
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const { Relay, MemoryRelayStore } = await import("../relay.js");
+const { Custody } = await import("../../sites/kitchen/custody.js");
+const { Library: Kitchen, MemoryStore } = await import("../../sites/kitchen/library.js");
+const META = JSON.parse(await readFile(new URL("../../sites/kitchen/agent-manifest.json", import.meta.url), "utf8")).slips;
+const KITCHEN = META.issuer_origin;
+const SHELTER = "https://shelter.example";
+const START = Date.parse("2026-12-20T10:05:00Z");
+let clock = START;
+
+/**
+ * A fresh relay with an open room, and a kitchen at the start time.
+ */
+async function fresh() {
+  clock = START;
+  Custody.now = () => clock;
+  Kitchen.storage = new MemoryStore();
+  Kitchen.now = () => clock;
+  Kitchen.SHARDS = new Map();
+  Kitchen.loadShard = async (day) => {
+    try {
+      return JSON.parse(await readFile(new URL(`../../sites/kitchen/slips/${day}.json`, import.meta.url), "utf8"));
+    } catch {
+      return null;
+    }
+  };
+  const relay = new Relay(new MemoryRelayStore(), { issuers: { [KITCHEN]: META }, now: () => clock });
+  const opened = await relay.handle("POST", "/v1/rooms");
+  assert.equal(opened.status, 201);
+  const call = async (method, path, body) => relay.handle(method, `/v1/rooms/${opened.body.id}${path}`, body === undefined ? "" : JSON.stringify(body));
+  return { relay, room: opened.body.id, call };
+}
+
+/**
+ * A real ticket offered to the shelter by the donor's device.
+ */
+async function offered(itemId = "roast-veg") {
+  const claimed = await Kitchen.checkout({ item_id: itemId });
+  assert.equal(claimed.ok, true, claimed.reason);
+  const donor = await Custody.newDeviceKey();
+  const chain = await Custody.append([claimed.slip], "offered", { to: SHELTER, kind: ["hot"], portions: 40 }, donor);
+  return { chain, donor, id: await Custody.hash(claimed.slip) };
+}
+
+test("a run travels: offered, accepted, picked up, received, each write extending the last", async () => {
+  const { call } = await fresh();
+  const { chain, id } = await offered();
+  assert.equal((await call("PUT", `/chains/${id}`, { chain })).status, 201);
+  const driver = await Custody.newDeviceKey();
+  const receiver = await Custody.newDeviceKey();
+  let longer = await Custody.append(chain, "accepted", {}, driver);
+  longer = await Custody.append(longer, "picked_up", { challenge: Custody.challenge() }, driver);
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: longer })).status, 200);
+  longer = await Custody.append(longer, "received", { site: SHELTER }, receiver);
+  const done = await call("PUT", `/chains/${id}`, { chain: longer });
+  assert.equal(done.body.state, "received");
+  const listed = await call("GET", `/chains?site=${encodeURIComponent(SHELTER)}`);
+  assert.deepEqual(listed.body.chains.map((c) => [c.id, c.state]), [[id, "received"]]);
+  assert.deepEqual((await call("GET", `/chains?site=${encodeURIComponent("https://other.example")}`)).body.chains, []);
+  const room = await call("GET", "");
+  assert.deepEqual(room.body.keys, { [KITCHEN]: chain[1].key, [SHELTER]: receiver.public_x });
+});
+
+test("two phones accept the same run: the first holds it, the second gets the winner's record", async () => {
+  const { call } = await fresh();
+  const { chain, id } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  const first = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  const second = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: first })).status, 200);
+  const lost = await call("PUT", `/chains/${id}`, { chain: second });
+  assert.equal(lost.status, 409);
+  assert.equal(lost.body.chain[2].key, first[2].key);
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: chain })).status, 409, "a shorter record can't roll it back");
+});
+
+test("an accept with no pickup lapses after 30 minutes, and another phone may take the run", async () => {
+  const { call } = await fresh();
+  const { chain, id } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  const noShow = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  await call("PUT", `/chains/${id}`, { chain: noShow });
+  clock += 29 * 60000;
+  const early = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: early })).status, 409, "not yet lapsed");
+  clock += 2 * 60000;
+  assert.equal((await call("GET", `/chains/${id}`)).body.lapsed, true);
+  const late = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  const taken = await call("PUT", `/chains/${id}`, { chain: late });
+  assert.equal(taken.status, 200, taken.body.reason);
+  assert.equal(taken.body.lapsed, false);
+});
+
+test("a forged ticket, an unknown kitchen, a changed link and a wrong id are refused", async () => {
+  const { call } = await fresh();
+  const { chain, id } = await offered();
+  const forged = structuredClone(chain);
+  forged[0].due_at = "2026-12-21T12:00:00.000Z";
+  assert.equal((await call("PUT", `/chains/${await Custody.hash(forged[0])}`, { chain: forged })).body.code, "bad_ticket");
+  const stranger = structuredClone(chain);
+  stranger[0].issuer_origin = "https://kitchen.evil.example";
+  assert.equal((await call("PUT", `/chains/${await Custody.hash(stranger[0])}`, { chain: stranger })).body.code, "unknown_issuer");
+  const changed = structuredClone(chain);
+  changed[1].data.portions = 400;
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: changed })).body.code, "bad_signature");
+  assert.equal((await call("PUT", `/chains/${"0".repeat(64)}`, { chain })).body.code, "wrong_id");
+});
+
+test("one device signs for a site in a room: a second kitchen tablet or receiver phone is refused", async () => {
+  const { call } = await fresh();
+  const one = await offered("roast-veg");
+  await call("PUT", `/chains/${one.id}`, { chain: one.chain });
+  const two = await offered("chicken-rice");
+  assert.equal((await call("PUT", `/chains/${two.id}`, { chain: two.chain })).body.code, "wrong_device");
+  const until = new Date(clock + 3600000).toISOString();
+  const phone = await Custody.newDeviceKey();
+  const card = (room, at = clock) => ({ room: room, from: SHELTER, to: KITCHEN, at: new Date(at).toISOString(), until: until, card: { takes: ["hot"], portions: 25 } });
+  const { room } = await call("GET", "").then((r) => ({ room: r.body.room }));
+  assert.equal((await call("PUT", "/cards", await Relay.sign(card(room), phone))).status, 201);
+  assert.equal((await call("PUT", "/cards", await Relay.sign(card(room), await Custody.newDeviceKey()))).body.code, "wrong_device");
+  assert.equal((await call("PUT", "/cards", await Relay.sign(card("otherroom1"), phone))).body.code, "wrong_room");
+  const tampered = await Relay.sign(card(room), phone);
+  tampered.body.card.portions = 500;
+  assert.equal((await call("PUT", "/cards", tampered)).body.code, "bad_signature");
+});
+
+test("cards are listed for their donor only and deleted at until; marks need the donor's device", async () => {
+  const { call } = await fresh();
+  const room = (await call("GET", "")).body.room;
+  const phone = await Custody.newDeviceKey();
+  const until = new Date(clock + 3600000).toISOString();
+  await call("PUT", "/cards", await Relay.sign({ room, from: SHELTER, to: KITCHEN, at: new Date(clock).toISOString(), until, card: { takes: ["cold"], avoid: ["celery"] } }, phone));
+  assert.equal((await call("GET", `/cards?site=${encodeURIComponent(KITCHEN)}`)).body.cards.length, 1);
+  assert.equal((await call("GET", `/cards?site=${encodeURIComponent("https://bakery.example")}`)).body.cards.length, 0);
+  const { chain, id, donor } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  const mark = { room, site: KITCHEN, at: new Date(clock).toISOString(), lot_key: Custody.lotKey(chain[0]), mark: "gone", reason: "sold" };
+  assert.equal((await call("PUT", "/marks", await Relay.sign(mark, phone))).body.code, "wrong_device", "the shelter can't mark the kitchen's lot gone");
+  assert.equal((await call("PUT", "/marks", await Relay.sign(mark, donor))).status, 201);
+  assert.deepEqual((await call("GET", `/marks?site=${encodeURIComponent(KITCHEN)}`)).body.marks.map((m) => m.body.mark), ["gone"]);
+  clock += 3600000 + 1;
+  assert.equal((await call("GET", `/cards?site=${encodeURIComponent(KITCHEN)}`)).body.cards.length, 0);
+});
+
+test("a room ends after a week, and the relay keeps no record that isn't signed", async () => {
+  const { call } = await fresh();
+  assert.equal((await call("PUT", "/cards", { body: { room: "x" } })).body.code, "bad_record");
+  assert.equal((await call("PUT", "/cards", "not json")).status, 400);
+  clock += 7 * 86400000 + 1;
+  assert.equal((await call("GET", "")).body.code, "no_room");
+});

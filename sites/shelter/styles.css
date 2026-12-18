@@ -131,3 +131,13 @@ body > dialog button { margin-right: 8px; }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:8px 0; }
 .row > * { flex:1 1 10rem; }
 .row button { flex:0 0 auto; }
+
+/* The room bar and the shared-run lists (relay-link.js, room-bar.js). */
+.room { border-left: 4px solid #1d4ed8; padding-left: 0.75rem; }
+.room-links, .runs { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.runs { flex-direction: column; }
+.runs button, #runs-list button { margin-left: 0.5rem; min-height: 44px; }
+#room-line.bad { color: #9b1c1c; }
+fieldset { border: 1px solid var(--border, #767676); margin: 0.5rem 0; }
+.ticks { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.ticks label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; }

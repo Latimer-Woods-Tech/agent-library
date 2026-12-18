@@ -25,6 +25,12 @@ for s in bakery shelter pantry; do
   done
 done
 cmp sites/kitchen/custody.js sites/driver/custody.js || { echo "sites/kitchen/custody.js and sites/driver/custody.js differ"; exit 1; }
+# Every food-rescue site carries the same link to the relay and the same room bar.
+for s in bakery shelter pantry driver; do
+  for f in relay-link.js room-bar.js; do
+    cmp "sites/kitchen/$f" "sites/$s/$f" || { echo "sites/kitchen/$f and sites/$s/$f differ"; exit 1; }
+  done
+done
 for s in mimir reference; do
   cmp sites/kitchen/library.js "sites/$s/library.js" || { echo "sites/kitchen/library.js and sites/$s/library.js differ"; exit 1; }
 done
@@ -34,3 +40,5 @@ for s in desk mimir reference kitchen bakery shelter pantry driver; do
   echo "== $s"
   node --test "sites/$s/tests/*.test.mjs"
 done
+echo "== relay"
+node --test "relay/tests/*.test.mjs"

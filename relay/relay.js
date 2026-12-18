@@ -1,0 +1,403 @@
+// The relay: carries signed food-rescue records between phones that have never met. It
+// stores and forwards; it can't forge. Every record is signed by the device that made it, and
+// every site checks every record again itself (custody.js), so the relay is never trusted for
+// what a record says, only for keeping it and for one ordering fact: the first phone to
+// accept a run holds it.
+//
+// Records live in rooms. A room is one demo or one town: a random id, shared by QR code or
+// link, gone after ROOM_DAYS. Inside a room the first device key to sign for a site's origin
+// is bound to that site (the kitchen tablet, the shelter's phone). After that, only that key
+// signs for that site in that room. A real deployment pins the keys instead of trusting the
+// first use.
+//
+// What is kept: custody chains, standing request cards and the donor's gone/collected marks.
+// No names, phone numbers or locations: the same fixed lists the sites use. Cards die at
+// their until time; chains and marks die with the room.
+//
+// No DOM code and no platform code: the store is given (memory in tests and the local
+// server, a Durable Object in the Worker). Node 22 and Workers run it the same way.
+import { Custody } from "../sites/kitchen/custody.js";
+import { Slips } from "../sites/shelter/slips.js";
+
+// --- RELAY RULES -----------------------------------------------------------------------
+const RULES = {
+  room_days: 7,
+  // A run accepted but not picked up in this time lapses: the lot can be offered again.
+  lapse_minutes: 30,
+  max_body_bytes: 64 * 1024,
+  max_chains: 200,
+  max_cards: 50,
+  max_marks: 500,
+  // How far a signed card or mark's time may be from the relay's clock.
+  max_skew_ms: 5 * 60000,
+  marks: ["gone", "collected"],
+};
+// --- END RELAY RULES -------------------------------------------------------------------
+
+const encoder = new TextEncoder();
+const ROOM = /^[a-z0-9]{8,32}$/;
+const CHAIN_ID = /^[0-9a-f]{64}$/;
+const ORIGIN = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/;
+
+/**
+ * The relay's request handler, over a store the platform gives.
+ */
+export class Relay {
+  static RULES = RULES;
+
+  /**
+   * @param store {get(key), put(key, value), delete(key), list(prefix)}: async, values plain JSON.
+   * @param options issuers: {origin: the site's published "slips" block}, the donors whose
+   *     tickets this relay carries; now: the clock in milliseconds, replaceable in tests.
+   */
+  constructor(store, options = {}) {
+    this.store = store;
+    this.issuers = options.issuers ?? {};
+    this.now = options.now ?? (() => Date.now());
+  }
+
+  /**
+   * Answer one request.
+   *
+   * @param method "GET", "PUT", "POST" or "OPTIONS".
+   * @param path The path, with any query string.
+   * @param text The body as text, or "".
+   * @return A promise of {status, body}: body is plain JSON.
+   */
+  async handle(method, path, text = "") {
+    const fail = (status, code, reason, extra = {}) => ({ status: status, body: { ok: false, code: code, reason: reason, ...extra } });
+    if (encoder.encode(text).length > RULES.max_body_bytes) {
+      return fail(413, "too_big", `A record is at most ${RULES.max_body_bytes} bytes.`);
+    }
+    let body = null;
+    if (text) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return fail(400, "bad_json", "The body is not JSON.");
+      }
+    }
+    const url = new URL(path, "http://relay.invalid");
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (parts[0] !== "v1") {
+      return fail(404, "not_found", "This relay answers /v1/ only.");
+    }
+    if (parts[1] === "rooms" && parts.length === 2 && method === "POST") {
+      return this.openRoom();
+    }
+    if (parts[1] !== "rooms" || !ROOM.test(parts[2] ?? "")) {
+      return fail(404, "not_found", "No such room path.");
+    }
+    const room = await this.room(parts[2]);
+    if (!room) {
+      return fail(404, "no_room", "This room doesn't exist or has ended. Open a new one.");
+    }
+    const what = parts.slice(3);
+    const site = url.searchParams.get("site");
+    if (method === "GET" && what.length === 0) {
+      return { status: 200, body: { ok: true, room: room.id, expires_at: room.expires_at, keys: await this.keys(room.id), lapse_minutes: RULES.lapse_minutes } };
+    }
+    if (what[0] === "chains" && what.length === 1 && method === "GET") {
+      return { status: 200, body: { ok: true, chains: await this.chainsFor(room.id, site) } };
+    }
+    if (what[0] === "chains" && what.length === 2 && CHAIN_ID.test(what[1])) {
+      if (method === "GET") {
+        const chain = await this.store.get(`${room.id}/chain/${what[1]}`);
+        return chain ? { status: 200, body: { ok: true, ...(await this.describe(chain)), chain: chain } } : fail(404, "no_chain", "This room holds no such run.");
+      }
+      if (method === "PUT") {
+        return this.putChain(room.id, what[1], body?.chain);
+      }
+    }
+    if (what[0] === "cards" && what.length === 1) {
+      if (method === "GET") {
+        return { status: 200, body: { ok: true, cards: await this.cardsFor(room.id, site) } };
+      }
+      if (method === "PUT") {
+        return this.putSigned(room.id, "card", body);
+      }
+    }
+    if (what[0] === "marks" && what.length === 1) {
+      if (method === "GET") {
+        return { status: 200, body: { ok: true, marks: (await this.store.list(`${room.id}/mark/`)).filter((m) => !site || m.body.site === site) } };
+      }
+      if (method === "PUT") {
+        return this.putSigned(room.id, "mark", body);
+      }
+    }
+    return fail(405, "bad_method", `${method} isn't allowed here.`);
+  }
+
+  /**
+   * Open a new room with a random id.
+   */
+  async openRoom() {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(10));
+    const id = Array.from(bytes, (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+    const room = { id: id, opened_at: new Date(this.now()).toISOString(), expires_at: new Date(this.now() + RULES.room_days * 86400000).toISOString() };
+    await this.store.put(`room/${id}`, room);
+    return { status: 201, body: { ok: true, ...room } };
+  }
+
+  /**
+   * The room, or null when it doesn't exist or has ended.
+   */
+  async room(id) {
+    const room = await this.store.get(`room/${id}`);
+    return room && Date.parse(room.expires_at) > this.now() ? room : null;
+  }
+
+  /**
+   * The device keys bound to sites in this room, by origin.
+   */
+  async keys(roomId) {
+    const keys = {};
+    for (const bound of await this.store.list(`${roomId}/key/`)) {
+      keys[bound.origin] = bound.key;
+    }
+    return keys;
+  }
+
+  /**
+   * Check that a key may sign for a site in this room, binding it on first use.
+   *
+   * @return A promise of null when it may, else a failure.
+   */
+  async bind(roomId, origin, key) {
+    if (typeof origin !== "string" || !ORIGIN.test(origin)) {
+      return { status: 400, body: { ok: false, code: "bad_site", reason: "A site is an origin like https://shelter.example." } };
+    }
+    const bound = await this.store.get(`${roomId}/key/${origin}`);
+    if (!bound) {
+      await this.store.put(`${roomId}/key/${origin}`, { origin: origin, key: key, at: new Date(this.now()).toISOString() });
+      return null;
+    }
+    if (bound.key !== key) {
+      return { status: 403, body: { ok: false, code: "wrong_device", reason: `Another device already signs for ${origin} in this room.` } };
+    }
+    return null;
+  }
+
+  /**
+   * State, lapse and the sites a chain touches: for listing and for the reply to a write.
+   */
+  async describe(chain) {
+    const verified = await Custody.verify(chain);
+    const sites = [chain[0]?.issuer_origin, verified.offered_to, verified.destination].filter(Boolean);
+    return { id: await Custody.hash(chain[0]), state: verified.ok ? verified.state : "bad", item_id: chain[0]?.item_id ?? null, sites: [...new Set(sites)], lapsed: this.lapsedAt(chain) !== -1 };
+  }
+
+  /**
+   * Where a run's acceptance lapsed: the index of its "accepted" link when the run was accepted
+   * more than lapse_minutes ago and never picked up or ended, else -1.
+   */
+  lapsedAt(chain) {
+    const accepted = chain.findIndex((link) => link.event === "accepted");
+    if (accepted === -1 || chain.some((link) => link.event === "picked_up" || Custody.RULES.final.includes(link.event))) {
+      return -1;
+    }
+    return Date.parse(chain[accepted].at) + RULES.lapse_minutes * 60000 < this.now() ? accepted : -1;
+  }
+
+  /**
+   * The chains that touch a site (as donor, receiver or destination), or all of them.
+   */
+  async chainsFor(roomId, site) {
+    const out = [];
+    for (const chain of await this.store.list(`${roomId}/chain/`)) {
+      const seen = await this.describe(chain);
+      if (!site || seen.sites.includes(site)) {
+        out.push({ ...seen, chain: chain });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Store a longer version of a chain. The new chain must start with the one held (append
+   * only), so two phones accepting the same run can't both win: the second gets 409 and the
+   * chain that won. A lapsed acceptance may be replaced from the link before it.
+   */
+  async putChain(roomId, id, chain) {
+    const fail = (status, code, reason, extra = {}) => ({ status: status, body: { ok: false, code: code, reason: reason, ...extra } });
+    if (!Array.isArray(chain) || chain.length < 1) {
+      return fail(400, "bad_chain", "Send {chain: [ticket, links...]}.");
+    }
+    if ((await Custody.hash(chain[0])) !== id) {
+      return fail(400, "wrong_id", "A run's id is the hash of its ticket.");
+    }
+    const ticket = chain[0];
+    const meta = this.issuers[ticket.issuer_origin];
+    if (!meta) {
+      return fail(403, "unknown_issuer", `This relay carries tickets from its listed kitchens only, not ${ticket.issuer_origin}.`);
+    }
+    const held = await this.store.get(`${roomId}/chain/${id}`);
+    if (!held) {
+      const slip = await Slips.verify(ticket, meta, { nowMs: this.now(), expectedOrigin: ticket.issuer_origin });
+      if (slip.state !== "verified") {
+        return fail(400, "bad_ticket", slip.detail);
+      }
+      if ((await this.store.list(`${roomId}/chain/`)).length >= RULES.max_chains) {
+        return fail(429, "room_full", `A room holds at most ${RULES.max_chains} runs.`);
+      }
+    }
+    const verified = await Custody.verify(chain);
+    if (!verified.ok) {
+      return fail(400, verified.code, verified.reason);
+    }
+    let keep = 0;
+    if (held) {
+      const lapsed = this.lapsedAt(held);
+      const prefix = lapsed !== -1 && !(await this.extends(chain, held)) ? held.slice(0, lapsed) : held;
+      if (!(await this.extends(chain, prefix))) {
+        return fail(409, "conflict", "This run moved on without this phone: here is the record that holds.", { chain: held });
+      }
+      keep = prefix.length;
+    }
+    for (let i = Math.max(1, keep); i < chain.length; i += 1) {
+      const link = chain[i];
+      const rule = Custody.RULES.events[link.event];
+      const origin = rule.by === "donor" ? ticket.issuer_origin : rule.by === "destination" ? link.data.site : null;
+      const refused = origin ? await this.bind(roomId, origin, link.key) : null;
+      if (refused) {
+        return refused;
+      }
+    }
+    await this.store.put(`${roomId}/chain/${id}`, chain);
+    return { status: held ? 200 : 201, body: { ok: true, ...(await this.describe(chain)) } };
+  }
+
+  /**
+   * Whether a chain starts with every link of another.
+   */
+  async extends(chain, prefix) {
+    if (chain.length < prefix.length) {
+      return false;
+    }
+    for (let i = 0; i < prefix.length; i += 1) {
+      if ((await Custody.hash(chain[i])) !== (await Custody.hash(prefix[i]))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Store a signed card or mark: {body, key, sig}, signed over body by the site's device.
+   *
+   * A card: body {room, from (the receiver's origin), to (the donor's origin), at, card (the
+   * fields Requests.leave takes), until}. One per receiver per donor; it dies at until.
+   * A mark: body {room, site (the donor's origin), at, lot_key, mark ("gone" or "collected"),
+   * reason}. The donor's own device signs it.
+   */
+  async putSigned(roomId, kind, envelope) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    const body = envelope?.body;
+    if (!body || typeof body !== "object" || !Custody.isKey(envelope.key) || typeof envelope.sig !== "string") {
+      return fail(400, "bad_record", "Send {body, key, sig}: the body signed with the site's device key.");
+    }
+    if (!(await Relay.signedOk(envelope))) {
+      return fail(400, "bad_signature", "The signature doesn't match the body and key.");
+    }
+    if (body.room !== roomId) {
+      return fail(400, "wrong_room", "This record was signed for another room.");
+    }
+    const at = Date.parse(body.at);
+    if (!(Math.abs(at - this.now()) <= RULES.max_skew_ms)) {
+      return fail(400, "bad_time", "A record's time is the time it was signed.");
+    }
+    let key;
+    let origin;
+    let limit;
+    if (kind === "card") {
+      if (!ORIGIN.test(body.to ?? "") || !(Date.parse(body.until) > this.now()) || !body.card || typeof body.card !== "object") {
+        return fail(400, "bad_card", "A card names the donor (to), its fields (card) and an until time still ahead.");
+      }
+      origin = body.from;
+      key = `${roomId}/card/${encodeURIComponent(body.to)}|${encodeURIComponent(body.from)}`;
+      limit = RULES.max_cards;
+    } else {
+      if (!RULES.marks.includes(body.mark) || typeof body.lot_key !== "string" || body.lot_key.length > 120) {
+        return fail(400, "bad_mark", `A mark names a lot_key and one of: ${RULES.marks.join(", ")}.`);
+      }
+      origin = body.site;
+      key = `${roomId}/mark/${encodeURIComponent(body.site)}|${encodeURIComponent(body.lot_key)}|${body.mark}`;
+      limit = RULES.max_marks;
+    }
+    const refused = await this.bind(roomId, origin, envelope.key);
+    if (refused) {
+      return refused;
+    }
+    const held = await this.store.get(key);
+    if (!held && (await this.store.list(`${roomId}/${kind}/`)).length >= limit) {
+      return fail(429, "room_full", `A room holds at most ${limit} of these.`);
+    }
+    if (held && Date.parse(held.body.at) > at) {
+      return fail(409, "stale", "A newer record from this site is already held.");
+    }
+    await this.store.put(key, { body: body, key: envelope.key, sig: envelope.sig });
+    return { status: held ? 200 : 201, body: { ok: true } };
+  }
+
+  /**
+   * The cards left with a donor that are still open. A card past until is deleted.
+   */
+  async cardsFor(roomId, site) {
+    const out = [];
+    for (const card of await this.store.list(`${roomId}/card/`)) {
+      if (!(Date.parse(card.body.until) > this.now())) {
+        await this.store.delete(`${roomId}/card/${encodeURIComponent(card.body.to)}|${encodeURIComponent(card.body.from)}`);
+      } else if (!site || card.body.to === site) {
+        out.push(card);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Sign a card or mark body with a device key: what a site sends.
+   *
+   * @return A promise of {body, key, sig}.
+   */
+  static async sign(body, deviceKey) {
+    const signature = await globalThis.crypto.subtle.sign({ name: "Ed25519" }, deviceKey.privateKey, encoder.encode(Custody.canonical(body)));
+    return { body: body, key: deviceKey.public_x, sig: Custody.toBase64Url(signature) };
+  }
+
+  /**
+   * Check a signed card or mark.
+   */
+  static async signedOk(envelope) {
+    try {
+      const key = await globalThis.crypto.subtle.importKey("raw", Custody.fromBase64Url(envelope.key), { name: "Ed25519" }, false, ["verify"]);
+      return await globalThis.crypto.subtle.verify({ name: "Ed25519" }, key, Custody.fromBase64Url(envelope.sig), encoder.encode(Custody.canonical(envelope.body)));
+    } catch {
+      return false;
+    }
+  }
+}
+
+/**
+ * A store kept in memory: for tests and the local server.
+ */
+export class MemoryRelayStore {
+  constructor() {
+    this.values = new Map();
+  }
+
+  async get(key) {
+    return this.values.has(key) ? structuredClone(this.values.get(key)) : null;
+  }
+
+  async put(key, value) {
+    this.values.set(key, structuredClone(value));
+  }
+
+  async delete(key) {
+    this.values.delete(key);
+  }
+
+  async list(prefix) {
+    return [...this.values.entries()].filter(([key]) => key.startsWith(prefix)).map(([, value]) => structuredClone(value));
+  }
+}
