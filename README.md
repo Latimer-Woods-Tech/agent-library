@@ -9,7 +9,7 @@ Entry for the Open Agentic Web Challenge by Latimer + Woods Tech, LLC. Agent sit
 1. Desk agent asks a shelf's network (a partner tool, after the visitor agrees on the consent card).
 2. The shelf's agent calls `borrow_item`, which opens a window on the shelf's own site. The visitor confirms there.
 3. The shelf keeps the loan in its own browser storage and returns a slip: `slip_id, item_id, issuer_origin, terms_version, terms_hash, issued_at, due_at, key_id, signature`.
-4. The desk's `record_loan` verifies the slip with WebCrypto and keeps it in this tab, with a countdown.
+4. The desk's `record_loan` verifies the slip with WebCrypto and keeps it in this tab, with a countdown. Ed25519 in WebCrypto needs Chrome 137+, Firefox 129+ or Safari 17+; an older browser gets `key_unavailable` and the desk keeps nothing rather than an unchecked slip.
 5. `open_item` (on the shelf page or through the bridge) checks the slip's signature, terms and due time on the page itself and shows the item's public card. A slip is not tied to a visitor: anyone with a copy can open that card until `due_at`. After `due_at` it refuses with `loan_ended`; the loan has returned itself.
 
 Terms (the same on every shelf, in `library.js`): due 90 minutes after the start of the 30-minute window the loan starts in (60 to 90 minutes), 3 loans at a time, 1 renewal in the last 30 minutes, free.
