@@ -35,7 +35,7 @@ export class BorrowWindow {
   static definition() {
     return {
       name: "claim_lot",
-      description: `Claim one surplus lot for pickup, free, in one call. Call website_get_lots first and use its ids. A window opens on ${Library.CATALOG.shelf}'s own site, where the person checks the lot and its safe-until time and confirms; it asks for no name or email. It returns only once they have confirmed or cancelled there. Returns the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature) to copy exactly, or ok false with the kitchen's reason, such as reference_only (not released) or the person cancelling. The safe-until time is fixed per lot; a ticket cannot be extended.`,
+      description: `Claim one surplus lot for pickup, free, in one call. Call website_get_lots first and use its ids. A window opens on ${Library.CATALOG.shelf}'s own site, where the person checks the lot and its safe-until time and confirms; it asks for no name or email. It returns only once they have confirmed or cancelled there. Returns the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature) to copy exactly, or ok false with the kitchen's reason, such as reference_only (not released), slot_unavailable or the person cancelling. For a later pickup, pass a slot from the lot's pickup_slots; to take half a lot, claim the item whose part_of names it. The safe-until time is fixed per lot; a ticket cannot be extended.`,
       effect: "irreversible",
       availability: "bridge",
       callerOrigins: BorrowWindow.CALLERS,
@@ -50,7 +50,13 @@ export class BorrowWindow {
           item_id: {
             type: "string",
             enum: Library.itemIds(),
-            description: "The lot's id from website_get_lots.",
+            description: "The lot's id from website_get_lots. A lot with part_of is a half of that lot.",
+          },
+          slot: {
+            type: "integer",
+            minimum: 0,
+            maximum: Math.max(...Library.itemIds().map(Library.slotsAhead)),
+            description: "Optional. 0 (the default) for the current 30-minute slot, or a later slot listed in the lot's pickup_slots.",
           },
         },
       },
@@ -107,6 +113,8 @@ export class BorrowWindow {
     for (const line of [
       `Lot: ${state.check.item.title}`,
       `Safe until: ${state.check.due_at}. The ticket ends then and cannot be extended.`,
+      ...(state.check.slot ? [`Pickup slot: from ${state.check.starts_at}. The ticket can't be used before then.`] : []),
+      ...(state.check.pickup_by ? [`Collect by: ${state.check.pickup_by}, or the ticket goes back to ${Library.CATALOG.shelf}.`] : []),
       Library.TERMS.bearer,
       `Limit: ${Library.TERMS.max_loans} tickets at a time.`,
       Library.CATALOG.reference_notice,

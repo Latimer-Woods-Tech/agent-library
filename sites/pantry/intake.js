@@ -148,11 +148,11 @@ export class Intake {
     const { kitchen, verdict } = check;
     const minutesLeft = Math.floor((Date.parse(ticket.due_at) - Intake.now()) / 60000);
     if (minutesLeft < Intake.RULES.min_minutes_left) {
-      return { ok: false, code: "too_close_to_safe_time", reason: `The ticket verifies, but the food is safe for only ${minutesLeft} more minutes. ${Intake.NAME} needs at least ${Intake.RULES.min_minutes_left} to serve it. Release the ticket on the kitchen's page so another shelter can take it.` };
+      return { ok: false, code: "too_close_to_safe_time", reason: `The ticket verifies, but the food is safe for only ${minutesLeft} more minutes. ${Intake.NAME} needs at least ${Intake.RULES.min_minutes_left} to serve it. Release the ticket on the kitchen's page so someone else can take it.` };
     }
     const others = Intake.expected().filter((k) => k.ticket.slip_id !== ticket.slip_id && !(k.kitchen === kitchen.id && k.ticket.item_id === ticket.item_id));
     if (others.length >= Intake.RULES.max_expected) {
-      return { ok: false, code: "intake_full", reason: `${Intake.NAME} already expects ${Intake.RULES.max_expected} lots tonight, as many as it can store. Release this ticket on the kitchen's page so another shelter can take it.` };
+      return { ok: false, code: "intake_full", reason: `${Intake.NAME} already expects ${Intake.RULES.max_expected} lots tonight, as many as it can store. Release this ticket on the kitchen's page so someone else can take it.` };
     }
     const fields = { signature: ticket.signature, key_id: ticket.key_id };
     for (const key of Slips.FIELDS) {

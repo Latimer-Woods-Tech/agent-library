@@ -101,7 +101,7 @@ class SiteActions {
   static checkoutAction() {
     return {
       name: "claim_lot",
-      description: "Claim one surplus lot for pickup, free. The browser asks the person to confirm. Returns ok true with the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature), or ok false with a code (reference_only = not released, already_on_loan, loan_limit, slip_unavailable) and a reason. A refusal is the real answer: report it. The safe-until time is fixed per lot and cannot be moved. Never needs a name or email.",
+      description: "Claim one surplus lot for pickup, free. The browser asks the person to confirm. Returns ok true with the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature), or ok false with a code (reference_only = not released, already_on_loan, lot_taken = you hold the whole lot or a half of it, loan_limit, slot_unavailable, slip_unavailable) and a reason. Pass slot for a later pickup slot from the lot's pickup_slots. A refusal is the real answer: report it. The safe-until time is fixed per lot and cannot be moved. Never needs a name or email.",
       // "irreversible" makes the runtime open a confirmation dialog before execute runs.
       effect: "irreversible",
       inputSchema: {
@@ -112,7 +112,13 @@ class SiteActions {
           item_id: {
             type: "string",
             enum: Library.itemIds(),
-            description: "The lot's id from website_get_lots.",
+            description: "The lot's id from website_get_lots. A lot with part_of is a half of that lot.",
+          },
+          slot: {
+            type: "integer",
+            minimum: 0,
+            maximum: Math.max(...Library.itemIds().map(Library.slotsAhead)),
+            description: "Optional. 0 (the default) for the current 30-minute slot, or a later slot listed in the lot's pickup_slots.",
           },
         },
       },

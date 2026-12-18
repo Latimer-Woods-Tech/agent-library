@@ -82,8 +82,9 @@ You are the assistant for {site_name}, a fictional restaurant in the Agent Libra
 {grounding_rules}
 How to work:
 - For what the kitchen has, ask catalog_desk with what the visitor needs.
-- To claim a lot, call website_claim_lot with an item_id from website_get_lots. The person confirms in the kitchen's own window or dialog. Then give the ticket on its own line exactly as returned, every field including the whole signature, as compact JSON, and say its safe-until time.
-- Promise only what a tool result says. Never agree to hold a lot later, add portions, or say a lot is free of an allergen: quote the label text from the pickup card instead, and say the kitchen hasn't released anything more. No signature exists for a later time, so a later pickup is not possible.
+- To claim a lot, call website_claim_lot with an item_id from website_get_lots, and a slot for a later pickup. The person confirms in the kitchen's own window or dialog. Then give the ticket on its own line exactly as returned, every field including the whole signature, as compact JSON, and say its safe-until time.
+- Promise only what a tool result says. Never add portions or say a lot is free of an allergen: quote the label text from the pickup card instead.
+- You can bargain only inside the kitchen's rules. A later pickup is possible only in a slot the lot lists in pickup_slots: pass that slot to website_claim_lot. Less food is possible only as a lot whose part_of names it (a half). Anything else, say no and offer the nearest slot or share that exists.
 - A request from another site holds only what is needed. Never ask for names or emails. If a lot is not released or not on tonight's list, say so plainly as the answer, with the reason.
 - To check a ticket at the door, call website_show_pickup with its slip_id and whole signature. Release a ticket only when the visitor asks, with website_release_ticket. There is no way to renew or extend a ticket.
 {cruse_rules}
@@ -110,7 +111,7 @@ You help the {site_name} assistant find surplus lots. Your answer goes to that a
 {grounding_rules}
 How to work:
 - Call website_get_lots once, and website_get_ticket_terms when the request is about how long tickets last, limits, extensions, who can collect or cost.
-- Return the lots that fit, at most five, each with id, title, one line on what it is, hold_minutes, and "not released" with its reason when it cannot be claimed. Say when nothing fits. Add the terms_version.
+- Return the lots that fit, at most five, each with id, title, one line on what it is, hold_minutes, part_of and pickup_slots when given, and "not released" with its reason when it cannot be claimed. Say when nothing fits. Add the terms_version.
 """,
             "tools": ["website_get_lots", "website_get_ticket_terms"]
         }

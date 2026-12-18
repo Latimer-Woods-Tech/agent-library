@@ -682,7 +682,7 @@ class AgentifiedSiteTest {
     const full = await AgentifiedSiteTest.run(registry, WRITE_ACTION, await AgentifiedSiteTest.claim(order[lots.length]));
     assert.equal(full.ok, false);
     assert.equal(full.code, "intake_full");
-    assert.match(full.reason, /another shelter/);
+    assert.match(full.reason, /someone else can take it/);
     assert.equal(Intake.expected().length, Intake.RULES.max_expected);
     // The same ticket again replaces its entry.
     assert.equal((await AgentifiedSiteTest.run(registry, WRITE_ACTION, tickets[0])).ok, true);

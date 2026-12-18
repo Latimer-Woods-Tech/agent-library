@@ -45,7 +45,11 @@ Library.SHARDS.clear();
 
 // The shelf's items, from its own catalog.
 const ITEM_IDS = Library.itemIds();
-const LENDABLE = ITEM_IDS.filter((id) => !Library.CATALOG.items[id].reference_only);
+// Whole lots only: a share (a half, with part_of) overlaps its lot and is tested on its own.
+const LENDABLE = ITEM_IDS.filter((id) => !Library.CATALOG.items[id].reference_only && !Library.CATALOG.items[id].part_of);
+// A lot held for later pickup slots, and a lot offered in halves.
+const LATER = LENDABLE.find((id) => Library.slotsAhead(id) > 0);
+const SHARED_LOT = Library.CATALOG.items[ITEM_IDS.find((id) => Library.CATALOG.items[id].part_of)]?.part_of;
 // A lot the site never releases, such as the kitchen's raw oysters.
 const NOT_RELEASED = ITEM_IDS.find((id) => Library.CATALOG.items[id].reference_only);
 const REFERENCE_ONLY = ITEM_IDS.filter((id) => Library.CATALOG.items[id].reference_only);
@@ -683,6 +687,66 @@ class ShelfSiteTest {
   }
 
   /**
+   * A lot held for later slots can be claimed for one: its ticket is signed for that slot,
+   * can't be used before it starts, and has its own pickup_by. A slot past the lot's
+   * slots_ahead is refused, and the claim tools take the slot.
+   */
+  static async testLaterSlot() {
+    clock = NOW;
+    Library.saveLoans([]);
+    try {
+      const last = Library.slotsAhead(LATER);
+      const listed = Library.publicCatalog().items.find((item) => item.id === LATER).pickup_slots;
+      assert.deepEqual(listed.map((s) => s.slot), [...Array(last + 1).keys()]);
+      const tooLate = await Library.checkout({ item_id: LATER, slot: last + 1 });
+      assert.equal(tooLate.code, "slot_unavailable");
+      assert.equal(Library.loans().length, 0);
+      const later = await Library.checkout({ item_id: LATER, slot: last });
+      assert.equal(later.ok, true, later.reason);
+      assert.equal(later.slip.issued_at, listed[last].starts_at);
+      assert.equal(later.slip.due_at, listed[last].due_at);
+      assert.equal(later.slip.pickup_by, listed[last].pickup_by);
+      const early = await Library.openItem({ slip_id: later.slip.slip_id, signature: later.slip.signature });
+      assert.equal(early.code, "not_yet");
+      clock = Date.parse(later.slip.issued_at);
+      const open = await Library.openItem({ slip_id: later.slip.slip_id, signature: later.slip.signature });
+      assert.equal(open.ok, true, open.reason);
+      const page = [...(await ShelfSiteTest.registry()).catalog(ShelfSiteTest.scope())].find((entry) => entry.name === IRREVERSIBLE_ACTION);
+      for (const definition of [(await ShelfSiteTest.bridgeActions()).get(IRREVERSIBLE_ACTION), page]) {
+        assert.equal(definition.inputSchema.properties.slot.type, "integer");
+      }
+    } finally {
+      clock = NOW;
+      Library.saveLoans([]);
+    }
+  }
+
+  /**
+   * A lot offered in halves: two halves can be held together, but not a half with the whole
+   * lot, either way round.
+   */
+  static async testHalves() {
+    clock = NOW;
+    Library.saveLoans([]);
+    try {
+      const halves = ITEM_IDS.filter((id) => Library.CATALOG.items[id].part_of === SHARED_LOT);
+      assert.equal(halves.length, 2);
+      const whole = await Library.checkout({ item_id: SHARED_LOT });
+      assert.equal(whole.ok, true, whole.reason);
+      assert.equal(Library.checkCheckout({ item_id: halves[0] }).code, "lot_taken");
+      Library.saveLoans([]);
+      for (const id of halves) {
+        assert.equal((await Library.checkout({ item_id: id })).ok, true);
+      }
+      Library.saveLoans(Library.loans().slice(0, 1));
+      assert.equal(Library.checkCheckout({ item_id: SHARED_LOT }).code, "lot_taken");
+    } finally {
+      clock = NOW;
+      Library.saveLoans([]);
+    }
+  }
+
+  /**
    * The bridge shares claim_lot only with the two receivers' exact origins, in the kitchen's own
    * window, and refuses a lot the kitchen never releases.
    */
@@ -910,6 +974,8 @@ test("each lot's ticket is safe until its own hold time", ShelfSiteTest.testSafe
 test("a ticket cannot be renewed or extended, by any tool", ShelfSiteTest.testNoRenewal);
 test("the bridge shares claim_lot only with the shelter's and the fridge's exact origins", ShelfSiteTest.testBridgeClaimCallers);
 test("a ticket nobody collects by pickup_by goes back to the kitchen", ShelfSiteTest.testLease);
+test("a lot held for later can be claimed for a later slot, used only from its start", ShelfSiteTest.testLaterSlot);
+test("half a lot can be claimed, but never together with the whole lot", ShelfSiteTest.testHalves);
 test("show_pickup shows a good ticket and refuses a bad signature or a lot past safe until", ShelfSiteTest.testOpenItem);
 test("a pickup ticket verifies against the manifest key, and a tampered one does not", ShelfSiteTest.testSlipVerifies);
 test("an uncollected ticket returns itself at pickup_by", ShelfSiteTest.testLoansReturnThemselves);

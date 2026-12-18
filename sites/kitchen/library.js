@@ -82,6 +82,48 @@ export class Library {
   }
 
   /**
+   * How many later windows an item can be claimed for, besides the current one. Only a
+   * site whose catalog sets an item's slots_ahead has any (the rescue kitchens hold some
+   * lots for a later pickup slot); library items are lent from the current window only.
+   *
+   * :param itemId: An item id.
+   * :return: A count, 0 when only the current window is offered.
+   */
+  static slotsAhead(itemId) {
+    return CATALOG.items[itemId]?.slots_ahead ?? 0;
+  }
+
+  /**
+   * The lot an item belongs to: its part_of for a share of a lot (such as a half), else
+   * its own id. A whole lot and a share of it can't be held together.
+   *
+   * :param itemId: An item id.
+   * :return: The lot's id.
+   */
+  static lotOf(itemId) {
+    return CATALOG.items[itemId]?.part_of ?? itemId;
+  }
+
+  /**
+   * The windows an item can be claimed for now: the current one, then each later one it
+   * is held for, with when the slip would start, be collected by and end.
+   *
+   * :param itemId: An item id.
+   * :return: A list of {slot, starts_at, pickup_by, due_at}.
+   */
+  static slots(itemId) {
+    const size = TERMS.slip_window_minutes * 60000;
+    const first = Library.windowStart(Library.now());
+    const slots = [];
+    for (let slot = 0; slot <= Library.slotsAhead(itemId); slot += 1) {
+      const startMs = first + slot * size;
+      const times = { issued_at: new Date(startMs).toISOString(), due_at: new Date(startMs + Library.holdMinutes(itemId) * 60000).toISOString() };
+      slots.push({ slot: slot, starts_at: times.issued_at, ...(Library.pickupBy(times) ? { pickup_by: Library.pickupBy(times) } : {}), due_at: times.due_at });
+    }
+    return slots;
+  }
+
+  /**
    * When a slip must be collected by: issued_at plus the terms' lease_minutes, never later
    * than due_at. Only a site whose terms set lease_minutes has one (the rescue kitchens):
    * an uncollected ticket falls back to the issuer, so every lot always has an owner.
@@ -153,6 +195,7 @@ export class Library {
         id: id,
         ...rest,
         ...(item.reference_only ? { reading_room: preview } : {}),
+        ...(!item.reference_only && Library.slotsAhead(id) ? { pickup_slots: Library.slots(id) } : {}),
         on_loan_to_you: held.has(id),
       });
     }
@@ -294,13 +337,14 @@ export class Library {
   }
 
   /**
-   * Issue the signed slip for an item in the current window.
+   * Issue the signed slip for an item in the current window, or a later one it is held for.
    *
    * :param itemId: The item id.
+   * :param slot: 0 for the current window, n for the nth window after it.
    * :return: A promise of the slip, or a refusal when no signature is published.
    */
-  static async signedSlip(itemId) {
-    const windowStartMs = Library.windowStart(Library.now());
+  static async signedSlip(itemId, slot = 0) {
+    const windowStartMs = Library.windowStart(Library.now()) + slot * TERMS.slip_window_minutes * 60000;
     const unsigned = await Library.unsignedSlip(itemId, windowStartMs);
     const signed = await Library.signature(itemId, windowStartMs);
     if (!unsigned || !signed) {
@@ -375,8 +419,8 @@ export class Library {
    * Check a checkout the way checkout() would, without lending anything, so a dialog or
    * the bridge window can show the shelf's refusal before it asks the visitor.
    *
-   * :param args: item_id.
-   * :return: {ok: true, item, due_at} or {ok: false, code, reason}.
+   * :param args: item_id, and slot when the item is held for later windows.
+   * :return: {ok: true, item, slot, starts_at, due_at} or {ok: false, code, reason}.
    */
   static checkCheckout(args) {
     const id = String(args?.item_id ?? "");
@@ -388,16 +432,23 @@ export class Library {
       return { ok: false, code: "reference_only", reason: `${item.title} is not for ${WORDS.loan}: ${item.reference_reason}` };
     }
     const loans = Library.loans();
+    const slot = args?.slot ?? 0;
+    if (!Number.isInteger(slot) || slot < 0 || slot > Library.slotsAhead(id)) {
+      const offered = Library.slots(id).map((s) => `slot ${s.slot} from ${s.starts_at}`).join(", ");
+      return { ok: false, code: "slot_unavailable", reason: `${CATALOG.shelf} offers ${item.title} only for ${offered}.` };
+    }
     if (loans.some((loan) => loan.item_id === id)) {
       return { ok: false, code: "already_on_loan", reason: `${item.title} is already on ${WORDS.loan} to you. ${TERMS.max_renewals ? "Renew it near its due time, or return it." : "Return it first to take it again."}` };
+    }
+    const taken = loans.find((loan) => loan.item_id === Library.lotOf(id) || Library.lotOf(loan.item_id) === id);
+    if (taken) {
+      return { ok: false, code: "lot_taken", reason: `You hold ${CATALOG.items[taken.item_id]?.title ?? taken.item_id}, which overlaps ${item.title}. Release that ${WORDS.loan} first.` };
     }
     if (loans.length >= TERMS.max_loans) {
       return { ok: false, code: "loan_limit", reason: `You already have ${TERMS.max_loans} ${WORDS.loans} from ${CATALOG.shelf}, the most allowed. Return one first.` };
     }
-    const windowStartMs = Library.windowStart(Library.now());
-    const dueAt = new Date(windowStartMs + Library.holdMinutes(id) * 60000).toISOString();
-    const pickupBy = Library.pickupBy({ issued_at: new Date(windowStartMs).toISOString(), due_at: dueAt });
-    return { ok: true, item: item, due_at: dueAt, ...(pickupBy ? { pickup_by: pickupBy } : {}) };
+    const { pickup_by: pickupBy, due_at: dueAt, starts_at: startsAt } = Library.slots(id)[slot];
+    return { ok: true, item: item, slot: slot, starts_at: startsAt, due_at: dueAt, ...(pickupBy ? { pickup_by: pickupBy } : {}) };
   }
 
   /**
@@ -411,7 +462,7 @@ export class Library {
     if (!check.ok) {
       return check;
     }
-    const slip = await Library.signedSlip(args.item_id);
+    const slip = await Library.signedSlip(args.item_id, check.slot);
     if (!slip.ok) {
       return slip;
     }
@@ -516,6 +567,9 @@ export class Library {
       const signed = await Library.signature(id, windowStartMs);
       if (!signed || signed.signature !== args.signature) {
         return { ok: false, code: "bad_signature", reason: "That signature is not the one this shelf issued for the slip." };
+      }
+      if (Library.now() < Date.parse(unsigned.issued_at)) {
+        return { ok: false, code: "not_yet", reason: `This ${WORDS.loan} is for a later slot. It can be used from ${unsigned.issued_at}.` };
       }
       const pickupBy = Library.pickupBy(unsigned);
       if (pickupBy && Library.now() >= Date.parse(pickupBy)) {

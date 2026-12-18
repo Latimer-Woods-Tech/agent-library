@@ -143,8 +143,9 @@ export class App {
     for (const kept of expected) {
       const li = document.createElement("li");
       const minutes = Math.max(0, Math.floor((Date.parse(kept.ticket.due_at) - Intake.now()) / 60000));
+      const from = Date.parse(kept.ticket.issued_at) > Intake.now() ? ` Pickup slot from ${kept.ticket.issued_at}.` : "";
       const collect = kept.pickup_by ? ` Collect by ${kept.pickup_by}${Date.parse(kept.pickup_by) <= Intake.now() ? " (passed: unless a driver has it, the lot went back to the kitchen)" : ""}.` : "";
-      li.textContent = `${kept.label}: ${kept.ticket.item_id}, safe until ${kept.ticket.due_at} (${minutes} min left).${collect} Ticket ${kept.ticket.slip_id}, signature verified.`;
+      li.textContent = `${kept.label}: ${kept.ticket.item_id}, safe until ${kept.ticket.due_at} (${minutes} min left).${from}${collect} Ticket ${kept.ticket.slip_id}, signature verified.`;
       // The whole ticket, to hand to whichever driver takes the run. It names no one.
       const fold = document.createElement("details");
       const summary = document.createElement("summary");

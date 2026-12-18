@@ -88,8 +88,8 @@
       "crv": "Ed25519",
       "x": "3AMDFL--O_OPsPCsggcZKF8NHFqvn0vAqaVXA9Se6v0"
     },
-    "terms_version": "2026-12-18.1",
-    "terms_hash": "020f025fb63c56160a6fe828ee8944dedc826a2c8a5870ce85028b34baa64964",
+    "terms_version": "2026-12-18.2",
+    "terms_hash": "be307c287035c070f665111f3cb379568a54ece860b27dbab756be299f19e5c7",
     "lease_minutes": 45,
     "signed_through": "2027-03-31",
     "note": "Demo slips: signed ahead of time from a gitignored key. See docs/SLIPS.md."
