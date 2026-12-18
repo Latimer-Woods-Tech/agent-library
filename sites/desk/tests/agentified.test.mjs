@@ -591,6 +591,29 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * The page's "check a slip yourself" box verifies without keeping, and names a forgery.
+   */
+  static async testCheckSlipKeepsNothing() {
+    await AgentifiedSiteTest.freshDesk();
+    const slip = await AgentifiedSiteTest.borrow(Mimir, "ping");
+    const good = await DeskRules.checkSlip(slip);
+    assert.equal(good.ok, true, good.detail);
+    assert.equal(good.state, "verified");
+    assert.equal(good.shelf.id, "mimir");
+    const forged = await DeskRules.checkSlip({ ...slip, due_at: "2026-12-20T23:30:00.000Z" });
+    assert.equal(forged.ok, false);
+    assert.equal(forged.state, "bad_signature");
+    const foreign = await DeskRules.checkSlip({ ...slip, issuer_origin: "https://evil.example" });
+    assert.equal(foreign.state, "unknown_issuer");
+    assert.equal(foreign.shelf, null);
+    assert.equal(DeskRules.loans().length, 0, "Checking a slip must not keep it.");
+    const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+    for (const id of ["check-form", "check-slip", "check-result"]) {
+      assert.ok(html.includes(`id="${id}"`), `The page has no #${id}.`);
+    }
+  }
+
+  /**
    * After due_at a slip is refused as loan_ended, and a kept slip drops out of loans().
    */
   static async testLoanEnds() {
@@ -885,6 +908,7 @@ test("front agent reads the desk through a website tool", AgentifiedSiteTest.tes
 test("record_loan runs through slip_keeper with no dialog and its schema refuses extra fields", AgentifiedSiteTest.testWriteRunsWithoutDialog);
 test("record_loan keeps a real verified slip and get_desk lists it with its shelf link", AgentifiedSiteTest.testRecordLoanKeepsVerifiedSlip);
 test("tampered, foreign, keyless and changed-terms slips are refused and not kept", AgentifiedSiteTest.testRefusedSlipsAreNotKept);
+test("checking a slip on the page verifies without keeping it and names a forgery", AgentifiedSiteTest.testCheckSlipKeepsNothing);
 test("after due_at a slip is loan_ended and a kept slip drops out", AgentifiedSiteTest.testLoanEnds);
 test("a reference shelf slip verifies against the reference manifest", AgentifiedSiteTest.testReferenceSlipVerifies);
 test("re-recording the same item replaces the earlier entry", AgentifiedSiteTest.testReRecordReplaces);

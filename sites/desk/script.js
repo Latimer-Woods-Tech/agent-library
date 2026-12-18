@@ -65,6 +65,41 @@ export class App {
     }
     App.showLoans();
     setInterval(App.showLoans, 30000);
+    document.getElementById("check-form")?.addEventListener("submit", App.onCheck);
+  }
+
+  /**
+   * Check a pasted slip against its shelf's published key, without keeping it.
+   *
+   * :param event: The form's submit event.
+   * :return: A promise that settles when the verdict is shown.
+   */
+  static async onCheck(event) {
+    event.preventDefault();
+    const box = document.getElementById("check-result");
+    let slip;
+    try {
+      slip = JSON.parse(document.getElementById("check-slip").value);
+    } catch {
+      App.show(box, "That is not JSON. Paste the whole slip, braces included.", true);
+      return;
+    }
+    const check = await DeskRules.checkSlip(slip);
+    const where = check.shelf ? ` Key from ${new URL("agent-manifest.json", check.shelf.site).href}.` : "";
+    App.show(box, `${check.state}: ${check.detail}${where}`, !check.ok);
+  }
+
+  /**
+   * Show a message in a status box.
+   *
+   * :param box: The element.
+   * :param text: The message.
+   * :param bad: Whether it is a refusal.
+   */
+  static show(box, text, bad) {
+    box.hidden = false;
+    box.className = bad ? "bad" : "";
+    box.textContent = text;
   }
 
   /**
@@ -99,9 +134,7 @@ export class App {
   static say(text, bad) {
     const box = document.getElementById("desk-status");
     if (box) {
-      box.hidden = false;
-      box.className = bad ? "bad" : "";
-      box.textContent = text;
+      App.show(box, text, bad);
     }
   }
 }

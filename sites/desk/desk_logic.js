@@ -91,6 +91,25 @@ export class DeskRules {
   }
 
   /**
+   * Check a slip against the shelf it names, without keeping it. The page's "check a slip
+   * yourself" box uses this, so anyone can test a slip, or a forged one, against the
+   * shelf's published key.
+   *
+   * :param slip: The slip fields plus signature.
+   * :return: A promise of {ok, state, detail, shelf, verdict}; shelf is null for an
+   *     unknown issuer.
+   */
+  static async checkSlip(slip) {
+    const shelf = DeskRules.SHELVES.find((s) => s.origin === slip?.issuer_origin) ?? null;
+    if (!shelf) {
+      return { ok: false, state: "unknown_issuer", detail: `No shelf on this desk has the origin ${slip?.issuer_origin}. Only slips from this desk's shelves are kept.`, shelf: null };
+    }
+    const meta = await DeskRules.loadSlipMeta(shelf);
+    const verdict = await Slips.verify(slip, meta, { nowMs: DeskRules.now(), expectedOrigin: shelf.origin });
+    return { ok: verdict.state === "verified", state: verdict.state, detail: verdict.detail, shelf, verdict };
+  }
+
+  /**
    * Check a slip against the shelf it names, and keep it when it verifies. A slip that
    * does not verify is refused with its state and never shown as a loan.
    *
@@ -99,15 +118,11 @@ export class DeskRules {
    *     {ok: false, code, reason}.
    */
   static async recordLoan(slip) {
-    const shelf = DeskRules.SHELVES.find((s) => s.origin === slip?.issuer_origin) ?? null;
-    if (!shelf) {
-      return { ok: false, code: "unknown_issuer", reason: `No shelf on this desk has the origin ${slip?.issuer_origin}. Only slips from this desk's shelves are kept.` };
+    const check = await DeskRules.checkSlip(slip);
+    if (!check.ok) {
+      return { ok: false, code: check.state, reason: check.detail };
     }
-    const meta = await DeskRules.loadSlipMeta(shelf);
-    const verdict = await Slips.verify(slip, meta, { nowMs: DeskRules.now(), expectedOrigin: shelf.origin });
-    if (verdict.state !== "verified") {
-      return { ok: false, code: verdict.state, reason: verdict.detail };
-    }
+    const { shelf, verdict } = check;
     const fields = { signature: slip.signature, key_id: slip.key_id };
     for (const key of Slips.FIELDS) {
       fields[key] = slip[key];

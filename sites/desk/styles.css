@@ -120,3 +120,6 @@ body > dialog button { margin-right: 8px; }
   .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
   .assistant-review dd { margin-bottom: 8px; }
 }
+#check-form { display:grid; gap:6px; }
+#check-form textarea { width:100%; font-family:ui-monospace, monospace; font-size:0.9em; }
+#check-form button { justify-self:start; }

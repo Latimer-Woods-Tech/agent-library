@@ -28,6 +28,17 @@
       <p id="desk-status" role="status" aria-live="polite" hidden></p>
     </section>
 
+    <section aria-labelledby="check-h">
+      <h2 id="check-h">Check a slip yourself</h2>
+      <p class="note">Paste a slip from a shelf, or from the chat. The desk fetches that shelf's public key and checks the signature, the terms and the due time. Change any field and it fails. Nothing is kept.</p>
+      <form id="check-form">
+        <label for="check-slip">Slip (JSON)</label>
+        <textarea id="check-slip" rows="6" spellcheck="false" placeholder='{"slip_id": "...", "item_id": "...", "signature": "..."}'></textarea>
+        <button type="submit">Check signature</button>
+      </form>
+      <p id="check-result" role="status" aria-live="polite" hidden></p>
+    </section>
+
     <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
       <h2 id="assistant-heading">Ask the Agent Library</h2>
       <p>Say what you need. The assistant asks the shelves what fits, borrows the item from its shelf after you confirm in that shelf's window, and keeps the signed slip here.</p>
