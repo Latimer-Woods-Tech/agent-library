@@ -1,9 +1,9 @@
-// Builds the seven Agent Library sites (library desk, two shelves, and the food-rescue kitchen, bakery,
-// shelter and fridge) for their public HTTPS origins, in a new folder, without
+// Builds the eight Agent Library sites (library desk, two shelves, and the food-rescue landing page,
+// kitchen, bakery, shelter and fridge) for their public HTTPS origins, in a new folder, without
 // touching sites/. Modelled on the agentic-web repo's examples/build_marrow_point_deployment.mjs.
 // Run from the repo root (Node.js 22 or newer):
 //   node scripts/build-deployment.mjs <new-output-directory> --skill <agentify-website skill dir>
-//        --desk <host> --mimir <host> --reference <host> --kitchen <host> --bakery <host>
+//        --home <host> --desk <host> --mimir <host> --reference <host> --kitchen <host> --bakery <host>
 //        --shelter <host> --pantry <host> [--from YYYY-MM-DD] [--days N]
 //
 // For each site it copies the folder, swaps every placeholder origin (https://*.agentlibrary.example)
@@ -18,6 +18,8 @@ import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "..");
 
 const sites = [
+  // The landing page: plain HTML, no agent.
+  { id: "home", network: null, placeholder: "https://home.agentlibrary.example", rewrite: ["index.html"] },
   { id: "desk", network: "library_desk", placeholder: "https://desk.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "library_desk.hocon", "links.json", "desk_logic.js"] },
   { id: "mimir", network: "shelf_mimir", placeholder: "https://mimir.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_mimir.hocon", "bridge/borrow-window.js"] },
   { id: "reference", network: "shelf_reference", placeholder: "https://reference.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_reference.hocon", "bridge/borrow-window.js"] },
@@ -100,7 +102,8 @@ async function copySite(output, site, hosts) {
 }
 
 /**
- * Rebuilds one copied site's network files, then drops the HOCON source and adds _headers.
+ * Rebuilds one copied site's network files, then drops the HOCON source and adds _headers. A site
+ * with no network (the landing page) stays as copied.
  *
  * :param output: The output folder.
  * :param site: The site entry.
@@ -108,6 +111,9 @@ async function copySite(output, site, hosts) {
  */
 async function finishSite(output, site, skill) {
   const target = path.join(output, site.id);
+  if (!site.network) {
+    return;
+  }
   const hocon = path.join(target, `${site.network}.hocon`);
   const builder = path.join(skill, "scripts", "build_network.mjs");
   execFileSync(process.execPath, [builder, hocon, "--manifest", path.join(target, "agent-manifest.json")], { stdio: "inherit" });
