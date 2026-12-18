@@ -15,7 +15,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = `I work for ${Library.CATALOG.shelf}. I can show tonight's surplus lots, explain the pickup ticket terms, release a lot to you on a signed pickup ticket that lasts until the lot's safe-until time, and show or release your tickets. This kitchen is fictional and nothing is ever charged.`;
+  static GREETING = `I work for ${Library.CATALOG.shelf}. I can show tonight's surplus lots, explain the pickup ticket terms, release a lot to you on a signed pickup ticket that lasts until the lot's safe-until time, and show or release your tickets. ${Library.CATALOG.shelf} is fictional, and nothing is ever charged.`;
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -53,7 +53,7 @@ export class AssistantMount {
       booted.engine.onConsent = AssistantMount.consent;
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
-        ? "Assistant needs your AI provider key. Add it in AI model settings below."
+        ? "The assistant needs your own key from a model company. Add it in the settings below (⚙)."
         : "Assistant connected to this page.";
       if (!needsKey) {
         AssistantMount.greet();

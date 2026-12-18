@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Eastside Community Fridge intake (food rescue demo)</title>
-  <meta name="description" content="A fictional community fridge's intake desk: take surplus food from partner kitchens as signed, time-boxed pickup tickets that any volunteer driver can carry.">
+  <title>Eastside Community Fridge: take food (food rescue demo)</title>
+  <meta name="description" content="A fictional community fridge's front desk: take surplus food from partner kitchens as signed, time-boxed pickup tickets that any volunteer driver can carry.">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="script.js"></script>
   <script type="module" src="site.js"></script>
@@ -12,7 +12,7 @@
 <body>
   <div class="banner" role="note">Demo: Eastside Community Fridge and its partner kitchens are fictional. No real food moves, and nothing is charged.</div>
   <header class="top">
-    <h1>Eastside Community Fridge intake</h1>
+    <h1>Eastside Community Fridge: take food</h1>
     <p class="tag">Take tonight's surplus from partner kitchens. Each kitchen releases a lot in its own window and signs a pickup ticket with a safe-until time. Any volunteer driver can carry the ticket.</p>
   </header>
   <main>
@@ -22,7 +22,7 @@
     </section>
 
     <section aria-labelledby="rules-h">
-      <h2 id="rules-h">Intake rules</h2>
+      <h2 id="rules-h">Our rules</h2>
       <dl class="facts">
         <dt>Safe time</dt><dd id="rule-minutes"></dd>
         <dt>Room</dt><dd id="rule-room"></dd>
@@ -58,7 +58,7 @@
     <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
       <h2 id="assistant-heading">Ask the fridge's assistant</h2>
       <p>Ask what the partner kitchens have tonight. The assistant asks each kitchen's own assistant, claims a lot after you confirm in the kitchen's window, and expects the delivery here only if it meets the fridge's rules.</p>
-      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. You confirm anything that cannot be undone before it happens.</p>
       <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
       <div id="agent-app">
         <div data-ns-slot="header"></div>

@@ -2,6 +2,7 @@
 //   <script type="module" src="site.js"></script>
 // The page needs the mount markup from assistant-section.html.
 import { App } from "./script.js";
+import { Intake } from "./intake.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -14,7 +15,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "I can ask our partner kitchens what surplus they have tonight, claim a lot for you (the kitchen asks you to confirm in its own window), and expect the delivery here if it meets the shelter's rules. Any volunteer driver can carry the ticket. No names are needed.";
+  static GREETING = `I can ask our partner kitchens what surplus they have tonight, claim a lot for you (the kitchen asks you to confirm in its own window), and expect the delivery here if it meets ${Intake.NAME}'s rules. Any volunteer driver can carry the ticket. No names are needed.`;
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -45,7 +46,7 @@ export class AssistantMount {
       booted.engine.onConsent = AssistantMount.consent;
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
-        ? "Assistant needs your AI provider key. Add it in AI model settings below."
+        ? "The assistant needs your own key from a model company. Add it in the settings below (⚙)."
         : "Assistant connected to this page.";
       if (!needsKey) {
         AssistantMount.greet();

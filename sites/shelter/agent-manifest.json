@@ -5,7 +5,7 @@
       "name": "shelter_intake",
       "front_man": "shelter_intake",
       "hocon": "./shelter_intake.network.json",
-      "description": "A fictional shelter's intake desk: ask partner kitchens what surplus they have tonight, claim a lot (each kitchen confirms in its own window), and expect the delivery only when its signed pickup ticket passes the shelter's rules.",
+      "description": "A fictional shelter's front desk: ask partner kitchens what surplus they have tonight, claim a lot (each kitchen confirms in its own window), and expect the delivery only when its signed pickup ticket passes the shelter's rules.",
       "tags": [
         "agentified-website",
         "agent-library",
