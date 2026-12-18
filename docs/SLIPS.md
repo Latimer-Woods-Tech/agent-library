@@ -10,7 +10,7 @@
 - Signing key (secret): only in `.keys/<shelf>.private.jwk`, gitignored, created by `node scripts/gen-demo-keys.mjs` (mode 0600). No public file, shard, manifest or test holds it.
 
 ## How a static shelf signs
-The shelves are static and hold no secret key. `gen-demo-keys.mjs` precomputes one signature per lendable item per 30-minute window for 45 days (`sites/<shelf>/slips/<UTC day>.json`). A slip is deterministic for a window and item, so the shelf looks its signature up. A window with no published signature is refused (`slip_unavailable`); the shelf never lends unsigned. Reference-only items have no slips at all.
+The shelves are static and hold no secret key. `gen-demo-keys.mjs` precomputes one signature per lendable item per 30-minute window, currently through 2027-03-31 (`sites/<shelf>/slips/<UTC day>.json`). A slip is deterministic for a window and item, so the shelf looks its signature up. A window with no published signature is refused (`slip_unavailable`); the shelf never lends unsigned. Reference-only items have no slips at all.
 
 ## What the desk checks (WebCrypto)
 In order: signature present (`unsigned`), every field present, issuer origin is one of the desk's shelves (`unknown_issuer`), key readable (`key_unavailable`), signature valid under the shelf's published key (`bad_signature`), terms hash equal to the shelf's current one (`terms_changed`), not past `due_at` (`loan_ended`). Only `verified` slips are kept; a forgery is reported as such before anything else.
@@ -22,6 +22,9 @@ In order: signature present (`unsigned`), every field present, issuer origin is 
 
 ## What this does and does not prove
 - It proves the slip came from whoever controls the shelf origin's manifest, was not altered, was made under the shelf's current terms, and is not past due.
+- It does not prove the visitor confirmed. Confirming in the shelf's own window is how the pages work, but the slips are signed ahead of time and published, so a page could hand the chat a valid slip without asking.
+- It does not tie a slip to a visitor. The check runs on the page against public data, so a copied slip opens the item's public card for anyone until `due_at`.
+- `key_id` is not one of the signed fields. It only says which key to use; the desk checks every signature with the key the slip's own shelf publishes, so a wrong `key_id` cannot make a forgery pass.
 - It does not stop a visitor from clearing the shelf's storage to reset their loan count: a limit kept in the borrower's browser is a courtesy, not enforcement. Real enforcement needs a server, which this static demo does not have.
 - The shards are public, so anyone can read a valid slip for any future window. That is intended: a slip is a signed loan record, not a secret, and opening an item gives only its public card.
 - Placeholder origins (`*.agentlibrary.example`) are replaced, and slips re-signed, by `scripts/build-deployment.mjs`.

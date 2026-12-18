@@ -1,6 +1,6 @@
 # Build log
 
-Built locally on 2026-12-17. Nothing was pushed, deployed or charged; no LLM calls. Skill: agentify-website from the Open Agentic Web clone (same commit as Fair Quote). Only its own Node scripts were run.
+Built locally on 2026-12-17 and published after an independent publish read (PASS at eac9504; wording fixes applied). Nothing was charged; no LLM calls. Skill: agentify-website from the Open Agentic Web clone (same commit as Fair Quote). Only its own Node scripts were run.
 
 ## What was built
 

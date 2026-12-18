@@ -1,6 +1,6 @@
 # Agent Library
 
-Entry for the Open Agentic Web Challenge by Latimer + Woods Tech, LLC. Agent sites lend things to each other's agents the way a library lends books: for free, for a fixed time, with a signed slip, and the loan returns itself at its due time. A visitor asks the desk's agent for what they need. The desk asks the shelves' agents, each shelf lends from its own site after the visitor confirms in that shelf's own window, and the desk checks every slip's Ed25519 signature against the shelf's published key (docs/SLIPS.md). No name, email, account or payment is ever asked for: a slip names an item and a due time only.
+Entry for the Open Agentic Web Challenge by Latimer + Woods Tech, LLC. Agent sites lend things to each other's agents the way a library lends books: for free, for a fixed time, with a signed slip, and the loan returns itself at its due time. A visitor asks the desk's agent for what they need. The desk asks the shelves' agents, each shelf lends from its own site, where the visitor normally confirms in that shelf's own window, and the desk checks every slip's Ed25519 signature against the shelf's published key (docs/SLIPS.md). No name, email, account or payment is ever asked for: a slip names an item and a due time only. Confirmation is how these pages behave, not something a slip proves: slips are signed ahead of time and published, so a page could hand the chat a valid slip without asking (see docs/SLIPS.md).
 
 **These are demo sites.** The Mimir shelf's items are copied from Mimir's public catalog (snapshot in `sites/mimir/catalog.js`, with its source and fetch time); borrowing one opens its call card, not the paid service. Send SMS is reference only, so the shelf shows an honest refusal. The Reference shelf lends small public-domain tables and keeps the Constitution's preamble in its reading room.
 
@@ -10,7 +10,7 @@ Entry for the Open Agentic Web Challenge by Latimer + Woods Tech, LLC. Agent sit
 2. The shelf's agent calls `borrow_item`, which opens a window on the shelf's own site. The visitor confirms there.
 3. The shelf keeps the loan in its own browser storage and returns a slip: `slip_id, item_id, issuer_origin, terms_version, terms_hash, issued_at, due_at, key_id, signature`.
 4. The desk's `record_loan` verifies the slip with WebCrypto and keeps it in this tab, with a countdown.
-5. `open_item` (on the shelf page or through the bridge) checks the slip against the signed table and gives the item. After `due_at` it refuses with `loan_ended`; the loan has returned itself.
+5. `open_item` (on the shelf page or through the bridge) checks the slip's signature, terms and due time on the page itself and shows the item's public card. A slip is not tied to a visitor: anyone with a copy can open that card until `due_at`. After `due_at` it refuses with `loan_ended`; the loan has returned itself.
 
 Terms (the same on every shelf, in `library.js`): due 90 minutes after the start of the 30-minute window the loan starts in (60 to 90 minutes), 3 loans at a time, 1 renewal in the last 30 minutes, free.
 
