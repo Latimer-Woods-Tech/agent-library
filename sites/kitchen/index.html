@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Juniper Row Kitchen: surplus for rescue (fictional demo)</title>
+  <meta name="description" content="A fictional restaurant in the Agent Library food-rescue demo. It releases tonight's surplus food on signed pickup tickets that end at each lot's safe-until time.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <div class="banner" role="note" id="shelf-notice">Demo: Juniper Row Kitchen is a fictional restaurant. Nothing here is real food, and nothing is charged.</div>
+  <header class="top">
+    <h1 id="shelf-name">Juniper Row Kitchen</h1>
+    <p class="tag">Tonight's surplus, released for rescue. Claim a lot and the kitchen signs a pickup ticket that ends when the food is no longer safe. Any driver holding the ticket can collect it.</p>
+  </header>
+  <main>
+    <section aria-labelledby="terms-h">
+      <h2 id="terms-h">Ticket terms</h2>
+      <dl class="facts">
+        <dt>Safe until</dt><dd id="terms-period"></dd>
+        <dt>Tickets</dt><dd id="terms-limit"></dd>
+        <dt>Extensions</dt><dd id="terms-renew"></dd>
+        <dt>Who can collect</dt><dd id="terms-bearer"></dd>
+        <dt>Cost</dt><dd id="terms-billing"></dd>
+        <dt>Privacy</dt><dd id="terms-privacy"></dd>
+        <dt>Terms version</dt><dd id="terms-version"></dd>
+        <dt>Lots and terms hash (SHA-256)</dt><dd id="terms-hash" class="mono"></dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="loans-h">
+      <h2 id="loans-h">Your pickup tickets (<span id="loan-count">0</span>)</h2>
+      <ul id="loan-list" class="plain"></ul>
+      <div id="shelf-status" role="status" aria-live="polite" hidden></div>
+      <pre id="opened-item" hidden></pre>
+    </section>
+
+    <section aria-labelledby="catalog-h">
+      <h2 id="catalog-h">Tonight's surplus</h2>
+      <ul id="catalog-list" class="plain catalog"></ul>
+    </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask Juniper Row Kitchen</h2>
+      <p>This assistant works for the kitchen. Ask what surplus is ready and how long each lot stays safe, claim a lot on a signed pickup ticket, or show or release your tickets. It can't promise a later pickup or anything beyond what the label says.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+  <footer><p>Part of the Agent Library food-rescue demo by Latimer + Woods Tech, LLC. MIT licensed. The kitchen, its food and its address are fictional.</p></footer>
+</body>
+</html>

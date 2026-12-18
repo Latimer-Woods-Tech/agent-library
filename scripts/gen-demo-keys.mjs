@@ -1,7 +1,8 @@
 // Generates DEMO signing keys for the shelves and pre-signs their loan slips. Run from the
 // repo root:
 //   node scripts/gen-demo-keys.mjs [--from 2026-12-17] [--days 105]
-//        [--origin-mimir https://...] [--origin-reference https://...] [--sites-dir <dir>]
+//        [--origin-mimir https://...] [--origin-reference https://...] [--origin-kitchen https://...]
+//        [--sites-dir <dir>]
 //
 // --sites-dir points at a folder holding the shelf folders (default: sites/). The
 // deployment build uses it to sign slips for the real origins without touching sites/.
@@ -26,7 +27,7 @@ import { pathToFileURL } from "node:url";
 import { Slips } from "../sites/desk/slips.js";
 
 const ROOT = new URL("../", import.meta.url);
-const SHELVES = ["mimir", "reference"];
+const SHELVES = ["mimir", "reference", "kitchen"];
 
 /**
  * Reads the command line into options.

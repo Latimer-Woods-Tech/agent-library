@@ -1,8 +1,8 @@
-// Builds the three Agent Library sites for their public HTTPS origins, in a new folder, without
+// Builds the five Agent Library sites (library desk, two shelves, food-rescue kitchen and shelter) for their public HTTPS origins, in a new folder, without
 // touching sites/. Modelled on the agentic-web repo's examples/build_marrow_point_deployment.mjs.
 // Run from the repo root (Node.js 22 or newer):
 //   node scripts/build-deployment.mjs <new-output-directory> --skill <agentify-website skill dir>
-//        --desk <host> --mimir <host> --reference <host> [--from YYYY-MM-DD] [--days N]
+//        --desk <host> --mimir <host> --reference <host> --kitchen <host> --shelter <host> [--from YYYY-MM-DD] [--days N]
 //
 // For each site it copies the folder, swaps every placeholder origin (https://*.agentlibrary.example)
 // for the real host, re-signs the shelves' slips for the real issuer origin (the signature
@@ -19,6 +19,8 @@ const sites = [
   { id: "desk", network: "library_desk", placeholder: "https://desk.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "library_desk.hocon", "links.json", "desk_logic.js"] },
   { id: "mimir", network: "shelf_mimir", placeholder: "https://mimir.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_mimir.hocon", "bridge/borrow-window.js"] },
   { id: "reference", network: "shelf_reference", placeholder: "https://reference.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_reference.hocon", "bridge/borrow-window.js"] },
+  { id: "kitchen", network: "kitchen_rescue", placeholder: "https://kitchen.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "kitchen_rescue.hocon", "bridge/borrow-window.js"] },
+  { id: "shelter", network: "shelter_intake", placeholder: "https://shelter.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelter_intake.hocon", "links.json", "intake.js"] },
 ];
 
 // Test folders and source-only files stay out of the published roots.
@@ -38,7 +40,7 @@ function parseArgs(argv) {
     const value = rest[i + 1];
     if (!value) return null;
     if (key === "--skill") options.skill = path.resolve(value);
-    else if (["--desk", "--mimir", "--reference"].includes(key)) options.hosts[key.slice(2)] = value.replace(/^https:\/\//, "").replace(/\/$/, "");
+    else if (["--desk", "--mimir", "--reference", "--kitchen", "--shelter"].includes(key)) options.hosts[key.slice(2)] = value.replace(/^https:\/\//, "").replace(/\/$/, "");
     else if (key === "--from" || key === "--days") options.signArgs.push(key, value);
     else return null;
   }
@@ -107,7 +109,7 @@ async function finishSite(output, site, skill) {
 
 const options = parseArgs(process.argv.slice(2));
 if (!options) {
-  console.error("Usage: node scripts/build-deployment.mjs <new-output-directory> --skill <skill dir> --desk <host> --mimir <host> --reference <host> [--from YYYY-MM-DD] [--days N]");
+  console.error("Usage: node scripts/build-deployment.mjs <new-output-directory> --skill <skill dir> --desk <host> --mimir <host> --reference <host> --kitchen <host> --shelter <host> [--from YYYY-MM-DD] [--days N]");
   process.exitCode = 2;
 } else {
   const output = path.resolve(options.destination);
@@ -122,6 +124,7 @@ if (!options) {
       "--sites-dir", output,
       "--origin-mimir", `https://${options.hosts.mimir}`,
       "--origin-reference", `https://${options.hosts.reference}`,
+      "--origin-kitchen", `https://${options.hosts.kitchen}`,
       ...options.signArgs,
     ], { stdio: "inherit" });
     for (const site of sites) {

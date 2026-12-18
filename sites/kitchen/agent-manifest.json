@@ -1,0 +1,96 @@
+{
+  "brand": "Juniper Row Kitchen Assistant",
+  "networks": [
+    {
+      "name": "kitchen_rescue",
+      "front_man": "front_man",
+      "hocon": "./kitchen_rescue.network.json",
+      "description": "A fictional restaurant's agent: releases tonight's surplus food on signed pickup tickets that end at each lot's safe-until time. Browse lots, claim, show a pickup card, release.",
+      "tags": [
+        "agentified-website",
+        "agent-library",
+        "food-rescue"
+      ],
+      "sample_queries": [
+        "What surplus do you have tonight, and how long is each lot safe?",
+        "Claim the chicken and rice for the shelter.",
+        "Can you hold the salad until tomorrow?",
+        "Is the bread nut-free?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only. The shelter's site may call this kitchen's network; the kitchen calls no partners."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "kitchen_rescue",
+    "front_man": "front_man",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#a4431f"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "kitchen_rescue",
+        "front_man": "front_man",
+        "aliases": [
+          "kitchen_rescue",
+          "front_man"
+        ],
+        "url": "kitchen_rescue"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_lots",
+      "get_ticket_terms",
+      "claim_lot",
+      "show_pickup",
+      "release_ticket"
+    ]
+  },
+  "slips": {
+    "protocol": "agentlibrary-slip/v1",
+    "alg": "Ed25519",
+    "issuer_origin": "https://kitchen.agentlibrary.example",
+    "key_id": "83139f4ef451efb5",
+    "public_key_jwk": {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "1YSsbouMqisrpC3emPMVFQipyfWR3TkDnRC8gXfhQoM"
+    },
+    "terms_version": "2026-12-18.1",
+    "terms_hash": "41a00623809c8e056a90d29c4f8eb7af58b1fc9539866e5f25bde197cfeab9d4",
+    "signed_through": "2027-03-31",
+    "note": "Demo slips: signed ahead of time from a gitignored key. See docs/SLIPS.md."
+  }
+}

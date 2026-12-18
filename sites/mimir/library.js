@@ -9,8 +9,8 @@
 // email or patron id is ever asked for or sent anywhere.
 import { CATALOG } from "./catalog.js";
 
-// --- LOAN TERMS (the same on every shelf) --------------------------------------------
-const TERMS = {
+// --- LOAN TERMS (the defaults; a shelf's catalog.js may override them) --------------------
+const DEFAULT_TERMS = {
   terms_version: "2026-12-17.1",
   // A slip is issued for a 30-minute window and is due 90 minutes after that window
   // starts, so a loan lasts between 60 and 90 minutes.
@@ -25,6 +25,12 @@ const TERMS = {
   privacy: "No name, email or account. Loans are kept only in this browser, on this shelf's own site.",
 };
 // --- END LOAN TERMS ------------------------------------------------------------------
+
+// A site that lends under other terms or words (the rescue kitchen releases food, and a
+// ticket cannot be renewed) sets CATALOG.terms and CATALOG.words. An item may set its own
+// hold_minutes. The terms hash covers the catalog, so all of this is signed for.
+const TERMS = { ...DEFAULT_TERMS, ...(CATALOG.terms ?? {}) };
+const WORDS = { loan: "loan", loans: "loans", borrow: "Borrow", ended: "it returned itself at its due time", ...(CATALOG.words ?? {}) };
 
 /**
  * Lends a shelf's items as time-limited, signed slips, and keeps this browser's loans.
@@ -63,6 +69,16 @@ export class Library {
    */
   static termsHash() {
     return Library.HASH;
+  }
+
+  /**
+   * How long a slip for an item lasts, counted from the start of its window.
+   *
+   * :param itemId: An item id.
+   * :return: Minutes.
+   */
+  static holdMinutes(itemId) {
+    return CATALOG.items[itemId]?.hold_minutes ?? TERMS.loan_minutes_from_window_start;
   }
 
   /**
@@ -175,7 +191,7 @@ export class Library {
     if (!item || item.reference_only) {
       return null;
     }
-    const dueMs = windowStartMs + TERMS.loan_minutes_from_window_start * 60000;
+    const dueMs = windowStartMs + Library.holdMinutes(itemId) * 60000;
     return {
       slip_id: await Library.slipId(dueMs, itemId),
       item_id: itemId,
@@ -212,11 +228,11 @@ export class Library {
       return { ok: false, code: "bad_slip_id", reason: "That is not a slip id from this shelf." };
     }
     if (match[2] !== Library.termsHash().slice(0, 6)) {
-      return { ok: false, code: "terms_changed", reason: "This shelf's catalog or terms changed since that slip was issued. Borrow the item again." };
+      return { ok: false, code: "terms_changed", reason: `This shelf's catalog or terms changed since that slip was issued. ${WORDS.borrow} the item again.` };
     }
     const dueMs = parseInt(match[1], 36) * 1000;
     if (Library.now() >= dueMs) {
-      return { ok: false, code: "loan_ended", reason: "That loan has ended: it returned itself at its due time. Borrow the item again." };
+      return { ok: false, code: "loan_ended", reason: `That ${WORDS.loan} has ended: ${WORDS.ended}. ${WORDS.borrow} the item again.` };
     }
     return { ok: true, due_ms: dueMs };
   }
@@ -352,16 +368,16 @@ export class Library {
       return { ok: false, code: "not_in_catalog", reason: `${CATALOG.shelf} has no item "${id}". Read the catalog for the item ids.` };
     }
     if (item.reference_only) {
-      return { ok: false, code: "reference_only", reason: `${item.title} is reference only, not for loan: ${item.reference_reason}` };
+      return { ok: false, code: "reference_only", reason: `${item.title} is not for ${WORDS.loan}: ${item.reference_reason}` };
     }
     const loans = Library.loans();
     if (loans.some((loan) => loan.item_id === id)) {
-      return { ok: false, code: "already_on_loan", reason: `${item.title} is already on loan to you. Renew it near its due time, or return it.` };
+      return { ok: false, code: "already_on_loan", reason: `${item.title} is already on ${WORDS.loan} to you. ${TERMS.max_renewals ? "Renew it near its due time, or return it." : "Return it first to take it again."}` };
     }
     if (loans.length >= TERMS.max_loans) {
-      return { ok: false, code: "loan_limit", reason: `You already have ${TERMS.max_loans} loans from ${CATALOG.shelf}, the most allowed. Return one first.` };
+      return { ok: false, code: "loan_limit", reason: `You already have ${TERMS.max_loans} ${WORDS.loans} from ${CATALOG.shelf}, the most allowed. Return one first.` };
     }
-    const dueMs = Library.windowStart(Library.now()) + TERMS.loan_minutes_from_window_start * 60000;
+    const dueMs = Library.windowStart(Library.now()) + Library.holdMinutes(id) * 60000;
     return { ok: true, item: item, due_at: new Date(dueMs).toISOString() };
   }
 
@@ -390,7 +406,7 @@ export class Library {
       title: check.item.title,
       slip: fields,
       billing: TERMS.billing,
-      note: "Free loan. It returns itself at due_at. Open it with open_item and the slip's id and signature.",
+      note: `Free ${WORDS.loan}. It returns itself at due_at. Open it with open_item and the slip's id and signature.`,
     };
   }
 
@@ -407,7 +423,10 @@ export class Library {
     }
     const loan = Library.loans().find((l) => l.slip_id === args.slip_id);
     if (!loan) {
-      return { ok: false, code: "not_your_loan", reason: "This browser holds no loan with that slip id on this shelf." };
+      return { ok: false, code: "not_your_loan", reason: `This browser holds no ${WORDS.loan} with that slip id on this shelf.` };
+    }
+    if (TERMS.max_renewals === 0) {
+      return { ok: false, code: "no_renewals", reason: TERMS.no_renewal_reason ?? `This shelf does not renew. ${WORDS.borrow} the item again after it returns.` };
     }
     if (loan.renewals >= TERMS.max_renewals) {
       return { ok: false, code: "renewal_limit", reason: `This loan was renewed already. The limit is ${TERMS.max_renewals}. Return it and borrow it again.` };
@@ -451,7 +470,7 @@ export class Library {
     const loans = Library.loans();
     const loan = loans.find((l) => l.slip_id === args?.slip_id);
     if (!loan) {
-      return { ok: false, code: "not_your_loan", reason: "This browser holds no active loan with that slip id on this shelf. It may have returned itself already." };
+      return { ok: false, code: "not_your_loan", reason: `This browser holds no active ${WORDS.loan} with that slip id on this shelf. It may have returned itself already.` };
     }
     Library.saveLoans(loans.filter((l) => l.slip_id !== loan.slip_id));
     return { ok: true, returned: loan.slip_id, item_id: loan.item_id, note: "Returned. The slip no longer opens the item." };
@@ -469,8 +488,8 @@ export class Library {
     if (!parsed.ok) {
       return parsed;
     }
-    const windowStartMs = parsed.due_ms - TERMS.loan_minutes_from_window_start * 60000;
     for (const id of Library.itemIds()) {
+      const windowStartMs = parsed.due_ms - Library.holdMinutes(id) * 60000;
       const unsigned = await Library.unsignedSlip(id, windowStartMs);
       if (unsigned?.slip_id !== args.slip_id) {
         continue;

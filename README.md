@@ -4,6 +4,10 @@ Entry for the Open Agentic Web Challenge by Latimer + Woods Tech, LLC. Agent sit
 
 **These are demo sites.** The Mimir shelf's items are copied from Mimir's public catalog (snapshot in `sites/mimir/catalog.js`, with its source and fetch time); borrowing one opens its call card, not the paid service. Send SMS is reference only, so the shelf shows an honest refusal. The Reference shelf lends small public-domain tables and keeps the Constitution's preamble in its reading room.
 
+## Food rescue: the same slip as a pickup ticket
+
+Two more fictional sites reuse the protocol unchanged for surplus food. **Juniper Row Kitchen** (`sites/kitchen`, network `kitchen_rescue`) releases tonight's lots as signed pickup tickets whose `due_at` is the lot's safe-until time. **Harbor Lane Shelter** (`sites/shelter`, network `shelter_intake`) claims lots, verifies each ticket against the kitchen's published key and applies its own intake rules (at least 30 minutes of safe time left, at most 3 deliveries expected). A ticket is a bearer ticket, so any volunteer driver can carry it. Each organization's agent works for its own organization and cannot promise what its code won't sign: no renewals, no extended safe times. Design, limits (claims aren't exclusive without a server) and the field mapping: [docs/FOOD-RESCUE.md](docs/FOOD-RESCUE.md).
+
 ## How a loan works
 
 1. Desk agent asks a shelf's network (a partner tool, after the visitor agrees on the consent card).
@@ -34,6 +38,8 @@ node scripts/gen-demo-keys.mjs        # signs slips from a gitignored key
 node SKILL_DIR/scripts/serve_site.mjs sites/desk --port 8181
 node SKILL_DIR/scripts/serve_site.mjs sites/mimir --port 8182
 node SKILL_DIR/scripts/serve_site.mjs sites/reference --port 8183
+node SKILL_DIR/scripts/serve_site.mjs sites/kitchen --port 8184
+node SKILL_DIR/scripts/serve_site.mjs sites/shelter --port 8185
 tests/run-all.sh
 ```
 

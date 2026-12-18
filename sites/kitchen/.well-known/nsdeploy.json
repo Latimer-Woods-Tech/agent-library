@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "kitchen_rescue",
+      "front_man": "front_man",
+      "aliases": [
+        "kitchen_rescue",
+        "front_man"
+      ],
+      "url": "kitchen_rescue"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

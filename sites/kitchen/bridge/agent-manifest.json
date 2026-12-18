@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "kitchen_rescue"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}
