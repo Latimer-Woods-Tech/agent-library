@@ -302,6 +302,17 @@ export class Custody {
   }
 
   /**
+   * The name a door records a collected lot under: the lot and the day its food is safe until,
+   * so tonight's lot is collected once whichever ticket or window it was offered on.
+   *
+   * :param ticket: The ticket (link 0).
+   * :return: "item_id@YYYY-MM-DD".
+   */
+  static lotKey(ticket) {
+    return `${ticket.item_id}@${String(ticket.due_at).slice(0, 10)}`;
+  }
+
+  /**
    * A one-time code for the door to show the driver. The driver's phone signs it into its
    * "picked_up" link, which a copied chain can't do: the phone's key can't be exported.
    *
@@ -319,8 +330,10 @@ export class Custody {
    *
    * :param chain: The chain the driver shows.
    * :param options: donorKey (this donor's device key, public_x), challenge (the code this
-   *     door showed), collected ({has(item_id)}: the lots this door has handed over).
-   * :return: A promise of {ok: true, item_id, destination, driver_key} or {ok: false, code,
+   *     door showed), collected ({has(lot_key)}: the lots this door has handed over),
+   *     vouched (true when the person at the door knows the receiver and takes a ticket the
+   *     donor didn't offer: still the accepting phone's signature, still once).
+   * :return: A promise of {ok: true, item_id, lot_key, destination, driver_key} or {ok: false, code,
    *     reason}.
    */
   static async doorCheck(chain, options) {
@@ -328,17 +341,17 @@ export class Custody {
     if (!result.ok) {
       return result;
     }
-    if (!result.offered_to) {
+    if (!result.offered_to && !options.vouched) {
       return { ok: false, code: "not_offered", reason: "This door hands over only lots this donor offered from its own page." };
     }
     const last = chain[chain.length - 1];
     if (result.state !== "picked_up" || last.data?.challenge !== options.challenge) {
       return { ok: false, code: "wrong_challenge", reason: "The driver's phone must sign the code this door is showing now." };
     }
-    if (await options.collected.has(chain[0].item_id)) {
+    if (await options.collected.has(Custody.lotKey(chain[0]))) {
       return { ok: false, code: "already_collected", reason: `${chain[0].item_id} has already been collected.` };
     }
-    return { ok: true, item_id: chain[0].item_id, destination: result.destination, driver_key: result.driver_key };
+    return { ok: true, item_id: chain[0].item_id, lot_key: Custody.lotKey(chain[0]), destination: result.destination, driver_key: result.driver_key };
   }
 
   /**

@@ -252,7 +252,8 @@ async function main() {
     await kitchen.until(`document.querySelector("#request-list")?.textContent.includes(${JSON.stringify(ORIGIN.shelter)})`);
     check(true, "the kitchen's page lists the shelter's card");
     await kitchen.click("Offer Roasted vegetable trays");
-    await kitchen.until(`document.body.textContent.includes("Offered")`);
+    // The kitchen's own status line, not the card's "Offered: nothing yet".
+    await kitchen.until(`document.querySelector("#shelf-status")?.textContent.startsWith("Offered Roasted vegetable trays to")`);
     check(true, "the kitchen's page offers a lot on the card");
 
     // The shelter collects its offer; the fridge sees none of it.
@@ -268,6 +269,31 @@ async function main() {
     const tampered = { ...ticket, due_at: new Date(Date.parse(ticket.due_at) + 3600000).toISOString() };
     const refused = await shelter.eval(`(async () => { const { Intake } = await import("/intake.js?e2e"); const r = await Intake.checkTicket(${JSON.stringify(tampered)}); return { ok: r.ok, state: r.state, detail: r.detail }; })()`);
     check(!refused.ok, "the shelter refuses a ticket with a later safe-until time written in", refused);
+
+    // At the kitchen's door. The shelter's tab stands in for the driver's phone: it accepts
+    // the run with its own key, then signs the code the door shows.
+    const chain = offers.value?.custody?.[0];
+    const driverSign = (event, data) => shelter.eval(`(async () => { const { Custody } = await import("/custody.js?e2e"); globalThis.e2eDriver ??= await Custody.newDeviceKey(); globalThis.e2eChain = await Custody.append(globalThis.e2eChain ?? ${JSON.stringify(chain)}, ${JSON.stringify(event)}, ${JSON.stringify(data)}, globalThis.e2eDriver); return globalThis.e2eChain; })()`);
+    const doorCheck = async (record) => {
+      await kitchen.eval(`document.querySelector("#door-chain").value = ${JSON.stringify(JSON.stringify(record))}`);
+      await kitchen.eval(`document.querySelector("#door-result").textContent = ""`);
+      await kitchen.click("Check and hand over");
+      await kitchen.until(`document.querySelector("#door-result").textContent !== ""`);
+      return kitchen.eval(`document.querySelector("#door-result").textContent`);
+    };
+    check(Array.isArray(chain) && chain[1]?.event === "offered" && chain[1]?.data?.to === ORIGIN.shelter, "the offer carries a chain the kitchen signed, to the shelter", chain);
+    await driverSign("accepted", {});
+    await kitchen.click("Show a pickup code");
+    const code = await kitchen.eval(`document.querySelector("#door-code").textContent`);
+    const picked = await driverSign("picked_up", { challenge: code });
+    const handed = await doorCheck(picked);
+    check(/^Hand over Roasted vegetable trays/.test(handed), "the door hands over the lot to the phone that signed its code", handed);
+    await kitchen.click("Show a pickup code");
+    const twice = await doorCheck(picked);
+    check(/Don't hand over/.test(twice) && /code this door is showing/.test(twice), "a copied record can't answer a new code", twice);
+    await shelter.eval(`globalThis.e2eChain = ${JSON.stringify(picked.slice(0, -1))}`);
+    const again = await doorCheck(await driverSign("picked_up", { challenge: await kitchen.eval(`document.querySelector("#door-code").textContent`) }));
+    check(/already been collected/.test(again), "the same lot leaves the door only once", again);
 
     check(browser.errors.length === 0, "no page threw an uncaught error", browser.errors);
   } catch (error) {

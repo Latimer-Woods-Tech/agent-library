@@ -792,6 +792,25 @@ class ShelfSiteTest {
       const chain = await Custody.verify(offered.custody, { donorKey: donorKey });
       assert.equal(chain.ok, true, chain.reason);
       assert.deepEqual([chain.state, chain.offered_to], ["offered", shelter]);
+      // At the door: the driver's phone accepts, then signs the code the door shows.
+      const driver = await Custody.newDeviceKey();
+      const accepted = await Custody.append(offered.custody, "accepted", {}, driver);
+      assert.equal((await App.page.door(JSON.stringify(accepted))).code, "wrong_challenge", "no code showing yet");
+      const code = App.page.newDoorCode();
+      const stale = await Custody.append(accepted, "picked_up", { challenge: "an-old-code" }, driver);
+      assert.equal((await App.page.door(JSON.stringify(stale))).code, "wrong_challenge");
+      const picked = await Custody.append(accepted, "picked_up", { challenge: code }, driver);
+      const handed = await App.page.door(JSON.stringify(picked));
+      assert.equal(handed.ok, true, handed.reason);
+      assert.deepEqual([handed.item_id, handed.destination], [offered.offer.item_id, shelter]);
+      assert.equal(App.page.doorCode, null, "a code works once");
+      App.page.newDoorCode();
+      const again = await Custody.append(accepted, "picked_up", { challenge: App.page.doorCode }, driver);
+      assert.equal((await App.page.door(JSON.stringify(again))).code, "already_collected");
+      assert.equal((await App.page.door("not json")).code, "bad_chain");
+      const forged = structuredClone(picked);
+      forged[0].due_at = "2099-01-01T00:00:00.000Z";
+      assert.equal((await App.page.door(JSON.stringify(forged))).ok, false, "the ticket's own signature is checked");
       assert.deepEqual(offers.execute({}, { callerOrigin: fridge }), { ok: true, shelf: Library.CATALOG.shelf, request: null, offers: [], custody: [] });
       clock = Date.parse(until);
       assert.equal(Requests.active().length, 0);

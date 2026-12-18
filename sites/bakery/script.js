@@ -2,6 +2,7 @@
 // share one page object. The page's buttons and the agent actions call the same methods, so
 // the release rules live in library.js (the same file the library shelves run) and nowhere
 // else. A pickup ticket is a library slip whose due time is the lot's safe-until time.
+import { Custody } from "./custody.js";
 import { Library } from "./library.js";
 import { Requests } from "./requests.js";
 
@@ -13,6 +14,79 @@ class ShelfPage {
   constructor() {
     this.version = 0;
     this.opened = null;
+    this.doorCode = null;
+  }
+
+  /**
+   * Show a new one-time code at the door. The driver's phone signs it into its pickup link.
+   * Each code works for one handover. Only the person at the door uses this, never an agent.
+   *
+   * :return: The code.
+   */
+  newDoorCode() {
+    this.doorCode = Custody.challenge();
+    return this.doorCode;
+  }
+
+  /**
+   * The door: hand over a lot on the custody chain a driver shows, or say why not.
+   * Checks the ticket against this kitchen's key and window, then the chain (custody.js
+   * doorCheck): this kitchen's own offer, the accepting phone's signature over the code now
+   * showing, and no earlier collection. A handover is recorded, and the code is used up.
+   *
+   * :param text: The chain as JSON text, as pasted or scanned.
+   * :param vouched: The person at the door knows the receiver, for a ticket this kitchen
+   *     didn't offer (a receiver claimed it for itself).
+   * :return: A promise of {ok: true, title, destination} or {ok: false, code, reason}.
+   */
+  async door(text, vouched = false) {
+    let chain = null;
+    try {
+      chain = JSON.parse(text);
+    } catch {
+      return { ok: false, code: "bad_chain", reason: "That isn't a custody chain. Paste the whole record from the driver's phone." };
+    }
+    const ticket = Array.isArray(chain) ? chain[0] : null;
+    const opened = await Library.openItem({ slip_id: ticket?.slip_id, signature: ticket?.signature });
+    if (!opened.ok) {
+      return opened;
+    }
+    if (!this.doorCode) {
+      return { ok: false, code: "wrong_challenge", reason: "Show a pickup code first. The driver's phone signs it." };
+    }
+    const collected = ShelfPage.collected();
+    const result = await Custody.doorCheck(chain, {
+      donorKey: (await Custody.deviceKey(Requests.keyStore)).public_x,
+      challenge: this.doorCode,
+      collected: { has: async (key) => collected.includes(key) },
+      vouched: vouched,
+    });
+    if (result.ok) {
+      this.doorCode = null;
+      try {
+        Library.store().setItem(ShelfPage.COLLECTED_KEY, JSON.stringify([...collected, result.lot_key]));
+      } catch {
+        // Storage blocked: the record lasts until the page closes, as the tickets do.
+      }
+      return { ok: true, title: opened.title, item_id: result.item_id, destination: result.destination };
+    }
+    return result;
+  }
+
+  static COLLECTED_KEY = "rescue-collected:v1";
+
+  /**
+   * The lots this door has handed over.
+   *
+   * :return: A list of lot keys (custody.js lotKey).
+   */
+  static collected() {
+    try {
+      const saved = JSON.parse(Library.store().getItem(ShelfPage.COLLECTED_KEY) || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -162,8 +236,33 @@ export class App {
     App.showCatalog();
     App.showLoans();
     App.showRequests();
+    App.startDoor();
     setInterval(App.showLoans, 30000);
     setInterval(App.showRequests, 30000);
+  }
+
+  /**
+   * Wire the door box: a button for a new pickup code, and a check of the chain pasted in.
+   */
+  static startDoor() {
+    const codeButton = document.getElementById("door-code-button");
+    const checkButton = document.getElementById("door-check-button");
+    const vouchButton = document.getElementById("door-vouch-button");
+    codeButton?.addEventListener("click", () => {
+      App.set("door-code", App.page.newDoorCode());
+      App.set("door-result", "");
+    });
+    const check = async (vouched) => {
+      const result = await App.page.door(document.getElementById("door-chain")?.value ?? "", vouched);
+      App.set("door-code", App.page.doorCode ?? "No code showing. Show a new one for the next driver.");
+      App.set("door-result", result.ok ? `Hand over ${result.title}. It goes to ${result.destination}.` : `Don't hand over: ${result.reason}`);
+      document.getElementById("door-result")?.classList.toggle("bad", !result.ok);
+      if (vouchButton) {
+        vouchButton.hidden = result.code !== "not_offered";
+      }
+    };
+    checkButton?.addEventListener("click", () => check(false));
+    vouchButton?.addEventListener("click", () => check(true));
   }
 
   /**

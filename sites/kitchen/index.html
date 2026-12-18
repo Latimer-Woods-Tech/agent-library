@@ -13,7 +13,7 @@
   <div class="banner" role="note" id="shelf-notice">Demo: Juniper Row Kitchen is a fictional restaurant. Nothing here is real food, and nothing is charged.</div>
   <header class="top">
     <h1 id="shelf-name">Juniper Row Kitchen</h1>
-    <p class="tag">Tonight's surplus, released for rescue. Claim a lot and the kitchen signs a pickup ticket that ends when the food is no longer safe. Any driver holding the ticket can collect it.</p>
+    <p class="tag">Tonight's surplus, released for rescue. Claim a lot and the kitchen signs a pickup ticket that ends when the food is no longer safe. A driver collects with the phone that accepted the run.</p>
   </header>
   <main>
     <section aria-labelledby="terms-h">
@@ -41,6 +41,18 @@
       <h2 id="requests-h">Standing requests</h2>
       <p class="note">Receivers' sites leave these: what they take and until when. Offer a lot that fits, and the receiver collects the signed ticket when it next asks.</p>
       <ul id="request-list" class="plain"></ul>
+    </section>
+
+    <section aria-labelledby="door-h">
+      <h2 id="door-h">At the door</h2>
+      <p class="note">Hand food only to a driver whose phone signs the code showing here, for a lot this kitchen offered. A ticket a receiver claimed for itself needs you to know the receiver. Each code works once, and each lot leaves once.</p>
+      <button type="button" id="door-code-button">Show a pickup code</button>
+      <p>Code: <span id="door-code" class="mono">none yet</span></p>
+      <label for="door-chain">The driver's custody record</label>
+      <textarea id="door-chain" rows="4" spellcheck="false"></textarea>
+      <button type="button" id="door-check-button">Check and hand over</button>
+      <button type="button" id="door-vouch-button" hidden>Hand over anyway (I know this receiver)</button>
+      <p id="door-result" role="status" aria-live="polite"></p>
     </section>
 
     <section aria-labelledby="catalog-h">

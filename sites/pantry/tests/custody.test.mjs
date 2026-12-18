@@ -202,7 +202,8 @@ test("the door hands over an offered lot once, to the accepting phone", async ()
   const first = await Custody.doorCheck(chain, { donorKey: donor.public_x, challenge: code, collected });
   assert.equal(first.ok, true, first.reason);
   assert.equal(first.driver_key, driver.public_x);
-  collected.add(first.item_id);
+  assert.equal(first.lot_key, "roast-veg@2026-12-20");
+  collected.add(first.lot_key);
   const again = await Custody.doorCheck(chain, { donorKey: donor.public_x, challenge: code, collected });
   assert.equal(again.code, "already_collected");
 });
@@ -224,5 +225,8 @@ test("the door refuses a copied chain, an old code, a self-claim and another don
   let self = await add([TICKET], "accepted", { to: "https://shelter.example" }, driver);
   self = await add(self, "picked_up", { challenge: code }, driver);
   assert.equal((await Custody.doorCheck(self, options)).code, "not_offered");
+  const vouched = await Custody.doorCheck(self, { ...options, vouched: true });
+  assert.equal(vouched.ok, true, "the person at the door may vouch for a receiver they know");
+  assert.equal(vouched.destination, "https://shelter.example");
   assert.equal((await Custody.doorCheck(chain, { ...options, donorKey: thief.public_x })).code, "not_our_offer");
 });
