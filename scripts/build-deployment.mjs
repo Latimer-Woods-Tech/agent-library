@@ -4,7 +4,10 @@
 // Run from the repo root (Node.js 22 or newer):
 //   node scripts/build-deployment.mjs <new-output-directory> --skill <agentify-website skill dir>
 //        --home <host> --desk <host> --mimir <host> --reference <host> --kitchen <host> --bakery <host>
-//        --shelter <host> --pantry <host> [--from YYYY-MM-DD] [--days N]
+//        --shelter <host> --pantry <host> [--from YYYY-MM-DD] [--days N] [--scheme http]
+//
+// --scheme http builds for http://127.0.0.1:<port> hosts, so the conformance check and the
+// browser end-to-end test can run every site on its own local origin before a deploy.
 //
 // For each site it copies the folder, swaps every placeholder origin (https://*.agentlibrary.example)
 // for the real host, re-signs the shelves' slips for the real issuer origin (the signature
@@ -31,7 +34,7 @@ const sites = [
 
 // The sites that sign tickets with their own key; gen-demo-keys re-signs them for the real origin.
 const SIGNERS = ["mimir", "reference", "kitchen", "bakery"];
-const USAGE = `Usage: node scripts/build-deployment.mjs <new-output-directory> --skill <skill dir> ${sites.map((site) => `--${site.id} <host>`).join(" ")} [--from YYYY-MM-DD] [--days N]`;
+const USAGE = `Usage: node scripts/build-deployment.mjs <new-output-directory> --skill <skill dir> ${sites.map((site) => `--${site.id} <host>`).join(" ")} [--from YYYY-MM-DD] [--days N] [--scheme http]`;
 
 // Test folders and source-only files stay out of the published roots.
 const SKIP = new Set(["tests"]);
@@ -44,7 +47,7 @@ const SKIP = new Set(["tests"]);
  */
 function parseArgs(argv) {
   const [destination, ...rest] = argv;
-  const options = { destination: destination, hosts: {}, signArgs: [] };
+  const options = { destination: destination, hosts: {}, signArgs: [], scheme: "https" };
   for (let i = 0; i < rest.length; i += 2) {
     const key = rest[i];
     const value = rest[i + 1];
@@ -52,6 +55,7 @@ function parseArgs(argv) {
     if (key === "--skill") options.skill = path.resolve(value);
     else if (sites.some((site) => key === `--${site.id}`)) options.hosts[key.slice(2)] = value.replace(/^https:\/\//, "").replace(/\/$/, "");
     else if (key === "--from" || key === "--days") options.signArgs.push(key, value);
+    else if (key === "--scheme" && (value === "https" || value === "http")) options.scheme = value;
     else return null;
   }
   const complete = destination && !destination.startsWith("--") && options.skill && sites.every((site) => options.hosts[site.id]);
@@ -84,15 +88,16 @@ function deploymentHeaders(network) {
  * :param output: The output folder.
  * :param site: The site entry.
  * :param hosts: The real host of each site, by id.
+ * :param scheme: "https", or "http" for a local test build.
  */
-async function copySite(output, site, hosts) {
+async function copySite(output, site, hosts, scheme) {
   const source = path.join(ROOT, "sites", site.id);
   const target = path.join(output, site.id);
   await cp(source, target, { recursive: true, filter: (file) => !SKIP.has(path.basename(file)) });
   for (const file of site.rewrite) {
     let contents = await readFile(path.join(target, file), "utf8");
     for (const peer of sites) {
-      contents = contents.replaceAll(peer.placeholder, `https://${hosts[peer.id]}`);
+      contents = contents.replaceAll(peer.placeholder, `${scheme}://${hosts[peer.id]}`);
     }
     if (contents.includes(".agentlibrary.example")) {
       throw new Error(`${site.id}/${file} still names a .agentlibrary.example origin`);
@@ -130,13 +135,13 @@ if (!options) {
   try {
     await mkdir(output);
     for (const site of sites) {
-      await copySite(output, site, options.hosts);
+      await copySite(output, site, options.hosts, options.scheme);
     }
     // Slips first: they change each shelf's manifest, which the network build copies into bridge/.
     execFileSync(process.execPath, [
       path.join(ROOT, "scripts", "gen-demo-keys.mjs"),
       "--sites-dir", output,
-      ...SIGNERS.flatMap((id) => [`--origin-${id}`, `https://${options.hosts[id]}`]),
+      ...SIGNERS.flatMap((id) => [`--origin-${id}`, `${options.scheme}://${options.hosts[id]}`]),
       ...options.signArgs,
     ], { stdio: "inherit" });
     for (const site of sites) {
