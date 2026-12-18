@@ -42,6 +42,20 @@ export class Intake {
   static keyStore = globalThis.indexedDB ? Custody.browserKeyStore("receiver") : Custody.memoryKeyStore();
 
   /**
+   * This site's receiver key: the public half of the key this browser signs received and
+   * refused with. It goes on each standing request, so the donor signs it into the offer.
+   *
+   * :return: A promise of the key (base64url), or null when this browser can't sign.
+   */
+  static async receiverKey() {
+    try {
+      return (await Custody.deviceKey(Intake.keyStore)).public_x;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * The clock, replaceable in tests.
    *
    * :return: Milliseconds since the epoch.
@@ -205,6 +219,9 @@ export class Intake {
     if (custody.destination !== Intake.origin) {
       return { ok: false, code: "wrong_destination", reason: `This run is going to ${custody.destination}, not ${Intake.NAME}.` };
     }
+    if (custody.receiver_key && custody.receiver_key !== (await Intake.receiverKey())) {
+      return { ok: false, code: "wrong_device", reason: `The offer names another device's receiver key. Sign on the ${Intake.NAME} device that left the standing request.` };
+    }
     if (custody.state === "accepted") {
       return { ok: false, code: "not_picked_up", reason: "The record has no pickup at the kitchen's door yet." };
     }
@@ -217,6 +234,11 @@ export class Intake {
     const warnings = [];
     if (!temperature.ok) {
       warnings.push(temperature.reason);
+    }
+    if (!custody.receiver_key) {
+      warnings.push("The offer names no receiver key, so another device could also sign for this run.");
+    } else if (custody.receiver_named_by === "driver") {
+      warnings.push("This site's key was named by the driver on a reroute, not by the kitchen.");
     }
     if (!custody.kind) {
       warnings.push("The kitchen didn't sign what kind of food this is: check the readings by eye.");

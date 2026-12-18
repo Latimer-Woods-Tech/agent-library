@@ -739,7 +739,7 @@ class AgentifiedSiteTest {
     for (const delivery of state.expected) {
       assert.deepEqual(Object.keys(delivery).sort(), ["due_at", "item_id", "kitchen", "link", "minutes_left", "pickup_by", "slip_id"]);
     }
-    assert.deepEqual(Object.keys(state).sort(), ["expected", "kitchens", "needs", "ok", "rules", "version"]);
+    assert.deepEqual(Object.keys(state).sort(), ["expected", "kitchens", "needs", "ok", "receiver_key", "rules", "version"]);
   }
 
   /**

@@ -44,12 +44,12 @@ function fresh() {
  * :param kind: The kind the donor signs into its offer, or null for an old-style offer.
  * :return: A promise of {chain, donor, driver}.
  */
-async function run(itemId, readings, kind = Kitchen.CATALOG.items[itemId].tags.filter((t) => ["hot", "cold", "shelf-stable"].includes(t))) {
+async function run(itemId, readings, kind = Kitchen.CATALOG.items[itemId].tags.filter((t) => ["hot", "cold", "shelf-stable"].includes(t)), toKey = null) {
   const claimed = await Kitchen.checkout({ item_id: itemId });
   assert.equal(claimed.ok, true, claimed.reason);
   const donor = await Custody.newDeviceKey();
   const driver = await Custody.newDeviceKey();
-  let chain = await Custody.append([claimed.slip], "offered", { to: HERE, ...(kind ? { kind: kind, portions: 40 } : {}) }, donor);
+  let chain = await Custody.append([claimed.slip], "offered", { to: HERE, ...(toKey ? { to_key: toKey } : {}), ...(kind ? { kind: kind, portions: 40 } : {}) }, donor);
   chain = await Custody.append(chain, "accepted", {}, driver);
   chain = await Custody.append(chain, "picked_up", { challenge: Custody.challenge() }, driver);
   for (const temp of readings) {
@@ -134,4 +134,22 @@ test("the receiver's own device can't be the driver's or the donor's", async () 
   Intake.keyStore = { get: async () => driver, put: async () => {} };
   const done = await Intake.signArrival(chain, "received");
   assert.equal((await Custody.verify(done.chain)).code, "wrong_signer");
+});
+
+test("an offer naming this site's receiver key is signed only on this device", async () => {
+  fresh();
+  const mine = await Intake.receiverKey();
+  const { chain } = await run("roast-veg", [63], undefined, mine);
+  const seen = await Intake.checkArrival(chain);
+  assert.equal(seen.ok, true, seen.reason);
+  assert.ok(!seen.warnings.some((w) => /receiver key/.test(w)));
+  const elsewhere = Intake.keyStore;
+  Intake.keyStore = Custody.memoryKeyStore();
+  assert.equal((await Intake.checkArrival(chain)).code, "wrong_device", "another browser at the same site can't sign");
+  Intake.keyStore = elsewhere;
+  const done = await Intake.signArrival(chain, "received");
+  assert.equal((await Custody.verify(done.chain)).ok, true);
+  fresh();
+  const loose = (await run("roast-veg", [63])).chain;
+  assert.ok((await Intake.checkArrival(loose)).warnings.some((w) => /names no receiver key/.test(w)));
 });

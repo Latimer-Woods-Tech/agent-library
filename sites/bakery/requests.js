@@ -78,7 +78,8 @@ export class Requests {
    * Leave or replace the caller's card. A receiver has one card per donor.
    *
    * :param args: takes, portions, min_minutes_left, until, and optionally diet (tags every lot
-   *     must carry) and avoid (what no lot may contain).
+   *     must carry), avoid (what no lot may contain) and receiver_key (the receiver's device
+   *     key, signed into each offer so only that device can sign how a run ended).
    * :param from: The caller's exact origin, from the bridge, never from the arguments.
    * :return: {ok: true, card} or {ok: false, code, reason}.
    */
@@ -89,6 +90,7 @@ export class Requests {
     const portions = args?.portions;
     const minutes = args?.min_minutes_left ?? 0;
     const untilMs = Date.parse(args?.until);
+    const receiverKey = args?.receiver_key;
     const nowMs = Library.now();
     if (typeof from !== "string" || !/^https?:\/\/[^/]+$/.test(from)) {
       return { ok: false, code: "no_caller", reason: `${Library.CATALOG.shelf} takes a standing request only from a receiver's own site.` };
@@ -105,11 +107,14 @@ export class Requests {
     if (!(untilMs > nowMs && untilMs <= nowMs + RULES.max_hours_ahead * 3600000)) {
       return { ok: false, code: "bad_request", reason: `until must be a time in the next ${RULES.max_hours_ahead} hours.` };
     }
+    if (receiverKey !== undefined && !Custody.isKey(receiverKey)) {
+      return { ok: false, code: "bad_request", reason: "receiver_key is your site's receiver key, exactly as your own page gives it." };
+    }
     const others = Requests.active().filter((card) => card.from !== from);
     if (others.length >= RULES.max_cards) {
       return { ok: false, code: "requests_full", reason: `${Library.CATALOG.shelf} already holds ${RULES.max_cards} standing requests. Try again after one ends.` };
     }
-    const card = { from: from, takes: takes, diet: diet, avoid: avoid, portions: portions, min_minutes_left: minutes, until: new Date(untilMs).toISOString(), left_at: new Date(nowMs).toISOString(), offers: [] };
+    const card = { from: from, takes: takes, diet: diet, avoid: avoid, portions: portions, min_minutes_left: minutes, until: new Date(untilMs).toISOString(), ...(receiverKey ? { receiver_key: receiverKey } : {}), left_at: new Date(nowMs).toISOString(), offers: [] };
     Requests.save([...others, card]);
     return { ok: true, card: card, note: `${Library.CATALOG.shelf} will see which lots fit until ${card.until}. Ask again for offers.` };
   }
@@ -208,7 +213,7 @@ export class Requests {
       const offered = Library.CATALOG.items[claimed.slip.item_id];
       const kind = (offered?.tags ?? []).filter((tag) => RULES.takes.includes(tag));
       const portions = offered?.preview?.portions;
-      chain = await Custody.append([claimed.slip], "offered", { to: args.from, kind: kind, ...(Number.isInteger(portions) ? { portions: portions } : {}) }, await Custody.deviceKey(Requests.keyStore));
+      chain = await Custody.append([claimed.slip], "offered", { to: args.from, ...(check.card.receiver_key ? { to_key: check.card.receiver_key } : {}), kind: kind, ...(Number.isInteger(portions) ? { portions: portions } : {}) }, await Custody.deviceKey(Requests.keyStore));
     } catch {
       chain = null;
     }

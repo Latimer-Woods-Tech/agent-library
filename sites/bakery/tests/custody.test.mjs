@@ -155,6 +155,26 @@ test("a reroute moves the destination, and only the new receiver can sign", asyn
   assert.equal((await Custody.verify(same)).code, "bad_link", "a reroute names a new receiver");
 });
 
+test("an offer naming the receiver's key lets only that device sign how the run ended", async () => {
+  clock = START;
+  let chain = [TICKET];
+  chain = await add(chain, "offered", { to: "https://shelter.example", to_key: shelter.public_x }, donor);
+  chain = await add(chain, "accepted", {}, driver);
+  chain = await add(chain, "picked_up", {}, driver, 125);
+  const sockPuppet = await Custody.newDeviceKey();
+  for (const event of ["received", "refused"]) {
+    const forged = await add(chain, event, { site: "https://shelter.example", reason: "other" }, sockPuppet);
+    assert.equal((await Custody.verify(forged)).code, "wrong_signer", `a driver's second device can't sign ${event}`);
+  }
+  const done = await Custody.verify(await add(chain, "received", { site: "https://shelter.example" }, shelter));
+  assert.deepEqual([done.ok, done.receiver_key, done.receiver_named_by], [true, shelter.public_x, "donor"]);
+  const moved = await add(chain, "rerouted", { to: "https://fridge.example", to_key: fridge.public_x, reason: "receiver_full" }, driver);
+  assert.equal((await Custody.verify(await add(moved, "received", { site: "https://fridge.example" }, shelter))).code, "wrong_signer", "the old receiver can't sign after a reroute");
+  const there = await Custody.verify(await add(moved, "received", { site: "https://fridge.example" }, fridge));
+  assert.deepEqual([there.ok, there.receiver_named_by], [true, "driver"]);
+  assert.equal((await Custody.verify(await add(chain.slice(0, 1), "offered", { to: "https://shelter.example", to_key: "not-a-key" }, donor))).code, "bad_link");
+});
+
 test("the driver can't sign the receipt", async () => {
   const chain = (await goodRun()).slice(0, 5);
   clock = Date.parse(chain[4].at);

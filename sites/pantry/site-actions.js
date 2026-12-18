@@ -2,6 +2,7 @@
 // agent-manifest.json loads this module through "actions.module". Only the names in
 // "actions.agentTools" become model tools, called website_<name>.
 // The rules stay in intake.js (through the page object); this file wraps them.
+import { Intake } from "./intake.js";
 import { App } from "./script.js";
 
 /**
@@ -26,7 +27,7 @@ class SiteActions {
   static readIntakeAction() {
     return {
       name: "get_intake",
-      description: "Read the shelter's partner kitchens (each with what it gives and the link to its own page), its intake rules (min_minutes_left, max_expected), tonight's needs (portions, equipment, what it takes, serving time) and the deliveries it expects tonight (kitchen, item_id, slip_id, safe until due_at, pickup_by, minutes_left). Changes nothing. Call it before asking a kitchen.",
+      description: "Read the shelter's partner kitchens (each with what it gives and the link to its own page), its intake rules (min_minutes_left, max_expected), tonight's needs (portions, equipment, what it takes, serving time) the deliveries it expects tonight (kitchen, item_id, slip_id, safe until due_at, pickup_by, minutes_left) and receiver_key, to pass exactly in each leave_request. Changes nothing. Call it before asking a kitchen.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -42,8 +43,8 @@ class SiteActions {
    *
    * :return: The state as plain JSON data.
    */
-  static readIntake() {
-    return App.page.getState();
+  static async readIntake() {
+    return { ...App.page.getState(), receiver_key: await Intake.receiverKey() };
   }
 
   /**

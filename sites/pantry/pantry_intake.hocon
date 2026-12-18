@@ -100,7 +100,7 @@ How to work:
 - Read the plan back in a table (kitchen, lot, portions, pickup by, safe until). Claim only what is agreed.
 - To claim, ask that kitchen, "Claim lot roast-veg (slot 1); give the ticket exactly." One lot each.
 - Give each ticket to ticket_checker, every field exact. Then give lot, pickup by, safe until and the kitchen's link; the driver page takes the run.
-- Standing request: "Leave a standing request: takes cold; diet vegan; avoid peanuts; 25 portions; 60 min safe; until <ISO>." Later: "Any offers on our request? Give each ticket exactly." Check each.
+- Standing request: "Leave a request: takes cold; diet vegan; avoid peanuts; 25 portions; 60 min safe; until <ISO>; receiver key <get_intake receiver_key, exact>." Later: "Any offers? Tickets exact."
 - A refusal is real: give its reason; a refused ticket can be released on the kitchen's page.
 {partner_rules}
 {cruse_rules}

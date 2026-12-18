@@ -90,6 +90,16 @@ export class Custody {
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
+  /**
+   * Whether a value looks like a device's public key (32 bytes, base64url).
+   *
+   * :param value: Anything.
+   * :return: True or false.
+   */
+  static isKey(value) {
+    return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+  }
+
   static toBase64Url(bytes) {
     let text = "";
     for (const byte of new Uint8Array(bytes)) {
@@ -220,7 +230,8 @@ export class Custody {
    * :param options: donorKey (the donor's own device key, public_x, when the donor checks
    *     its own offer at its door).
    * :return: A promise of {ok: true, state, destination, driver_key, offered_to, kind and
-   *     portions (from the donor's signed offer, else null), last_at, readings, portions_left (after a "short" link, else null), ended (the final link's
+   *     portions (from the donor's signed offer, else null), last_at, readings, portions_left (after a "short" link, else null),
+   *     receiver_key and receiver_named_by ("donor", "driver" or null), ended (the final link's
    *     data, else null)} or {ok: false, code, at_link, reason}.
    */
   static async verify(chain, options = {}) {
@@ -241,6 +252,11 @@ export class Custody {
     let offerKey = null;
     let offer = null;
     let destination = null;
+    // The receiver's device key, when the offer or a reroute names one: only that device
+    // can then sign received or refused. The donor names it from the receiver's own card;
+    // on a reroute the driver names it, which proves less.
+    let receiverKey = null;
+    let receiverNamedBy = null;
     const readings = [];
     let portionsLeft = null;
     for (let i = 1; i < chain.length; i += 1) {
@@ -269,8 +285,13 @@ export class Custody {
         if (options.donorKey && link.key !== options.donorKey) {
           return fail("not_our_offer", i, "This offer wasn't signed by this donor's own device.");
         }
+        if (link.data.to_key !== undefined && !Custody.isKey(link.data.to_key)) {
+          return fail("bad_link", i, "An offer's receiver key is a device key.");
+        }
         offeredTo = link.data.to;
         offerKey = link.key;
+        receiverKey = link.data.to_key ?? null;
+        receiverNamedBy = receiverKey ? "donor" : null;
         offer = link.data;
       }
       if (link.event === "withdrawn") {
@@ -298,7 +319,12 @@ export class Custody {
           if (typeof link.data?.to !== "string" || link.data.to === destination) {
             return fail("bad_link", i, "A reroute names a new receiver's site.");
           }
+          if (link.data.to_key !== undefined && !Custody.isKey(link.data.to_key)) {
+            return fail("bad_link", i, "A reroute's receiver key is a device key.");
+          }
           destination = link.data.to;
+          receiverKey = link.data.to_key ?? null;
+          receiverNamedBy = receiverKey ? "driver" : null;
         }
         if (link.event === "lost" && (typeof link.data?.reason !== "string" || !link.data.reason)) {
           return fail("bad_link", i, "A loss says what happened.");
@@ -318,6 +344,9 @@ export class Custody {
         if (link.key === driverKey || link.key === offerKey) {
           return fail("wrong_signer", i, "The receiver signs with its own device, not the driver's or the donor's.");
         }
+        if (receiverKey && link.key !== receiverKey) {
+          return fail("wrong_signer", i, "Only the receiver's device named in the offer can sign how the run ended.");
+        }
         if (link.data?.site !== destination) {
           return fail("wrong_destination", i, `This run is going to ${destination}, not ${link.data?.site}.`);
         }
@@ -325,7 +354,7 @@ export class Custody {
       previous = link.event;
       lastAt = at;
     }
-    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, kind: Array.isArray(offer?.kind) ? offer.kind : null, portions: Number.isInteger(offer?.portions) ? offer.portions : null, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings, portions_left: portionsLeft, ended: RULES.final.includes(previous) ? chain[chain.length - 1].data : null };
+    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, kind: Array.isArray(offer?.kind) ? offer.kind : null, portions: Number.isInteger(offer?.portions) ? offer.portions : null, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings, portions_left: portionsLeft, receiver_key: receiverKey, receiver_named_by: receiverNamedBy, ended: RULES.final.includes(previous) ? chain[chain.length - 1].data : null };
   }
 
   /**

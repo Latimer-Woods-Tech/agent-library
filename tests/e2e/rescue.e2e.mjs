@@ -237,7 +237,8 @@ async function main() {
 
     // A write needs the kitchen's own window and the visitor's confirmation there.
     const until = new Date(Date.now() + 3 * 3600000).toISOString();
-    const left = await bridgeCall(browser, shelter, "kitchen", "leave_request", { takes: ["hot"], portions: 30, min_minutes_left: 60, until }, { window: true, confirm: true });
+    const receiverKey = await shelter.eval(`(async () => { const { Intake } = await import("/intake.js"); return Intake.receiverKey(); })()`);
+    const left = await bridgeCall(browser, shelter, "kitchen", "leave_request", { takes: ["hot"], portions: 30, min_minutes_left: 60, until, receiver_key: receiverKey }, { window: true, confirm: true });
     check(left.ok && left.value?.ok, "shelter leaves a standing request in the kitchen's window", left);
     check(left.value?.card?.from === ORIGIN.shelter, "the kitchen stamps the card with the shelter's own origin", left.value?.card);
 
@@ -288,6 +289,7 @@ async function main() {
       return kitchen.eval(`document.querySelector("#door-result").textContent`);
     };
     check(Array.isArray(chain) && chain[1]?.event === "offered" && chain[1]?.data?.to === ORIGIN.shelter, "the offer carries a chain the kitchen signed, to the shelter", chain);
+    check(chain?.[1]?.data?.to_key === receiverKey, "the kitchen signs the shelter's receiver key into the offer", chain?.[1]?.data);
     const accepted = await driverStep("Accept this run", { "accept-record": JSON.stringify(chain) });
     check(/Step: accepted/.test(accepted.status) && accepted.record?.at(-1)?.event === "accepted", "the driver's phone checks the record and accepts the run", accepted.status);
     await kitchen.click("Show a pickup code");
@@ -314,6 +316,8 @@ async function main() {
     };
     const misdelivered = await arrive(pantry, reading.record);
     check(/Not ours to sign/.test(misdelivered) && /going to/.test(misdelivered), "the fridge won't sign for a run going to the shelter", misdelivered);
+    const forged = await driver.eval(`(async () => { const { Custody } = await import("/custody.js"); const puppet = await Custody.newDeviceKey(); const chain = await Custody.append(${JSON.stringify(reading.record)}, "received", { site: ${JSON.stringify(ORIGIN.shelter)} }, puppet); return (await Custody.verify(chain)).code; })()`);
+    check(forged === "wrong_signer", "a driver's second device can't sign the shelter's receipt", forged);
     const seen = await arrive(shelter, reading.record);
     check(/You can sign received/.test(seen) && /63 °C/.test(seen), "the shelter checks the driver's record and its readings", seen);
     await shelter.eval(`document.querySelector("#arrive-result").textContent = ""`);
