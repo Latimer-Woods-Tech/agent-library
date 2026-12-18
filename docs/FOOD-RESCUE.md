@@ -38,8 +38,26 @@ A ticket is a bearer ticket: whoever holds it can collect the lot. That is the l
 
 It's the same idea that lets a lunch-box courier network run on codes painted on the lid rather than on paperwork: the token carries the routing, so any carrier can do any leg.
 
+## Fraud: what this stops, and what it can't
+Food is physical. A lot sits in one place, and the donor's door is the only way out. So the donor's own device at the door can do what a server would: the door is the server.
+
+| Fraud | Result | How | State |
+|---|---|---|---|
+| Download a published ticket and turn up | Stopped | The door hands over only lots the donor offered from its own device, signed by that device's key. | Being built (`custody.js`) |
+| Use a copied ticket twice | Stopped | The door records each collection, and a second one is refused (`already_collected`). | Being built |
+| Copy a driver's chain and collect first | Stopped | Accepting a run puts the driver's phone key in the chain. At pickup the door shows a one-time code and the phone signs it. A copied chain can't sign: the key can't be exported. | Being built |
+| A fake receiver asks for food | Stopped | The donor's bridge takes requests only from the receiver sites it lists, and the browser stamps the caller's real origin, so no site can speak as another. Vetting partners stays a human decision. | Built |
+| A fake donor, or a forged ticket | Stopped | Receivers check every ticket against the published key of a listed partner donor. | Built |
+| Change the record (times, temperatures, route) | Stopped | Each link names the hash of the one before and is signed, so any edit, reordering or removed link breaks the chain. | Being built |
+| A receiver denies it got the food | Stopped | Its signed "received" link is the proof. | Being built |
+| A driver keeps or resells the food | Detected, not stopped | No "received" link by the safe-until time. The chain names the device, and both organizations see it. | Being built |
+| A false manual temperature reading | Not stopped | Readings are labelled manual or sensor. A sensor with its own signing key would close most of this gap. | Labels being built |
+| Driver and receiver collude | Not stopped | An audit trail only, as with paper today. | n/a |
+
+What's left is people lying about the physical world, which no system stops, with or without a server. The difference is that every claim is signed by a device, so a lie leaves a trace that can't be denied. And nothing here is sold, so there is little money to gain by cheating.
+
 ## What this does not do
-- **Claims are not exclusive.** With no server, two coordinators could each claim the same lot in the same window and both hold valid tickets. The kitchen hands the lot to the first one shown. Making a claim exclusive needs one small shared record: a server, or an append-only log the kitchen publishes.
+- **A ticket a receiver claims for itself is not exclusive.** With no server, two coordinators could each claim the same lot in the same window and both hold valid tickets. The kitchen hands the lot to the first one shown. An offer the kitchen makes from its own page, on a standing request, is exclusive at the door (see the fraud table above).
 - **A ticket can't be cancelled** once issued, for the same reason. Releasing it on the kitchen's page only removes it from that browser.
 - **Tickets are signed ahead of time,** one per lot per 30-minute window, because a static site cannot hold a secret key. A real kitchen would sign at release time. See [SLIPS.md](SLIPS.md).
 - **Safe times are the kitchen's own rule,** not food-safety advice. A real deployment follows its local health code.
