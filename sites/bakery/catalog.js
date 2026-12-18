@@ -154,3 +154,17 @@ export const CATALOG = {
     },
   },
 };
+
+// When each lot turns up, in rounds of the café's afternoon (stock.js). Minutes from the
+// round's start, and the chance the lot turns up at all that round. Day-old rolls are there
+// from the start; soup and sandwiches are what's left as the café winds down.
+export const CATALOG_STOCK = {
+  round_minutes: 180,
+  lots: {
+    "bread-rolls": { from: 0, to: 0, chance: 1 },
+    "lentil-soup": { from: 60, to: 150, chance: 0.7 },
+    "ham-sandwiches": { from: 90, to: 170, chance: 0.8 },
+    "egg-sandwiches": { from: 90, to: 170, chance: 0.6 },
+    "spinach-quiche": { from: 30, to: 160, chance: 0.5 },
+  },
+};

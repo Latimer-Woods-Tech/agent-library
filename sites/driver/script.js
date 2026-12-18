@@ -15,6 +15,16 @@ export class DriverRun {
   static KEY = "rescue-driver-run:v1";
 
   /**
+   * The words a driver can pick for a reroute, a loss or a short delivery. Fixed words, so no
+   * name or story ends up in a record.
+   */
+  static REASONS = {
+    rerouted: ["receiver_full", "receiver_closed", "no_answer", "other"],
+    lost: ["spilled", "too_warm", "too_cold", "vehicle", "other"],
+    short: ["spilled", "damaged_pack", "too_warm", "other"],
+  };
+
+  /**
    * Where this phone's key lives: IndexedDB in a browser, memory elsewhere.
    */
   static keyStore = globalThis.indexedDB ? Custody.browserKeyStore("driver") : Custody.memoryKeyStore();
@@ -79,6 +89,8 @@ export class DriverRun {
       safe_until: chain[0].due_at,
       pickup_by: chain[0].pickup_by ?? null,
       state: result.state,
+      portions_left: result.portions_left,
+      ended: result.ended,
       mine: result.driver_key === key.public_x,
     };
   }
@@ -104,6 +116,9 @@ export class DriverRun {
     const before = await Custody.verify(chain);
     if (!before.ok) {
       return before;
+    }
+    if (before.state === "withdrawn") {
+      return { ok: false, code: "withdrawn", reason: `The donor withdrew this lot (${before.ended?.reason}). Don't go: ask the receiver for another run.` };
     }
     if (before.state !== "ticket" && before.state !== "offered") {
       return { ok: false, code: "taken", reason: "Another phone has already accepted this run." };
@@ -190,7 +205,50 @@ export class DriverRun {
     if (!/^https?:\/\/[^/]+$/.test(String(to))) {
       return { ok: false, code: "no_destination", reason: "Enter the new receiver's site, for example https://pantry.ijustus.com." };
     }
-    return DriverRun.sign(chain, "rerouted", { to: to, reason: String(reason ?? "").slice(0, 80) });
+    if (!DriverRun.REASONS.rerouted.includes(reason)) {
+      return { ok: false, code: "bad_reason", reason: `Pick why: ${DriverRun.REASONS.rerouted.join(", ")}.` };
+    }
+    return DriverRun.sign(chain, "rerouted", { to: to, reason: reason });
+  }
+
+  /**
+   * The lot is lost on the way: spilled, too warm or cold to serve, or the car broke down.
+   * The record ends here, and the receiver sees why instead of waiting.
+   *
+   * :param reason: One of REASONS.lost.
+   * :return: A promise of the run, or the refusal.
+   */
+  static async lose(reason) {
+    const chain = DriverRun.current();
+    if (!chain) {
+      return { ok: false, code: "no_run", reason: "Take a run first." };
+    }
+    if (!DriverRun.REASONS.lost.includes(reason)) {
+      return { ok: false, code: "bad_reason", reason: `Pick what happened: ${DriverRun.REASONS.lost.join(", ")}.` };
+    }
+    return DriverRun.sign(chain, "lost", { reason: reason });
+  }
+
+  /**
+   * Part of the lot is lost on the way: say how many portions are left.
+   *
+   * :param portionsLeft: Whole portions still good, at least 1.
+   * :param reason: One of REASONS.short.
+   * :return: A promise of the run, or the refusal.
+   */
+  static async short(portionsLeft, reason) {
+    const chain = DriverRun.current();
+    const left = Number(portionsLeft);
+    if (!chain) {
+      return { ok: false, code: "no_run", reason: "Take a run first." };
+    }
+    if (!Number.isInteger(left) || left < 1) {
+      return { ok: false, code: "bad_portions", reason: "Type how many whole portions are still good. If none are, record the lot as lost." };
+    }
+    if (!DriverRun.REASONS.short.includes(reason)) {
+      return { ok: false, code: "bad_reason", reason: `Pick what happened: ${DriverRun.REASONS.short.join(", ")}.` };
+    }
+    return DriverRun.sign(chain, "short", { portions_left: left, reason: reason });
   }
 
   /**
@@ -214,6 +272,11 @@ class App {
     App.on("pickup-button", () => DriverRun.pickUp(App.value("pickup-code")));
     App.on("reading-button", () => DriverRun.reading(App.value("reading-temp")));
     App.on("reroute-button", () => DriverRun.reroute(App.value("reroute-to").trim(), App.value("reroute-why")));
+    App.on("short-button", () => DriverRun.short(App.value("short-left"), App.value("short-why")));
+    App.on("lost-button", () => DriverRun.lose(App.value("lost-why")));
+    for (const [id, words] of [["reroute-why", DriverRun.REASONS.rerouted], ["short-why", DriverRun.REASONS.short], ["lost-why", DriverRun.REASONS.lost]]) {
+      document.getElementById(id)?.append(...words.map((word) => new Option(word.replace(/_/g, " "), word)));
+    }
     App.on("copy-button", async () => {
       try {
         await navigator.clipboard.writeText(App.value("record"));
@@ -256,8 +319,10 @@ class App {
     } else if (!run.ok) {
       status.textContent = `This phone's record doesn't check: ${run.reason}`;
     } else {
-      const steps = { offered: "offered", accepted: "accepted: go to the donor", picked_up: "picked up: on the way", checkpoint: "on the way", rerouted: "rerouted", received: "received", refused: "refused" };
-      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}.`;
+      const steps = { offered: "offered", accepted: "accepted: go to the donor", picked_up: "picked up: on the way", checkpoint: "on the way", rerouted: "rerouted", short: "on the way, short", received: "received", refused: "refused", lost: "lost", withdrawn: "withdrawn by the donor" };
+      const left = run.portions_left ? ` ${run.portions_left} portions left.` : "";
+      const why = run.ended?.reason ? ` (${run.ended.reason.replace(/_/g, " ")})` : "";
+      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}`;
     }
     document.getElementById("record").value = chain ? JSON.stringify(chain) : "";
   }

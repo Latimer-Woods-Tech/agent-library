@@ -140,3 +140,16 @@ export const CATALOG = {
     },
   },
 };
+
+// When each lot turns up, in rounds of a dinner service (stock.js). Minutes from the
+// round's start, and the chance the lot turns up at all that round. The vegetable trays are
+// prep surplus, there from the start; the rest come off the line as service runs.
+export const CATALOG_STOCK = {
+  round_minutes: 180,
+  lots: {
+    "roast-veg": { from: 0, to: 0, chance: 1 },
+    "chicken-rice": { from: 30, to: 120, chance: 0.8 },
+    "bread": { from: 60, to: 150, chance: 0.9 },
+    "green-salad": { from: 20, to: 140, chance: 0.6 },
+  },
+};

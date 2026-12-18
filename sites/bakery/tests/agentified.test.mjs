@@ -42,6 +42,10 @@ Library.loadShard = async (day) => {
   }
 };
 Library.SHARDS.clear();
+// Every lot on hand all the time here: rounds of supply and gone lots have their own tests
+// (stock.test.mjs).
+const { Stock } = await import("../stock.js");
+Stock.plan = null;
 
 // The shelf's items, from its own catalog.
 const ITEM_IDS = Library.itemIds();
@@ -811,13 +815,67 @@ class ShelfSiteTest {
       const forged = structuredClone(picked);
       forged[0].due_at = "2099-01-01T00:00:00.000Z";
       assert.equal((await App.page.door(JSON.stringify(forged))).ok, false, "the ticket's own signature is checked");
-      assert.deepEqual(offers.execute({}, { callerOrigin: fridge }), { ok: true, shelf: Library.CATALOG.shelf, request: null, offers: [], custody: [] });
+      assert.deepEqual(offers.execute({}, { callerOrigin: fridge }), { ok: true, shelf: Library.CATALOG.shelf, request: null, offers: [], custody: [], withdrawn: [] });
       clock = Date.parse(until);
       assert.equal(Requests.active().length, 0);
     } finally {
       clock = NOW;
       Library.saveLoans([]);
       Requests.save([]);
+    }
+  }
+
+  /**
+   * A lot that no longer exists: the kitchen marks it gone, which withdraws the offer with a
+   * link its own device signs, releases the ticket, and lists what else fits. The receiver
+   * reads the withdrawal; the door refuses the lot to a driver whose copy doesn't carry it.
+   */
+  static async testLotGone() {
+    const { Requests } = await import("../requests.js");
+    const { Custody } = await import("../custody.js");
+    const shared = await ShelfSiteTest.bridgeActions();
+    const [shelter] = shared.get("leave_request").callerOrigins;
+    clock = NOW;
+    Library.saveLoans([]);
+    Requests.save([]);
+    Library.store().setItem(Stock.GONE_KEY, "{}");
+    try {
+      const until = new Date(NOW + 3 * 3600000).toISOString();
+      assert.equal(shared.get("leave_request").execute({ takes: ["hot", "cold", "shelf-stable"], portions: 20, min_minutes_left: 60, until: until }, { callerOrigin: shelter }).ok, true);
+      const [card] = App.page.getRequests().requests;
+      const lot = card.fits.find((fit) => !fit.part_of).item_id;
+      const offered = await App.page.offer({ from: shelter, item_id: lot });
+      assert.equal(offered.ok, true, offered.reason);
+      const driver = await Custody.newDeviceKey();
+      const accepted = await Custody.append(offered.custody, "accepted", {}, driver);
+      assert.equal((await App.page.withdraw(lot, "a story with a name in it")).code, "bad_reason", "fixed words only");
+      const gone = await App.page.withdraw(lot, "dropped");
+      assert.equal(gone.ok, true, gone.reason);
+      assert.deepEqual(gone.withdrawn.map((w) => [w.to, w.item_id]), [[shelter, lot]]);
+      assert.ok(gone.replacements[0].fits.length > 0 && gone.replacements[0].fits.every((fit) => Library.lotOf(fit.item_id) !== lot), "something else is suggested, never the gone lot or its halves");
+      assert.equal(Library.loans().length, 0, "the ticket was released");
+      // The receiver reads the withdrawal, signed by the same device that made the offer.
+      const read = shared.get("get_offers").execute({}, { callerOrigin: shelter });
+      assert.deepEqual(read.offers, []);
+      const record = await Custody.verify(read.withdrawn[0].custody, { donorKey: (await Custody.deviceKey(Requests.keyStore)).public_x });
+      assert.deepEqual([record.ok, record.state, record.ended?.reason], [true, "withdrawn", "dropped"]);
+      // The driver who already accepted shows up anyway with the old record.
+      const code = App.page.newDoorCode();
+      const door = await App.page.door(JSON.stringify(await Custody.append(accepted, "picked_up", { challenge: code }, driver)));
+      assert.equal(door.code, "withdrawn", door.reason);
+      // Gone everywhere this round: no claim, no offer, no fit, and the catalog says why.
+      assert.equal(Library.checkCheckout({ item_id: lot }).code, "gone");
+      assert.equal((await Requests.offer({ from: shelter, item_id: lot })).code, "does_not_fit");
+      const halves = Library.itemIds().filter((id) => Library.CATALOG.items[id].part_of === lot);
+      for (const half of halves) {
+        assert.equal(Library.checkCheckout({ item_id: half }).code, "gone", "a half of a gone lot is gone too");
+      }
+      assert.equal(Library.publicCatalog().items.find((item) => item.id === lot).not_now.code, "gone");
+    } finally {
+      clock = NOW;
+      Library.saveLoans([]);
+      Requests.save([]);
+      Library.store().setItem(Stock.GONE_KEY, "{}");
     }
   }
 
@@ -1052,6 +1110,7 @@ test("a ticket nobody collects by pickup_by goes back to the kitchen", ShelfSite
 test("a lot held for later can be claimed for a later slot, used only from its start", ShelfSiteTest.testLaterSlot);
 test("half a lot can be claimed, but never together with the whole lot", ShelfSiteTest.testHalves);
 test("a receiver's standing request gets offers that only it can read", ShelfSiteTest.testStandingRequest);
+test("a lot that no longer exists is withdrawn, its receiver told, and the door refuses it", ShelfSiteTest.testLotGone);
 test("show_pickup shows a good ticket and refuses a bad signature or a lot past safe until", ShelfSiteTest.testOpenItem);
 test("a pickup ticket verifies against the manifest key, and a tampered one does not", ShelfSiteTest.testSlipVerifies);
 test("an uncollected ticket returns itself at pickup_by", ShelfSiteTest.testLoansReturnThemselves);

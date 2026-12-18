@@ -5,6 +5,7 @@
 import { Custody } from "./custody.js";
 import { Library } from "./library.js";
 import { Requests } from "./requests.js";
+import { Stock } from "./stock.js";
 
 /**
  * The page object: reads the lots and terms, claims a lot, releases a ticket and shows a
@@ -59,6 +60,7 @@ class ShelfPage {
       donorKey: (await Custody.deviceKey(Requests.keyStore)).public_x,
       challenge: this.doorCode,
       collected: { has: async (key) => collected.includes(key) },
+      withdrawn: { has: async (key) => Stock.availability(key.split("@")[0])?.code === "gone" },
       vouched: vouched,
     });
     if (result.ok) {
@@ -166,6 +168,22 @@ class ShelfPage {
   }
 
   /**
+   * A lot no longer exists: withdraw it and its offers. Only the person at the kitchen does
+   * this, from the page; the agent can't say food is gone.
+   *
+   * :param itemId: The lot.
+   * :param reason: One of Stock.RULES.gone_reasons.
+   * :return: A promise of the withdrawal, or the refusal.
+   */
+  async withdraw(itemId, reason) {
+    const result = await Requests.withdraw(itemId, reason);
+    const others = (result.replacements ?? []).filter((r) => r.fits.length).map((r) => `${r.to} could take ${r.fits.map((f) => f.title).join(" or ")} instead`);
+    this.changed(result, `Marked ${Library.CATALOG.items[itemId]?.title ?? ""} gone. ${result.withdrawn?.length ? `Withdrew ${result.withdrawn.length} offer(s); the receiver sees it when it next asks.` : "It wasn't offered to anyone."}${others.length ? ` ${others.join("; ")}.` : ""}`);
+    App.showCatalog();
+    return result;
+  }
+
+  /**
    * Release a ticket early, so the lot can go to someone else.
    *
    * :param args: slip_id.
@@ -239,6 +257,8 @@ export class App {
     App.startDoor();
     setInterval(App.showLoans, 30000);
     setInterval(App.showRequests, 30000);
+    // New lots turn up during the round.
+    setInterval(App.showCatalog, 60000);
   }
 
   /**
@@ -296,6 +316,11 @@ export class App {
         note.className = "note";
         note.textContent = `Not released: ${item.reference_reason}`;
         li.append(note);
+      } else if (Library.availability(id)) {
+        const note = document.createElement("p");
+        note.className = "note";
+        note.textContent = Library.availability(id).reason;
+        li.append(note);
       } else {
         const safe = document.createElement("p");
         safe.className = "note";
@@ -306,6 +331,17 @@ export class App {
         li.append(safe);
         button.addEventListener("click", App.onBorrow.bind(null, id));
         li.append(button);
+        // The kitchen's own word that a lot no longer exists.
+        const reason = document.createElement("select");
+        reason.setAttribute("aria-label", `Why ${item.title} is gone`);
+        for (const word of Stock.RULES.gone_reasons) {
+          reason.append(new Option(word.replace("_", " "), word));
+        }
+        const gone = document.createElement("button");
+        gone.type = "button";
+        gone.textContent = `Mark ${item.title} gone`;
+        gone.addEventListener("click", () => App.page.withdraw(id, reason.value));
+        li.append(reason, gone);
       }
       list.append(li);
     }
@@ -357,7 +393,7 @@ export class App {
     for (const card of requests) {
       const li = document.createElement("li");
       const line = document.createElement("p");
-      line.textContent = `${card.from} takes ${card.takes.join(", ")}: about ${card.portions} portions, at least ${card.min_minutes_left} minutes of safe time, until ${card.until}. Offered: ${card.offers.map((t) => t.item_id).join(", ") || "nothing yet"}.`;
+      line.textContent = `${card.from} takes ${card.takes.join(", ")}: about ${card.portions} portions, at least ${card.min_minutes_left} minutes of safe time, until ${card.until}. Offered: ${card.offers.map((t) => t.item_id).join(", ") || "nothing yet"}.${card.withdrawn?.length ? ` Withdrawn (gone): ${card.withdrawn.map((w) => w.item_id).join(", ")}.` : ""}`;
       li.append(line);
       for (const fit of card.fits) {
         const button = document.createElement("button");

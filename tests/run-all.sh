@@ -11,7 +11,7 @@ for f in library.js script.js site-actions.js site.js bridge/bridge-actions.js b
 done
 cmp sites/mimir/library.js sites/kitchen/library.js || { echo "sites/mimir/library.js and sites/kitchen/library.js differ"; exit 1; }
 # The bakery is a second donor: only its catalog, page, styles and network differ from the kitchen.
-for f in library.js requests.js script.js site-actions.js site.js bridge/bridge-actions.js bridge/borrow-window.js tests/agentified.test.mjs tests/invariants.test.mjs; do
+for f in library.js stock.js requests.js script.js site-actions.js site.js bridge/bridge-actions.js bridge/borrow-window.js tests/agentified.test.mjs tests/invariants.test.mjs tests/stock.test.mjs; do
   cmp "sites/kitchen/$f" "sites/bakery/$f" || { echo "sites/kitchen/$f and sites/bakery/$f differ"; exit 1; }
 done
 # The fridge is a second receiver: only its intake-config.js, page, styles and network differ.
@@ -25,6 +25,9 @@ for s in bakery shelter pantry; do
   done
 done
 cmp sites/kitchen/custody.js sites/driver/custody.js || { echo "sites/kitchen/custody.js and sites/driver/custody.js differ"; exit 1; }
+for s in mimir reference; do
+  cmp sites/kitchen/library.js "sites/$s/library.js" || { echo "sites/kitchen/library.js and sites/$s/library.js differ"; exit 1; }
+done
 cmp sites/desk/slips.js sites/shelter/slips.js || { echo "sites/desk/slips.js and sites/shelter/slips.js differ"; exit 1; }
 echo "== shared shelf files identical"
 for s in desk mimir reference kitchen bakery shelter pantry driver; do

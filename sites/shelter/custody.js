@@ -25,12 +25,17 @@ const RULES = {
     offered: { by: "donor", after: ["ticket"] },
     accepted: { by: "driver", after: ["ticket", "offered"] },
     picked_up: { by: "driver", after: ["accepted"] },
-    checkpoint: { by: "driver", after: ["picked_up", "checkpoint", "rerouted"] },
-    rerouted: { by: "driver", after: ["accepted", "picked_up", "checkpoint", "rerouted"] },
-    received: { by: "destination", after: ["picked_up", "checkpoint", "rerouted"] },
-    refused: { by: "destination", after: ["picked_up", "checkpoint", "rerouted"] },
+    checkpoint: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short"] },
+    rerouted: { by: "driver", after: ["accepted", "picked_up", "checkpoint", "rerouted", "short"] },
+    received: { by: "destination", after: ["picked_up", "checkpoint", "rerouted", "short"] },
+    refused: { by: "destination", after: ["picked_up", "checkpoint", "rerouted", "short"] },
+    // Loss. The donor withdraws a lot that no longer exists before it leaves the door; the
+    // driver records a lot lost on the way, or part of it ("short", with the portions left).
+    withdrawn: { by: "donor", after: ["ticket", "offered", "accepted"] },
+    lost: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short"] },
+    short: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short"] },
   },
-  final: ["received", "refused"],
+  final: ["received", "refused", "withdrawn", "lost"],
   max_links: 40,
   // How far a link's time may run ahead of the checker's clock.
   max_skew_ms: 5 * 60000,
@@ -215,7 +220,8 @@ export class Custody {
    * :param options: donorKey (the donor's own device key, public_x, when the donor checks
    *     its own offer at its door).
    * :return: A promise of {ok: true, state, destination, driver_key, offered_to, last_at,
-   *     readings} or {ok: false, code, at_link, reason}.
+   *     readings, portions_left (after a "short" link, else null), ended (the final link's
+   *     data, else null)} or {ok: false, code, at_link, reason}.
    */
   static async verify(chain, options = {}) {
     const fail = (code, index, reason) => ({ ok: false, code: code, at_link: index, reason: reason });
@@ -235,6 +241,7 @@ export class Custody {
     let offerKey = null;
     let destination = null;
     const readings = [];
+    let portionsLeft = null;
     for (let i = 1; i < chain.length; i += 1) {
       const link = chain[i];
       const rule = RULES.events[link?.event];
@@ -264,6 +271,14 @@ export class Custody {
         offeredTo = link.data.to;
         offerKey = link.key;
       }
+      if (link.event === "withdrawn") {
+        if (typeof link.data?.reason !== "string" || !link.data.reason) {
+          return fail("bad_link", i, "A withdrawal says why the lot is gone.");
+        }
+        if ((offerKey && link.key !== offerKey) || (options.donorKey && link.key !== options.donorKey) || link.key === driverKey) {
+          return fail("wrong_signer", i, "Only the donor's device that offered the lot can withdraw it.");
+        }
+      }
       if (rule.by === "driver") {
         if (link.event === "accepted") {
           if (link.key === offerKey) {
@@ -283,6 +298,16 @@ export class Custody {
           }
           destination = link.data.to;
         }
+        if (link.event === "lost" && (typeof link.data?.reason !== "string" || !link.data.reason)) {
+          return fail("bad_link", i, "A loss says what happened.");
+        }
+        if (link.event === "short") {
+          const left = link.data?.portions_left;
+          if (!Number.isInteger(left) || left < 1 || (portionsLeft !== null && left >= portionsLeft) || typeof link.data?.reason !== "string") {
+            return fail("bad_link", i, "A short delivery says how many portions are left (fewer than before, at least 1) and why.");
+          }
+          portionsLeft = left;
+        }
         if (link.event === "checkpoint" && link.data?.temp_c !== undefined) {
           readings.push({ at: link.at, temp_c: link.data.temp_c, source: link.data.source === "sensor" ? "sensor" : "manual" });
         }
@@ -298,7 +323,7 @@ export class Custody {
       previous = link.event;
       lastAt = at;
     }
-    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings };
+    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings, portions_left: portionsLeft, ended: RULES.final.includes(previous) ? chain[chain.length - 1].data : null };
   }
 
   /**
@@ -331,6 +356,7 @@ export class Custody {
    * :param chain: The chain the driver shows.
    * :param options: donorKey (this donor's device key, public_x), challenge (the code this
    *     door showed), collected ({has(lot_key)}: the lots this door has handed over),
+   *     withdrawn ({has(lot_key)}: the lots this donor has withdrawn, optional),
    *     vouched (true when the person at the door knows the receiver and takes a ticket the
    *     donor didn't offer: still the accepting phone's signature, still once).
    * :return: A promise of {ok: true, item_id, lot_key, destination, driver_key} or {ok: false, code,
@@ -340,6 +366,9 @@ export class Custody {
     const result = await Custody.verify(chain, { donorKey: options.donorKey });
     if (!result.ok) {
       return result;
+    }
+    if (result.state === "withdrawn" || (await options.withdrawn?.has(Custody.lotKey(chain[0])))) {
+      return { ok: false, code: "withdrawn", reason: `${chain[0].item_id} is gone: this donor withdrew it. Nothing to collect here.` };
     }
     if (!result.offered_to && !options.vouched) {
       return { ok: false, code: "not_offered", reason: "This door hands over only lots this donor offered from its own page." };

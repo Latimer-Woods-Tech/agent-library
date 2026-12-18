@@ -54,6 +54,16 @@ export class Library {
   static LEDGER_KEY = "agent-library-loans:v1";
 
   /**
+   * Whether an item can be taken right now, beyond what the signed catalog says. A shelf
+   * lends every item; a site that tracks what is on hand tonight (the rescue kitchens: a lot
+   * that is gone, or not ready yet) replaces this.
+   *
+   * :param itemId: An item id.
+   * :return: null, or {code, reason} saying why not now.
+   */
+  static availability = () => null;
+
+  /**
    * The clock, replaceable in tests so slips are the same on any day.
    *
    * :return: Milliseconds since the epoch.
@@ -197,6 +207,7 @@ export class Library {
         ...(item.reference_only ? { reading_room: preview } : {}),
         ...(!item.reference_only && Library.slotsAhead(id) ? { pickup_slots: Library.slots(id) } : {}),
         on_loan_to_you: held.has(id),
+        ...(Library.availability(id) ? { not_now: Library.availability(id) } : {}),
       });
     }
     return {
@@ -430,6 +441,10 @@ export class Library {
     }
     if (item.reference_only) {
       return { ok: false, code: "reference_only", reason: `${item.title} is not for ${WORDS.loan}: ${item.reference_reason}` };
+    }
+    const away = Library.availability(id);
+    if (away) {
+      return { ok: false, code: away.code, reason: away.reason };
     }
     const loans = Library.loans();
     const slot = args?.slot ?? 0;

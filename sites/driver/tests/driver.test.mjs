@@ -91,11 +91,12 @@ test("readings and reroutes are checked, and steps need a run", async () => {
   for (const bad of ["", "warm", "500"]) {
     assert.equal((await DriverRun.reading(bad)).code, "bad_reading");
   }
-  assert.equal((await DriverRun.reroute("pantry", "full")).code, "no_destination");
-  const moved = await DriverRun.reroute("https://pantry.example", "shelter full");
+  assert.equal((await DriverRun.reroute("pantry", "receiver_full")).code, "no_destination");
+  assert.equal((await DriverRun.reroute("https://pantry.example", "Sam at the shelter said no")).code, "bad_reason", "fixed words only, never a name");
+  const moved = await DriverRun.reroute("https://pantry.example", "receiver_full");
   assert.equal(moved.ok, true, moved.reason);
   assert.equal(moved.to, "https://pantry.example");
-  assert.equal((await DriverRun.reroute("https://pantry.example", "again")).code, "bad_link", "a reroute names a new receiver");
+  assert.equal((await DriverRun.reroute("https://pantry.example", "receiver_full")).code, "bad_link", "a reroute names a new receiver");
 });
 
 test("a copied record on another phone isn't that phone's run", async () => {
@@ -106,4 +107,23 @@ test("a copied record on another phone isn't that phone's run", async () => {
   const seen = await DriverRun.describe(record);
   assert.equal(seen.ok, true);
   assert.equal(seen.mine, false);
+});
+
+test("a short delivery and a loss on the way go on the record, and a withdrawn run isn't taken", async () => {
+  fresh();
+  await DriverRun.accept(JSON.stringify(await offered()));
+  assert.equal((await DriverRun.short("20", "spilled")).code, "bad_order", "nothing is short before pickup");
+  await DriverRun.pickUp(Custody.challenge());
+  assert.equal((await DriverRun.short("0", "spilled")).code, "bad_portions", "none left is a loss");
+  assert.equal((await DriverRun.short("2.5", "spilled")).code, "bad_portions");
+  assert.equal((await DriverRun.short("20", "my fault")).code, "bad_reason");
+  const short = await DriverRun.short("30", "spilled");
+  assert.deepEqual([short.ok, short.state, short.portions_left], [true, "short", 30]);
+  assert.equal((await DriverRun.lose("fell asleep")).code, "bad_reason");
+  const lost = await DriverRun.lose("too_warm");
+  assert.deepEqual([lost.ok, lost.state, lost.ended], [true, "lost", { reason: "too_warm" }]);
+  assert.equal((await DriverRun.reading("63")).code, "bad_order", "nothing follows a loss");
+  fresh();
+  const withdrawn = await Custody.append(await offered(), "withdrawn", { reason: "dropped" }, donor);
+  assert.equal((await DriverRun.accept(JSON.stringify(withdrawn))).code, "withdrawn");
 });

@@ -230,3 +230,45 @@ test("the door refuses a copied chain, an old code, a self-claim and another don
   assert.equal(vouched.destination, "https://shelter.example");
   assert.equal((await Custody.doorCheck(chain, { ...options, donorKey: thief.public_x })).code, "not_our_offer");
 });
+
+test("a lot that no longer exists is withdrawn by the donor's device, and the door won't hand it over", async () => {
+  clock = START;
+  let chain = await add([TICKET], "offered", { to: "https://shelter.example" }, donor);
+  chain = await add(chain, "accepted", {}, driver);
+  const gone = await add(chain, "withdrawn", { reason: "dropped" }, donor);
+  const result = await Custody.verify(gone);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.state, "withdrawn");
+  assert.deepEqual(result.ended, { reason: "dropped" });
+  assert.equal((await Custody.verify(await add(gone, "picked_up", {}, driver))).code, "bad_order", "nothing follows a withdrawal");
+  assert.equal((await Custody.verify(await add(chain, "withdrawn", { reason: "dropped" }, driver))).code, "wrong_signer", "the driver can't withdraw the donor's lot");
+  assert.equal((await Custody.verify(await add(chain, "withdrawn", { reason: "dropped" }, fridge))).code, "wrong_signer", "a stranger can't either");
+  assert.equal((await Custody.verify(await add(chain, "withdrawn", {}, donor))).code, "bad_link", "a withdrawal says why");
+  // The driver's copy doesn't carry the withdrawal: the door's own list stops it.
+  const code = Custody.challenge();
+  const picked = await add(chain, "picked_up", { challenge: code }, driver);
+  const door = await Custody.doorCheck(picked, { donorKey: donor.public_x, challenge: code, collected: new Set(), withdrawn: new Set([Custody.lotKey(TICKET)]) });
+  assert.equal(door.code, "withdrawn");
+});
+
+test("a lot lost on the way, or part of it, is recorded by the driver's phone", async () => {
+  clock = START;
+  let chain = await add([TICKET], "offered", { to: "https://shelter.example" }, donor);
+  chain = await add(chain, "accepted", {}, driver);
+  chain = await add(chain, "picked_up", {}, driver, 125);
+  const short = await add(chain, "short", { portions_left: 25, reason: "one pan spilled" }, driver);
+  const shorter = await add(short, "short", { portions_left: 18, reason: "lid off a second pan" }, driver);
+  const received = await add(shorter, "received", { site: "https://shelter.example" }, shelter);
+  const done = await Custody.verify(received);
+  assert.equal(done.ok, true, done.reason);
+  assert.equal(done.portions_left, 18);
+  assert.equal((await Custody.verify(await add(short, "short", { portions_left: 30, reason: "found more" }, driver))).code, "bad_link", "portions only go down");
+  assert.equal((await Custody.verify(await add(chain, "short", { portions_left: 0, reason: "all gone" }, driver))).code, "bad_link", "all gone is a loss, not a short");
+  assert.equal((await Custody.verify(await add(chain, "short", { portions_left: 10, reason: "spill" }, fridge))).code, "wrong_signer");
+  const lost = await add(short, "lost", { reason: "too_warm" }, driver);
+  const result = await Custody.verify(lost);
+  assert.equal(result.state, "lost");
+  assert.deepEqual(result.ended, { reason: "too_warm" });
+  assert.equal((await Custody.verify(await add(lost, "received", { site: "https://shelter.example" }, shelter))).code, "bad_order", "a lost lot can't be received");
+  assert.equal((await Custody.verify(await add(chain, "lost", {}, driver))).code, "bad_link");
+});

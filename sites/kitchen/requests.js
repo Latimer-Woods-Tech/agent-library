@@ -12,6 +12,7 @@
 // module has no DOM code, and the kitchen and the bakery share it byte for byte.
 import { Custody } from "./custody.js";
 import { Library } from "./library.js";
+import { Stock } from "./stock.js";
 
 // --- REQUEST RULES ---------------------------------------------------------------------
 const RULES = {
@@ -99,7 +100,7 @@ export class Requests {
   }
 
   /**
-   * The lots that fit a card now: released, of a kind it takes, and safe for long enough.
+   * The lots that fit a card now: released, on hand, of a kind it takes, and safe for long enough.
    * A half counts when the whole lot would be more than the card asks for.
    *
    * :param card: A card.
@@ -110,7 +111,7 @@ export class Requests {
     const fits = [];
     for (const id of Library.itemIds()) {
       const item = Library.CATALOG.items[id];
-      if (item.reference_only || !item.tags?.some((tag) => card.takes.includes(tag))) {
+      if (item.reference_only || Library.availability(id) || !item.tags?.some((tag) => card.takes.includes(tag))) {
         continue;
       }
       const dueAt = Library.slots(id)[0].due_at;
@@ -193,14 +194,60 @@ export class Requests {
   }
 
   /**
+   * A lot no longer exists: mark it gone for this round, withdraw every offer of it with a
+   * link the donor's device signs, release its tickets, and say what else fits each card the
+   * offers were on. The receiver sees the withdrawal the next time it asks for offers; the
+   * door refuses the lot even to a driver whose copy of the record doesn't carry it.
+   *
+   * :param itemId: The lot (a whole lot or a half).
+   * :param reason: One of Stock.RULES.gone_reasons.
+   * :return: A promise of {ok: true, item_id, reason, withdrawn, replacements} or the refusal.
+   */
+  static async withdraw(itemId, reason) {
+    const gone = Stock.withdraw(itemId, reason);
+    if (!gone.ok) {
+      return gone;
+    }
+    const isGone = (id) => Library.availability(id)?.code === "gone";
+    let key = null;
+    try {
+      key = await Custody.deviceKey(Requests.keyStore);
+    } catch {
+      key = null;
+    }
+    const withdrawn = [];
+    const cards = Requests.active();
+    for (const card of cards) {
+      for (const ticket of (card.offers ?? []).filter((t) => isGone(t.item_id))) {
+        let chain = card.custody?.[ticket.slip_id] ?? null;
+        try {
+          chain = chain && key ? await Custody.append(chain, "withdrawn", { reason: reason }, key) : chain;
+        } catch {
+          // A browser that can't sign still withdraws: the door refuses the lot either way.
+        }
+        card.withdrawn = [...(card.withdrawn ?? []), { item_id: ticket.item_id, slip_id: ticket.slip_id, reason: reason, at: new Date(Library.now()).toISOString(), custody: chain }];
+        withdrawn.push({ to: card.from, item_id: ticket.item_id, slip_id: ticket.slip_id });
+      }
+      card.offers = (card.offers ?? []).filter((t) => !isGone(t.item_id));
+    }
+    Requests.save(cards);
+    for (const loan of Library.loans().filter((l) => isGone(l.item_id))) {
+      Library.returnItem({ slip_id: loan.slip_id });
+    }
+    const replacements = [...new Set(withdrawn.map((w) => w.to))].map((to) => ({ to: to, fits: Requests.fits(cards.find((c) => c.from === to)) }));
+    return { ok: true, item_id: itemId, reason: reason, withdrawn: withdrawn, replacements: replacements };
+  }
+
+  /**
    * The caller's own card and its offers, for the bridge.
    *
    * :param from: The caller's exact origin, from the bridge.
-   * :return: {ok: true, request, offers, custody}: custody[i] is offers[i]'s chain, or null.
+   * :return: {ok: true, request, offers, custody, withdrawn}: custody[i] is offers[i]'s
+   *     chain, or null; withdrawn lists offers of lots that turned out to be gone.
    */
   static offersFor(from) {
     const card = Requests.active().find((c) => c.from === from);
     const offers = card ? Requests.live(card) : [];
-    return { ok: true, shelf: Library.CATALOG.shelf, request: card ? { takes: card.takes, portions: card.portions, min_minutes_left: card.min_minutes_left, until: card.until } : null, offers: offers, custody: offers.map((ticket) => card.custody?.[ticket.slip_id] ?? null) };
+    return { ok: true, shelf: Library.CATALOG.shelf, request: card ? { takes: card.takes, portions: card.portions, min_minutes_left: card.min_minutes_left, until: card.until } : null, offers: offers, custody: offers.map((ticket) => card.custody?.[ticket.slip_id] ?? null), withdrawn: card?.withdrawn ?? [] };
   }
 }

@@ -55,8 +55,22 @@
       <p class="note">If the receiver can't take it, take it somewhere else. The new receiver checks the whole record.</p>
       <div class="row">
         <div><label for="reroute-to">New receiver's site</label><input id="reroute-to" placeholder="https://pantry.ijustus.com" autocomplete="off"></div>
-        <div><label for="reroute-why">Why</label><input id="reroute-why" placeholder="shelter full" autocomplete="off"></div>
+        <div><label for="reroute-why">Why</label><select id="reroute-why"></select></div>
         <button type="button" id="reroute-button">Reroute</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="loss-h">
+      <h2 id="loss-h">4. If something goes wrong</h2>
+      <p class="note">Say so on the record, so the receiver knows before you arrive. Part of it lost: how many portions are still good. All of it: the run ends here.</p>
+      <div class="row">
+        <div><label for="short-left">Portions still good</label><input id="short-left" inputmode="numeric" autocomplete="off"></div>
+        <div><label for="short-why">What happened</label><select id="short-why"></select></div>
+        <button type="button" id="short-button">Record a short delivery</button>
+      </div>
+      <div class="row">
+        <div><label for="lost-why">What happened</label><select id="lost-why"></select></div>
+        <button type="button" id="lost-button">Record the lot as lost</button>
       </div>
     </section>
   </main>
