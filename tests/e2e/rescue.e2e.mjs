@@ -195,7 +195,7 @@ async function main() {
   } finally {
     browser.ws.close();
     for (const child of children) child.kill();
-    await rm(profile, { recursive: true, force: true });
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
   process.exit(tap.end());
 }
