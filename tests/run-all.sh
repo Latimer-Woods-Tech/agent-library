@@ -18,6 +18,12 @@ done
 for f in intake.js script.js site-actions.js site.js slips.js tests/agentified.test.mjs; do
   cmp "sites/shelter/$f" "sites/pantry/$f" || { echo "sites/shelter/$f and sites/pantry/$f differ"; exit 1; }
 done
+# Every food-rescue site carries the same chain-of-custody code and its tests.
+for s in bakery shelter pantry; do
+  for f in custody.js tests/custody.test.mjs; do
+    cmp "sites/kitchen/$f" "sites/$s/$f" || { echo "sites/kitchen/$f and sites/$s/$f differ"; exit 1; }
+  done
+done
 cmp sites/desk/slips.js sites/shelter/slips.js || { echo "sites/desk/slips.js and sites/shelter/slips.js differ"; exit 1; }
 echo "== shared shelf files identical"
 for s in desk mimir reference kitchen bakery shelter pantry; do

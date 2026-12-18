@@ -1,0 +1,228 @@
+// The chain of custody: a lot's record from the donor's door to a receiver's, checked link by
+// link. A good run verifies; every edit, reordering, dropped link, wrong device, wrong
+// receiver or future time is refused with its own code.
+// Run from the site folder: node --test "tests/*.test.mjs"
+import assert from "node:assert/strict";
+import test from "node:test";
+
+const { Custody } = await import("../custody.js");
+const START = Date.parse("2026-12-20T17:00:00Z");
+let clock = START;
+Custody.now = () => clock;
+
+const TICKET = { slip_id: "demo-ticket", item_id: "roast-veg", issued_at: "2026-12-20T19:00:00.000Z", due_at: "2026-12-20T21:00:00.000Z", signature: "x" };
+const donor = await Custody.newDeviceKey();
+const driver = await Custody.newDeviceKey();
+const shelter = await Custody.newDeviceKey();
+const fridge = await Custody.newDeviceKey();
+
+/**
+ * Append a link, moving the clock on a few minutes first.
+ */
+async function add(chain, event, data, key, minutes = 5) {
+  clock += minutes * 60000;
+  return Custody.append(chain, event, data, key);
+}
+
+/**
+ * A full run: offered to the shelter, accepted, picked up, a reading, received.
+ */
+async function goodRun() {
+  clock = START;
+  let chain = [TICKET];
+  chain = await add(chain, "offered", { to: "https://shelter.example" }, donor);
+  chain = await add(chain, "accepted", {}, driver);
+  chain = await add(chain, "picked_up", {}, driver, 125);
+  chain = await add(chain, "checkpoint", { temp_c: 63, source: "manual" }, driver);
+  chain = await add(chain, "received", { site: "https://shelter.example" }, shelter);
+  return chain;
+}
+
+test("a full run verifies, with its readings and receiver", async () => {
+  const result = await Custody.verify(await goodRun(), { donorKey: donor.public_x });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.state, "received");
+  assert.equal(result.destination, "https://shelter.example");
+  assert.equal(result.driver_key, driver.public_x);
+  assert.equal(result.offered_to, "https://shelter.example");
+  assert.deepEqual(result.readings, [{ at: result.readings[0].at, temp_c: 63, source: "manual" }]);
+  assert.equal(Custody.temperatureOk(["hot"], result.readings).ok, true);
+});
+
+test("a ticket alone is a chain with nothing after it", async () => {
+  const result = await Custody.verify([TICKET]);
+  assert.equal(result.ok, true);
+  assert.equal(result.state, "ticket");
+  assert.equal(result.last_at, null);
+});
+
+test("links may come before the ticket's window opens", async () => {
+  const chain = await goodRun();
+  assert.ok(Date.parse(chain[1].at) < Date.parse(TICKET.issued_at));
+  assert.equal((await Custody.verify(chain)).ok, true);
+});
+
+test("not a chain", async () => {
+  for (const bad of [null, [], [{}], "text", [{ slip_id: 3 }]]) {
+    assert.equal((await Custody.verify(bad)).code, "bad_chain");
+  }
+});
+
+test("an edited link breaks its signature, or the next link's hash", async () => {
+  const chain = await goodRun();
+  const edited = structuredClone(chain);
+  edited[4].data.temp_c = 70;
+  assert.deepEqual([(await Custody.verify(edited)).code, (await Custody.verify(edited)).at_link], ["bad_signature", 4]);
+  const ticket = structuredClone(chain);
+  ticket[0].due_at = "2026-12-21T09:00:00.000Z";
+  assert.deepEqual([(await Custody.verify(ticket)).code, (await Custody.verify(ticket)).at_link], ["broken_chain", 1]);
+});
+
+test("a dropped or reordered link breaks the chain", async () => {
+  const chain = await goodRun();
+  assert.equal((await Custody.verify([...chain.slice(0, 3), ...chain.slice(4)])).code, "broken_chain");
+  assert.equal((await Custody.verify([chain[0], chain[2], chain[1], ...chain.slice(3)])).code, "broken_chain");
+});
+
+test("a re-signed edit by another device is caught as the wrong signer", async () => {
+  const chain = await goodRun();
+  // A thief rebuilds the chain from the pickup on with their own key.
+  clock = Date.parse(chain[2].at);
+  let forged = chain.slice(0, 3);
+  const thief = await Custody.newDeviceKey();
+  forged = await add(forged, "picked_up", {}, thief);
+  const result = await Custody.verify(forged);
+  assert.deepEqual([result.code, result.at_link], ["wrong_signer", 3]);
+});
+
+test("events out of order are refused", async () => {
+  clock = START;
+  const picked = await add([TICKET], "picked_up", {}, driver);
+  assert.equal((await Custody.verify(picked)).code, "bad_order");
+  const done = await goodRun();
+  const after = await add(done, "checkpoint", { temp_c: 60 }, driver);
+  assert.equal((await Custody.verify(after)).code, "bad_order");
+  await assert.rejects(Custody.append([TICKET], "teleported", {}, driver));
+});
+
+test("times may not run backwards or into the future", async () => {
+  clock = START;
+  let chain = await add([TICKET], "accepted", { to: "https://shelter.example" }, driver, 30);
+  chain = await add(chain, "picked_up", {}, driver, -10);
+  assert.equal((await Custody.verify(chain)).code, "bad_time");
+  clock = START;
+  const ahead = await add([TICKET], "accepted", { to: "https://shelter.example" }, driver, 60);
+  clock = START;
+  assert.equal((await Custody.verify(ahead)).code, "bad_time");
+  clock = START + 56 * 60000;
+  assert.equal((await Custody.verify(ahead)).ok, true, "within the allowed clock skew");
+});
+
+test("an offer from another device is not this donor's offer", async () => {
+  const chain = await goodRun();
+  assert.equal((await Custody.verify(chain, { donorKey: shelter.public_x })).code, "not_our_offer");
+  clock = START;
+  assert.equal((await Custody.verify(await add([TICKET], "offered", {}, donor))).code, "bad_link");
+});
+
+test("the donor's device can't also be the driver", async () => {
+  clock = START;
+  let chain = await add([TICKET], "offered", { to: "https://shelter.example" }, donor);
+  chain = await add(chain, "accepted", {}, donor);
+  assert.equal((await Custody.verify(chain)).code, "wrong_signer");
+});
+
+test("a driver takes an offered lot to the receiver it was offered to", async () => {
+  clock = START;
+  let chain = await add([TICKET], "offered", { to: "https://shelter.example" }, donor);
+  chain = await add(chain, "accepted", { to: "https://pantry.example" }, driver);
+  assert.equal((await Custody.verify(chain)).code, "bad_link");
+  clock = START;
+  assert.equal((await Custody.verify(await add([TICKET], "accepted", {}, driver))).code, "bad_link", "a self-claimed run names its receiver");
+});
+
+test("a reroute moves the destination, and only the new receiver can sign", async () => {
+  const chain = (await goodRun()).slice(0, 5);
+  clock = Date.parse(chain[4].at);
+  const rerouted = await add(chain, "rerouted", { to: "https://fridge.example", reason: "intake_full" }, driver);
+  const atShelter = await add(rerouted, "received", { site: "https://shelter.example" }, shelter);
+  assert.equal((await Custody.verify(atShelter)).code, "wrong_destination");
+  const atFridge = await add(rerouted, "received", { site: "https://fridge.example" }, fridge);
+  const result = await Custody.verify(atFridge);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.destination, "https://fridge.example");
+  const same = await add(chain, "rerouted", { to: "https://shelter.example" }, driver);
+  assert.equal((await Custody.verify(same)).code, "bad_link", "a reroute names a new receiver");
+});
+
+test("the driver can't sign the receipt", async () => {
+  const chain = (await goodRun()).slice(0, 5);
+  clock = Date.parse(chain[4].at);
+  const self = await add(chain, "received", { site: "https://shelter.example" }, driver);
+  assert.equal((await Custody.verify(self)).code, "wrong_signer");
+});
+
+test("a chain past the length limit is refused before any checking", async () => {
+  const long = [TICKET, ...Array.from({ length: Custody.RULES.max_links }, () => ({}))];
+  assert.equal((await Custody.verify(long)).code, "too_long");
+});
+
+test("the demo's temperature rule only shortens a lot's life", () => {
+  const at = "2026-12-20T19:30:00.000Z";
+  assert.equal(Custody.temperatureOk(["cold"], [{ at, temp_c: 4 }]).ok, true);
+  assert.equal(Custody.temperatureOk(["cold"], [{ at, temp_c: 6 }]).code, "temperature_breach");
+  assert.equal(Custody.temperatureOk(["hot"], [{ at, temp_c: 50 }]).code, "temperature_breach");
+  assert.equal(Custody.temperatureOk(["hot"], [{ at, temp_c: "warm" }]).code, "temperature_breach", "an unreadable reading fails");
+  assert.equal(Custody.temperatureOk(["shelf-stable"], [{ at, temp_c: 30 }]).ok, true);
+});
+
+test("a device key is made once and kept", async () => {
+  let saved = null;
+  const store = { get: async () => saved, put: async (key) => { saved = key; } };
+  const first = await Custody.deviceKey(store);
+  const second = await Custody.deviceKey(store);
+  assert.equal(first.public_x, second.public_x);
+  await assert.rejects(globalThis.crypto.subtle.exportKey("pkcs8", first.privateKey), "the private half can't be exported");
+});
+
+/**
+ * An offered, accepted run, at the door: the driver's phone signs the door's code.
+ */
+async function atDoor(code, key = driver) {
+  clock = START;
+  let chain = await add([TICKET], "offered", { to: "https://shelter.example" }, donor);
+  chain = await add(chain, "accepted", {}, driver);
+  return add(chain, "picked_up", { challenge: code }, key, 125);
+}
+
+test("the door hands over an offered lot once, to the accepting phone", async () => {
+  const collected = new Set();
+  const code = Custody.challenge();
+  const chain = await atDoor(code);
+  const first = await Custody.doorCheck(chain, { donorKey: donor.public_x, challenge: code, collected });
+  assert.equal(first.ok, true, first.reason);
+  assert.equal(first.driver_key, driver.public_x);
+  collected.add(first.item_id);
+  const again = await Custody.doorCheck(chain, { donorKey: donor.public_x, challenge: code, collected });
+  assert.equal(again.code, "already_collected");
+});
+
+test("the door refuses a copied chain, an old code, a self-claim and another donor's offer", async () => {
+  const collected = new Set();
+  const code = Custody.challenge();
+  assert.notEqual(code, Custody.challenge());
+  const chain = await atDoor(code);
+  const options = { donorKey: donor.public_x, challenge: code, collected };
+  // A copied chain shown to a fresh code: the copier can't sign it with the driver's key.
+  assert.equal((await Custody.doorCheck(chain, { ...options, challenge: Custody.challenge() })).code, "wrong_challenge");
+  const thief = await Custody.newDeviceKey();
+  assert.equal((await Custody.doorCheck(await atDoor(code, thief), options)).code, "wrong_signer");
+  // Before pickup is signed: the accepted chain alone.
+  assert.equal((await Custody.doorCheck(chain.slice(0, 3), options)).code, "wrong_challenge");
+  // A downloaded ticket with no offer.
+  clock = START;
+  let self = await add([TICKET], "accepted", { to: "https://shelter.example" }, driver);
+  self = await add(self, "picked_up", { challenge: code }, driver);
+  assert.equal((await Custody.doorCheck(self, options)).code, "not_offered");
+  assert.equal((await Custody.doorCheck(chain, { ...options, donorKey: thief.public_x })).code, "not_our_offer");
+});
