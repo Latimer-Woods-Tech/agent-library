@@ -302,6 +302,26 @@ async function main() {
     check(/already been collected/.test(await doorCheck(again.record)), "the same lot leaves the door only once");
     const reading = await driverStep("Add the reading", { "reading-temp": "63" });
     check(/Step: on the way/.test(reading.status) && reading.record?.at(-1)?.data?.temp_c === 63, "the driver's phone adds a signed reading on the way", reading.status);
+    const collected = await kitchen.eval(`(async () => { const { Stock } = await import("/stock.js?e2e"); return Stock.availability("roast-veg")?.code ?? null; })()`);
+    check(collected === "collected", "a lot handed over at the door can't be claimed again tonight", collected);
+
+    // At the receiver's door: the record is checked and signed with the receiver's own key.
+    const arrive = async (page, record) => {
+      await page.eval(`document.querySelector("#arrive-result").textContent = ""; document.querySelector("#arrive-record").value = ${JSON.stringify(JSON.stringify(record))}`);
+      await page.click("Check the record");
+      await page.until(`document.querySelector("#arrive-result").textContent !== ""`);
+      return page.eval(`document.querySelector("#arrive-result").textContent`);
+    };
+    const misdelivered = await arrive(pantry, reading.record);
+    check(/Not ours to sign/.test(misdelivered) && /going to/.test(misdelivered), "the fridge won't sign for a run going to the shelter", misdelivered);
+    const seen = await arrive(shelter, reading.record);
+    check(/You can sign received/.test(seen) && /63 °C/.test(seen), "the shelter checks the driver's record and its readings", seen);
+    await shelter.eval(`document.querySelector("#arrive-result").textContent = ""`);
+    await shelter.click("Sign received");
+    await shelter.until(`document.querySelector("#arrive-result").textContent !== ""`);
+    const signed = JSON.parse(await shelter.eval(`document.querySelector("#arrive-signed").value || "null"`));
+    check(signed?.at(-1)?.event === "received" && signed.at(-1).data?.site === ORIGIN.shelter, "the shelter signs received with its own key", signed?.at(-1));
+    check(/already ended: received/.test(await arrive(shelter, signed)), "a received run can't be signed again");
 
     check(browser.errors.length === 0, "no page threw an uncaught error", browser.errors);
   } catch (error) {

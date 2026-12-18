@@ -95,3 +95,18 @@ test("a gone lot stays gone for the round, takes its halves or whole with it, an
   clock += 60000;
   assert.notEqual(Library.availability(lot)?.code, "gone", "a new round starts with nothing gone");
 });
+
+test("a lot handed over at the door stays out for the round, even after its pickup time", () => {
+  const index = 4100;
+  clock = index * ROUND + (PLAN.round_minutes - 1) * 60000;
+  const lot = LENT.find((id) => !Library.CATALOG.items[id].part_of && Library.itemIds().some((h) => Library.CATALOG.items[h].part_of === id) && !Library.availability(id));
+  const [half] = Library.itemIds().filter((id) => Library.CATALOG.items[id].part_of === lot);
+  assert.equal(Stock.collect(lot).ok, true);
+  assert.equal(Library.availability(lot).code, "collected");
+  assert.equal(Library.availability(half).code, "collected", "its halves left with it");
+  assert.equal(Library.checkCheckout({ item_id: lot }).code, "collected");
+  assert.equal(Stock.withdraw(lot, "eaten").code, "collected", "a collected lot can't be marked gone");
+  clock += 60000;
+  assert.equal(Library.availability(lot)?.code ?? null, Stock.availability(lot)?.code ?? null);
+  assert.notEqual(Library.availability(lot)?.code, "collected", "a new round starts fresh");
+});

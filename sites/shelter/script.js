@@ -76,6 +76,17 @@ export class App {
     App.showExpected();
     setInterval(App.showExpected, 30000);
     document.getElementById("check-form")?.addEventListener("submit", App.onCheck);
+    const why = document.getElementById("refuse-why");
+    for (const reason of Intake.REFUSE_REASONS) {
+      const option = document.createElement("option");
+      option.value = reason;
+      option.textContent = reason.replaceAll("_", " ");
+      why?.append(option);
+    }
+    document.getElementById("arrive-form")?.addEventListener("submit", App.onArrive);
+    document.getElementById("receive-button")?.addEventListener("click", () => App.signArrival("received"));
+    document.getElementById("refuse-button")?.addEventListener("click", () => App.signArrival("refused"));
+    document.getElementById("arrive-copy")?.addEventListener("click", () => navigator.clipboard?.writeText(document.getElementById("arrive-signed").value).catch(() => {}));
   }
 
   /**
@@ -110,6 +121,96 @@ export class App {
     const check = await Intake.checkTicket(ticket);
     const where = check.kitchen ? ` Key from ${new URL("agent-manifest.json", check.kitchen.site).href}.` : "";
     App.show(box, `${check.state}: ${check.detail}${where}`, !check.ok);
+  }
+
+  /**
+   * The record pasted at the door, or null after saying why it isn't one.
+   *
+   * :return: The chain, or null.
+   */
+  static arrivalRecord() {
+    try {
+      const chain = JSON.parse(document.getElementById("arrive-record").value);
+      return Array.isArray(chain) ? chain : [chain];
+    } catch {
+      App.show(document.getElementById("arrive-result"), "That is not JSON. Paste the whole record from the driver's phone.", true);
+      return null;
+    }
+  }
+
+  /**
+   * Check a driver's record at the door and say what this site may sign.
+   *
+   * :param event: The form's submit event.
+   * :return: A promise that settles when the verdict is shown.
+   */
+  static async onArrive(event) {
+    event.preventDefault();
+    const box = document.getElementById("arrive-result");
+    App.enableArrival(false, false);
+    const chain = App.arrivalRecord();
+    if (!chain) {
+      return;
+    }
+    const seen = await Intake.checkArrival(chain);
+    if (!seen.ok) {
+      App.show(box, `Not ours to sign: ${seen.reason}`, true);
+      return;
+    }
+    const portions = seen.portions_left ?? seen.portions;
+    const readings = seen.readings.length ? ` Readings: ${seen.readings.map((r) => `${r.temp_c} °C (${r.source})`).join(", ")}.` : "";
+    const verdict = seen.can_receive ? "You can sign received, or refuse with a reason." : `Refuse only: ${seen.refuse_because.replaceAll("_", " ")}.`;
+    App.show(box, `${seen.item_id} from ${seen.kitchen}${portions ? `, ${portions} portions` : ""}, safe until ${seen.due_at}.${readings} ${seen.warnings.join(" ")} ${verdict}`, !seen.can_receive);
+    if (!seen.can_receive) {
+      document.getElementById("refuse-why").value = seen.refuse_because;
+    }
+    App.enableArrival(seen.can_receive, true);
+  }
+
+  /**
+   * Sign received or refused on the pasted record with this site's own key.
+   *
+   * :param event: "received" or "refused".
+   * :return: A promise that settles when the signed record is shown.
+   */
+  static async signArrival(event) {
+    const box = document.getElementById("arrive-result");
+    const chain = App.arrivalRecord();
+    if (!chain) {
+      return;
+    }
+    const reason = document.getElementById("refuse-why").value;
+    if (event === "refused" && !reason) {
+      App.show(box, "Choose why you refuse first.", true);
+      return;
+    }
+    const done = await Intake.signArrival(chain, event, reason);
+    if (!done.ok) {
+      App.show(box, `Not signed: ${done.reason}`, true);
+      return;
+    }
+    document.getElementById("arrive-signed").value = JSON.stringify(done.chain);
+    App.enableArrival(false, false);
+    App.page.version += 1;
+    App.showExpected();
+    App.show(box, event === "received" ? `Signed received${done.portions ? `: ${done.portions} portions` : ""}. Copy the signed record for the driver.` : `Signed refused: ${reason.replaceAll("_", " ")}. The run ends here, and the record says why.`, false);
+  }
+
+  /**
+   * Turn the receive and refuse buttons on or off.
+   *
+   * :param receive: Whether received may be signed.
+   * :param refuse: Whether refused may be signed.
+   */
+  static enableArrival(receive, refuse) {
+    const on = (id, yes) => {
+      const button = document.getElementById(id);
+      if (button) {
+        button.disabled = !yes;
+      }
+    };
+    on("receive-button", receive);
+    on("refuse-button", refuse);
   }
 
   /**

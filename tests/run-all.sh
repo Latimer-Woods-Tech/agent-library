@@ -15,7 +15,7 @@ for f in library.js stock.js requests.js script.js site-actions.js site.js bridg
   cmp "sites/kitchen/$f" "sites/bakery/$f" || { echo "sites/kitchen/$f and sites/bakery/$f differ"; exit 1; }
 done
 # The fridge is a second receiver: only its intake-config.js, page, styles and network differ.
-for f in intake.js script.js site-actions.js site.js slips.js tests/agentified.test.mjs; do
+for f in intake.js script.js site-actions.js site.js slips.js tests/agentified.test.mjs tests/arrival.test.mjs; do
   cmp "sites/shelter/$f" "sites/pantry/$f" || { echo "sites/shelter/$f and sites/pantry/$f differ"; exit 1; }
 done
 # Every food-rescue site carries the same chain-of-custody code and its tests.

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Eastside Community Fridge: take food (food rescue demo)</title>
-  <meta name="description" content="A fictional community fridge's front desk: take surplus food from partner kitchens as signed, time-boxed pickup tickets that any volunteer driver can carry.">
+  <meta name="description" content="A fictional community fridge's front desk: take surplus food from partner kitchens as signed, time-boxed pickup tickets that only the driver who took the run can collect.">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="script.js"></script>
   <script type="module" src="site.js"></script>
@@ -53,6 +53,25 @@
         <button type="submit">Check ticket</button>
       </form>
       <p id="check-result" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section aria-labelledby="arrive-h">
+      <h2 id="arrive-h">A delivery at our door: receive or refuse</h2>
+      <p class="note">Paste the record from the driver's phone. The fridge checks every signature, that the run was for this site, the safe-until time and the readings against this demo's rule (not food-safety advice: chilled at 5 °C or below, hot at 57 °C or above). Then this browser signs received or refused with its own key, so the kitchen and the driver can both see how the run ended.</p>
+      <form id="arrive-form">
+        <label for="arrive-record">The driver's record (JSON)</label>
+        <textarea id="arrive-record" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+        <button type="submit">Check the record</button>
+      </form>
+      <p id="arrive-result" role="status" aria-live="polite" hidden></p>
+      <div class="row">
+        <button type="button" id="receive-button" disabled>Sign received</button>
+        <div><label for="refuse-why">Why we refuse</label><select id="refuse-why"><option value="">Choose a reason</option></select></div>
+        <button type="button" id="refuse-button" disabled>Sign refused</button>
+      </div>
+      <label for="arrive-signed">The signed record, for the driver and the kitchen</label>
+      <textarea id="arrive-signed" rows="3" readonly spellcheck="false"></textarea>
+      <button type="button" id="arrive-copy">Copy the signed record</button>
     </section>
 
     <section id="assistant" class="assistant" aria-labelledby="assistant-heading">

@@ -203,7 +203,12 @@ export class Requests {
     // A browser that can't sign (no Ed25519) still offers the ticket, without a chain.
     let chain = null;
     try {
-      chain = await Custody.append([claimed.slip], "offered", { to: args.from }, await Custody.deviceKey(Requests.keyStore));
+      // The kind and portions go in the signed offer, so the receiver can apply the
+      // temperature rule and count what arrives without asking the donor's site.
+      const offered = Library.CATALOG.items[claimed.slip.item_id];
+      const kind = (offered?.tags ?? []).filter((tag) => RULES.takes.includes(tag));
+      const portions = offered?.preview?.portions;
+      chain = await Custody.append([claimed.slip], "offered", { to: args.from, kind: kind, ...(Number.isInteger(portions) ? { portions: portions } : {}) }, await Custody.deviceKey(Requests.keyStore));
     } catch {
       chain = null;
     }

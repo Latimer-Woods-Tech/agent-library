@@ -537,7 +537,7 @@ class AgentifiedSiteTest {
     assert.equal(kept.pickup_link, "https://kitchen.agentlibrary.example/");
     assert.equal(kept.minutes_left, 115);
     assert.equal(kept.ticket.signature, ticket.signature);
-    assert.match(kept.note, /Any volunteer driver/);
+    assert.match(kept.note, /only to the phone that accepted the run/);
     const state = await AgentifiedSiteTest.readState(registry);
     assert.deepEqual(state.expected, [{
       kitchen: "Juniper Row Kitchen",

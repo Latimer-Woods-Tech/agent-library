@@ -8,7 +8,8 @@
 // same "ready at 21:10" the kitchen does, and a test replays the same night.
 //
 // A lot that no longer exists (eaten, dropped, spoiled) is withdrawn by the donor: it stays
-// gone until the lot turns up again in a later round. Gone lots are kept in the donor's own
+// gone until the lot turns up again in a later round. A lot handed over at the door is out
+// for the round too, so it can't be claimed again once its ticket's pickup time has passed. Gone lots are kept in the donor's own
 // storage. Shared byte for byte by the donor sites. No DOM code.
 import { CATALOG_STOCK } from "./catalog.js";
 import { Library } from "./library.js";
@@ -111,6 +112,9 @@ export class Stock {
     const gone = Stock.gone();
     const halfGone = Object.keys(gone).find((id) => id !== lot && Library.lotOf(id) === lot);
     const which = gone[itemId] ? itemId : gone[lot] ? lot : itemId === lot ? halfGone : null;
+    if (which && gone[which].reason === "collected") {
+      return { code: "collected", reason: `${item.title} was collected tonight. Ask for something else.` };
+    }
     if (which) {
       return { code: "gone", reason: `${item.title} is gone (${gone[which].reason}). Ask for something else.` };
     }
@@ -138,6 +142,31 @@ export class Stock {
     if (!RULES.gone_reasons.includes(reason)) {
       return { ok: false, code: "bad_reason", reason: `Say why with one of: ${RULES.gone_reasons.join(", ")}.` };
     }
+    if (Stock.availability(itemId)?.code === "collected") {
+      return { ok: false, code: "collected", reason: `${Library.CATALOG.items[itemId].title} was already collected tonight.` };
+    }
+    return Stock.mark(itemId, reason);
+  }
+
+  /**
+   * Take a lot out for the round because it left at the door. The door calls this after a
+   * collection it accepted.
+   *
+   * :param itemId: The item id collected.
+   * :return: {ok: true, item_id, reason: "collected"}.
+   */
+  static collect(itemId) {
+    return Stock.mark(itemId, "collected");
+  }
+
+  /**
+   * Record a lot as out for this round.
+   *
+   * :param itemId: An item id in the catalog.
+   * :param reason: Why.
+   * :return: {ok: true, item_id, reason}.
+   */
+  static mark(itemId, reason) {
     const lots = { ...Stock.gone(), [itemId]: { reason: reason, at: new Date(Library.now()).toISOString() } };
     try {
       Library.store().setItem(Stock.GONE_KEY, JSON.stringify({ round: Stock.round().index, lots: lots }));

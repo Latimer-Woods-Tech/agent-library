@@ -125,3 +125,9 @@ body > dialog button { margin-right: 8px; }
 #check-form button { justify-self:start; }
 
 #expected-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
+#arrive-form { display:grid; gap:6px; }
+#arrive-form button { justify-self:start; }
+#arrive-record, #arrive-signed { width:100%; font-family:ui-monospace, monospace; font-size:0.9em; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:8px 0; }
+.row > * { flex:1 1 10rem; }
+.row button { flex:0 0 auto; }

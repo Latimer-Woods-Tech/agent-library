@@ -5,8 +5,12 @@
 // The shelter takes nothing on trust. A partner kitchen releases a surplus lot as a pickup
 // ticket, signed with the kitchen's own key; the shelter checks the signature against the
 // key the kitchen publishes in its agent-manifest.json, then applies its own rules before it
-// expects the delivery. The ticket is a bearer ticket: whichever volunteer driver carries it
-// can make the run, so the shelter never needs the driver's name.
+// expects the delivery. The ticket names no one, so the shelter never needs the driver's name.
+//
+// At the shelter's own door the driver shows the custody record. The shelter checks every
+// link, that the run is coming here, the ticket's own signature, the safe-until time and the
+// demo's temperature rule, then signs "received" or "refused" with its own device key.
+import { Custody } from "./custody.js";
 import { CONFIG } from "./intake-config.js";
 import { Slips } from "./slips.js";
 
@@ -27,6 +31,15 @@ export class Intake {
   static KEY = CONFIG.storage_key;
 
   static storage = null;
+
+  // Why a receiver may refuse a delivery. Fixed words, so no name or story is signed.
+  static REFUSE_REASONS = ["too_warm", "too_cold", "past_safe_until", "damaged", "no_room", "not_expected", "other"];
+
+  // This site's own origin: deliveries must be on their way here. Tests set it.
+  static origin = globalThis.location?.origin ?? null;
+
+  // This site's own device key, which signs what arrives at its door.
+  static keyStore = globalThis.indexedDB ? Custody.browserKeyStore("receiver") : Custody.memoryKeyStore();
 
   /**
    * The clock, replaceable in tests.
@@ -169,7 +182,95 @@ export class Intake {
       minutes_left: minutesLeft,
       pickup_by: check.pickup_by,
       pickup_link: kitchen.site,
-      note: "Any volunteer driver can carry this ticket. The kitchen hands the lot to whoever shows it.",
+      note: "Give this ticket to the driver page. The kitchen hands the lot only to the phone that accepted the run, once.",
     };
+  }
+
+  /**
+   * Check a custody record the driver shows at this site's door, without signing anything.
+   *
+   * :param chain: The record: the kitchen's ticket, then the signed links.
+   * :return: A promise of {ok: true, item_id, kitchen, state, kind, portions, portions_left,
+   *     readings, can_receive, refuse_because, warnings} or {ok: false, code, reason}.
+   */
+  static async checkArrival(chain) {
+    Custody.now = Intake.now;
+    const custody = await Custody.verify(chain);
+    if (!custody.ok) {
+      return { ok: false, code: custody.code, reason: custody.reason };
+    }
+    if (Custody.RULES.final.includes(custody.state)) {
+      return { ok: false, code: "run_ended", reason: `This run already ended: ${custody.state}${custody.ended?.reason ? ` (${custody.ended.reason})` : ""}.` };
+    }
+    if (custody.destination !== Intake.origin) {
+      return { ok: false, code: "wrong_destination", reason: `This run is going to ${custody.destination}, not ${Intake.NAME}.` };
+    }
+    if (custody.state === "accepted") {
+      return { ok: false, code: "not_picked_up", reason: "The record has no pickup at the kitchen's door yet." };
+    }
+    const ticket = await Intake.checkTicket(chain[0]);
+    if (!ticket.ok && ticket.state !== "past_safe_time") {
+      return { ok: false, code: ticket.state, reason: ticket.detail };
+    }
+    const temperature = custody.kind ? Custody.temperatureOk(custody.kind, custody.readings) : { ok: true };
+    const refuseBecause = ticket.state === "past_safe_time" ? "past_safe_until" : !temperature.ok ? (custody.kind.includes("cold") ? "too_warm" : "too_cold") : null;
+    const warnings = [];
+    if (!temperature.ok) {
+      warnings.push(temperature.reason);
+    }
+    if (!custody.kind) {
+      warnings.push("The kitchen didn't sign what kind of food this is: check the readings by eye.");
+    }
+    if (!custody.readings.length) {
+      warnings.push("No temperature readings on the way.");
+    }
+    if (custody.readings.some((r) => r.source === "manual")) {
+      warnings.push("Readings typed on the driver's phone are manual: the record proves who typed them, not the temperature.");
+    }
+    return {
+      ok: true,
+      item_id: chain[0].item_id,
+      kitchen: ticket.kitchen.label,
+      state: custody.state,
+      due_at: chain[0].due_at,
+      kind: custody.kind,
+      portions: custody.portions,
+      portions_left: custody.portions_left,
+      readings: custody.readings,
+      can_receive: !refuseBecause,
+      refuse_because: refuseBecause,
+      warnings: warnings,
+    };
+  }
+
+  /**
+   * Sign the end of a run at this site's door: "received", or "refused" with a fixed reason.
+   * Food past its safe-until time, or that broke the temperature rule, can only be refused.
+   *
+   * :param chain: The record the driver showed.
+   * :param event: "received" or "refused".
+   * :param reason: For "refused", one of REFUSE_REASONS.
+   * :return: A promise of {ok: true, event, chain, portions} or {ok: false, code, reason}.
+   */
+  static async signArrival(chain, event, reason) {
+    const arrival = await Intake.checkArrival(chain);
+    if (!arrival.ok) {
+      return arrival;
+    }
+    if (event === "received" && !arrival.can_receive) {
+      return { ok: false, code: arrival.refuse_because, reason: `This lot can only be refused (${arrival.refuse_because}). ${arrival.warnings.join(" ")}`.trim() };
+    }
+    if (event === "refused" && !Intake.REFUSE_REASONS.includes(reason)) {
+      return { ok: false, code: "bad_reason", reason: `Say why with one of: ${Intake.REFUSE_REASONS.join(", ")}.` };
+    }
+    if (event !== "received" && event !== "refused") {
+      return { ok: false, code: "bad_request", reason: "Sign received or refused." };
+    }
+    const portions = arrival.portions_left ?? arrival.portions;
+    const data = event === "received" ? { site: Intake.origin, ...(portions ? { portions: portions } : {}) } : { site: Intake.origin, reason: reason };
+    const signed = await Custody.append(chain, event, data, await Custody.deviceKey(Intake.keyStore));
+    // The lot is here (or turned away), so it's no longer expected.
+    Intake.store().setItem(Intake.KEY, JSON.stringify(Intake.expected().filter((k) => k.ticket.slip_id !== chain[0].slip_id)));
+    return { ok: true, event: event, chain: signed, portions: event === "received" ? portions ?? null : null };
   }
 }

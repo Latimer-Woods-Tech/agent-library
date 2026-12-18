@@ -51,7 +51,7 @@ Food is physical. A lot sits in one place, and the donor's door is the only way 
 | Change the record (times, temperatures, route) | Stopped | Each link names the hash of the one before and is signed, so any edit, reordering or removed link breaks the chain. | Built (`custody.js` verify) |
 | Turn up for a lot that's gone | Stopped | The donor marks a lot gone (eaten, dropped, spoiled, given away). Its offers get a signed "withdrawn" link, the receiver sees it with the lots that still fit, and the door refuses it (`withdrawn`). | Built |
 | A lot is lost or short on the way | Recorded | The driver's phone signs "lost" (the run ends) or "short" with the portions still good, from fixed reasons, before arriving. The count can only go down. | Built |
-| A receiver denies it got the food | Stopped | Its signed "received" link is the proof. | Being built |
+| A receiver denies it got the food | Stopped | Its signed "received" link is the proof. It signs only after checking the whole record, that the run was for it, the safe-until time and the readings. | Built: the shelter and fridge pages |
 | A driver keeps or resells the food | Detected, not stopped | No "received" link by the safe-until time. The chain names the device, and both organizations see it. | Being built |
 | A false manual temperature reading | Not stopped | Readings are labelled manual or sensor. A sensor with its own signing key would close most of this gap. | Labels being built |
 | Driver and receiver collude | Not stopped | An audit trail only, as with paper today. | n/a |

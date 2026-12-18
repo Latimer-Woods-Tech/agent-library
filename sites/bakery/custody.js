@@ -219,8 +219,8 @@ export class Custody {
    * :param chain: The ticket, then links.
    * :param options: donorKey (the donor's own device key, public_x, when the donor checks
    *     its own offer at its door).
-   * :return: A promise of {ok: true, state, destination, driver_key, offered_to, last_at,
-   *     readings, portions_left (after a "short" link, else null), ended (the final link's
+   * :return: A promise of {ok: true, state, destination, driver_key, offered_to, kind and
+   *     portions (from the donor's signed offer, else null), last_at, readings, portions_left (after a "short" link, else null), ended (the final link's
    *     data, else null)} or {ok: false, code, at_link, reason}.
    */
   static async verify(chain, options = {}) {
@@ -239,6 +239,7 @@ export class Custody {
     let driverKey = null;
     let offeredTo = null;
     let offerKey = null;
+    let offer = null;
     let destination = null;
     const readings = [];
     let portionsLeft = null;
@@ -270,6 +271,7 @@ export class Custody {
         }
         offeredTo = link.data.to;
         offerKey = link.key;
+        offer = link.data;
       }
       if (link.event === "withdrawn") {
         if (typeof link.data?.reason !== "string" || !link.data.reason) {
@@ -323,7 +325,7 @@ export class Custody {
       previous = link.event;
       lastAt = at;
     }
-    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings, portions_left: portionsLeft, ended: RULES.final.includes(previous) ? chain[chain.length - 1].data : null };
+    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, kind: Array.isArray(offer?.kind) ? offer.kind : null, portions: Number.isInteger(offer?.portions) ? offer.portions : null, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings, portions_left: portionsLeft, ended: RULES.final.includes(previous) ? chain[chain.length - 1].data : null };
   }
 
   /**

@@ -70,6 +70,7 @@ class ShelfPage {
       } catch {
         // Storage blocked: the record lasts until the page closes, as the tickets do.
       }
+      Stock.collect(result.item_id);
       return { ok: true, title: opened.title, item_id: result.item_id, destination: result.destination };
     }
     return result;
