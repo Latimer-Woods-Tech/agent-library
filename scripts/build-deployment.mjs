@@ -1,10 +1,10 @@
-// Builds the eight Agent Library sites (library desk, two shelves, and the food-rescue landing page,
-// kitchen, bakery, shelter and fridge) for their public HTTPS origins, in a new folder, without
-// touching sites/. Modelled on the agentic-web repo's examples/build_marrow_point_deployment.mjs.
+// Builds the nine Agent Library sites (library desk, two shelves, and the food-rescue landing page,
+// kitchen, bakery, shelter, pantry and driver) for their public HTTPS origins, in a new folder,
+// without touching sites/. Modelled on the agentic-web repo's examples/build_marrow_point_deployment.mjs.
 // Run from the repo root (Node.js 22 or newer):
 //   node scripts/build-deployment.mjs <new-output-directory> --skill <agentify-website skill dir>
 //        --home <host> --desk <host> --mimir <host> --reference <host> --kitchen <host> --bakery <host>
-//        --shelter <host> --pantry <host> [--from YYYY-MM-DD] [--days N] [--scheme http]
+//        --shelter <host> --pantry <host> --driver <host> [--from YYYY-MM-DD] [--days N] [--scheme http]
 //
 // --scheme http builds for http://127.0.0.1:<port> hosts, so the conformance check and the
 // browser end-to-end test can run every site on its own local origin before a deploy.
@@ -31,6 +31,8 @@ const sites = [
   { id: "bakery", network: "bakery_rescue", placeholder: "https://bakery.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "bakery_rescue.hocon", "bridge/borrow-window.js"] },
   { id: "shelter", network: "shelter_intake", placeholder: "https://shelter.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelter_intake.hocon", "links.json", "intake-config.js"] },
   { id: "pantry", network: "pantry_intake", placeholder: "https://pantry.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "pantry_intake.hocon", "links.json", "intake-config.js"] },
+  // The driver's phone page: plain HTML and the custody record, no agent.
+  { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html"] },
 ];
 
 // The sites that sign tickets with their own key; gen-demo-keys re-signs them for the real origin.

@@ -1,0 +1,268 @@
+// The driver's phone page. A volunteer driver takes a run from a receiver's record, signs
+// each step with this phone's own key, and shows the record at each door. The phone's key is
+// Ed25519 in IndexedDB and can't be exported, so a copied record can't sign the next step:
+// at the donor's door it can't answer the one-time code.
+//
+// No location is ever taken: a checkpoint is a temperature the driver types. No names: the
+// record names sites and this phone's public key, never a person. Nothing leaves the phone
+// unless the driver copies the record.
+import { Custody } from "./custody.js";
+
+/**
+ * The run this phone is on, kept in this browser, and the steps the driver signs.
+ */
+export class DriverRun {
+  static KEY = "rescue-driver-run:v1";
+
+  /**
+   * Where this phone's key lives: IndexedDB in a browser, memory elsewhere.
+   */
+  static keyStore = globalThis.indexedDB ? Custody.browserKeyStore("driver") : Custody.memoryKeyStore();
+
+  /**
+   * Storage for the run: this browser's localStorage, or memory when it is blocked.
+   */
+  static storage = null;
+
+  static store() {
+    if (!DriverRun.storage) {
+      try {
+        globalThis.localStorage.getItem(DriverRun.KEY);
+        DriverRun.storage = globalThis.localStorage;
+      } catch {
+        const values = new Map();
+        DriverRun.storage = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, String(v)), removeItem: (k) => values.delete(k) };
+      }
+    }
+    return DriverRun.storage;
+  }
+
+  /**
+   * The current run's record, or null.
+   *
+   * :return: The chain.
+   */
+  static current() {
+    try {
+      const saved = JSON.parse(DriverRun.store().getItem(DriverRun.KEY) || "null");
+      return Array.isArray(saved) ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+
+  static save(chain) {
+    try {
+      DriverRun.store().setItem(DriverRun.KEY, JSON.stringify(chain));
+    } catch {
+      // Storage blocked: the run lasts until the page closes.
+    }
+  }
+
+  /**
+   * What a record says, checked: where the food is from and going, and the step it's at.
+   *
+   * :param chain: The record.
+   * :return: A promise of {ok: true, lot, from, to, safe_until, state, mine} or the refusal.
+   */
+  static async describe(chain) {
+    const result = await Custody.verify(chain);
+    if (!result.ok) {
+      return result;
+    }
+    const key = await Custody.deviceKey(DriverRun.keyStore);
+    return {
+      ok: true,
+      lot: chain[0].item_id,
+      from: chain[0].issuer_origin,
+      to: result.destination ?? result.offered_to,
+      safe_until: chain[0].due_at,
+      pickup_by: chain[0].pickup_by ?? null,
+      state: result.state,
+      mine: result.driver_key === key.public_x,
+    };
+  }
+
+  /**
+   * Take a run: check the record a receiver gives, then sign "accepted" with this phone.
+   *
+   * :param text: The record as JSON text.
+   * :param to: The receiver's site, for a ticket that wasn't offered to one.
+   * :return: A promise of describe()'s answer for the accepted run, or the refusal.
+   */
+  static async accept(text, to) {
+    let chain = null;
+    try {
+      chain = JSON.parse(text);
+    } catch {
+      return { ok: false, code: "bad_chain", reason: "That isn't a run record. Copy the whole record from the receiver's page." };
+    }
+    // A bare ticket is a record with nothing after it yet.
+    if (chain && !Array.isArray(chain) && typeof chain.slip_id === "string") {
+      chain = [chain];
+    }
+    const before = await Custody.verify(chain);
+    if (!before.ok) {
+      return before;
+    }
+    if (before.state !== "ticket" && before.state !== "offered") {
+      return { ok: false, code: "taken", reason: "Another phone has already accepted this run." };
+    }
+    if (Date.parse(chain[0].due_at) <= Custody.now()) {
+      return { ok: false, code: "past_safe_until", reason: `This food was safe until ${chain[0].due_at}. Don't take the run.` };
+    }
+    const data = before.offered_to ? {} : { to: to };
+    if (!before.offered_to && !/^https?:\/\/[^/]+$/.test(String(to))) {
+      return { ok: false, code: "no_destination", reason: "This ticket wasn't offered to a receiver. Enter the receiver's site (for example https://shelter.ijustus.com)." };
+    }
+    return DriverRun.sign(chain, "accepted", data);
+  }
+
+  /**
+   * Sign the next step of the current run with this phone's key.
+   *
+   * :param chain: The record so far.
+   * :param event: "accepted", "picked_up", "checkpoint" or "rerouted".
+   * :param data: The step's facts.
+   * :return: A promise of describe()'s answer, or the refusal.
+   */
+  static async sign(chain, event, data) {
+    const key = await Custody.deviceKey(DriverRun.keyStore);
+    const next = await Custody.append(chain, event, data, key);
+    const checked = await DriverRun.describe(next);
+    if (!checked.ok) {
+      return checked;
+    }
+    DriverRun.save(next);
+    return { ...checked, record: next };
+  }
+
+  /**
+   * At the donor's door: sign the code the door shows.
+   *
+   * :param code: The door's one-time code.
+   * :return: A promise of the run, or the refusal.
+   */
+  static async pickUp(code) {
+    const chain = DriverRun.current();
+    if (!chain) {
+      return { ok: false, code: "no_run", reason: "Take a run first." };
+    }
+    if (!/^[A-Za-z0-9_-]{16,}$/.test(String(code).trim())) {
+      return { ok: false, code: "bad_code", reason: "Type the code exactly as the door shows it." };
+    }
+    // A wrong code can be signed again: replace an earlier pickup rather than adding a second.
+    const base = chain[chain.length - 1].event === "picked_up" ? chain.slice(0, -1) : chain;
+    return DriverRun.sign(base, "picked_up", { challenge: String(code).trim() });
+  }
+
+  /**
+   * On the way: a temperature reading the driver types (this demo's rule, not food-safety
+   * advice). No location.
+   *
+   * :param tempC: Degrees Celsius.
+   * :return: A promise of the run, or the refusal.
+   */
+  static async reading(tempC) {
+    const chain = DriverRun.current();
+    const t = Number(tempC);
+    if (!chain) {
+      return { ok: false, code: "no_run", reason: "Take a run first." };
+    }
+    if (String(tempC).trim() === "" || !Number.isFinite(t) || t < -30 || t > 100) {
+      return { ok: false, code: "bad_reading", reason: "Type the temperature in °C, for example 4 or 63." };
+    }
+    return DriverRun.sign(chain, "checkpoint", { temp_c: t, source: "manual" });
+  }
+
+  /**
+   * Take the food somewhere else when the receiver can't take it.
+   *
+   * :param to: The new receiver's site.
+   * :param reason: Why, in a few words.
+   * :return: A promise of the run, or the refusal.
+   */
+  static async reroute(to, reason) {
+    const chain = DriverRun.current();
+    if (!chain) {
+      return { ok: false, code: "no_run", reason: "Take a run first." };
+    }
+    if (!/^https?:\/\/[^/]+$/.test(String(to))) {
+      return { ok: false, code: "no_destination", reason: "Enter the new receiver's site, for example https://pantry.ijustus.com." };
+    }
+    return DriverRun.sign(chain, "rerouted", { to: to, reason: String(reason ?? "").slice(0, 80) });
+  }
+
+  /**
+   * End this run on this phone. The record stays wherever it was copied.
+   */
+  static clear() {
+    try {
+      DriverRun.store().removeItem(DriverRun.KEY);
+    } catch {
+      // Nothing kept.
+    }
+  }
+}
+
+/**
+ * The page: buttons for each step, and the record to show at each door.
+ */
+class App {
+  static start() {
+    App.on("accept-button", () => DriverRun.accept(App.value("accept-record"), App.value("accept-to").trim()));
+    App.on("pickup-button", () => DriverRun.pickUp(App.value("pickup-code")));
+    App.on("reading-button", () => DriverRun.reading(App.value("reading-temp")));
+    App.on("reroute-button", () => DriverRun.reroute(App.value("reroute-to").trim(), App.value("reroute-why")));
+    App.on("copy-button", async () => {
+      try {
+        await navigator.clipboard.writeText(App.value("record"));
+        return { ok: true, copied: true };
+      } catch {
+        return { ok: false, reason: "Couldn't copy. Select the record and copy it yourself." };
+      }
+    });
+    App.on("clear-button", async () => {
+      DriverRun.clear();
+      return { ok: true, cleared: true };
+    });
+    App.show({ ok: true });
+  }
+
+  static value(id) {
+    return document.getElementById(id)?.value ?? "";
+  }
+
+  static on(id, action) {
+    document.getElementById(id)?.addEventListener("click", async () => App.show(await action()));
+  }
+
+  /**
+   * Show the run and what the last step did.
+   *
+   * :param result: The last step's answer.
+   */
+  static async show(result) {
+    const chain = DriverRun.current();
+    const run = chain ? await DriverRun.describe(chain) : null;
+    const status = document.getElementById("run-status");
+    status.classList.toggle("bad", !result.ok);
+    if (!result.ok) {
+      status.textContent = `Not done: ${result.reason}`;
+    } else if (result.copied) {
+      status.textContent = "Record copied. Paste it at the door.";
+    } else if (!run) {
+      status.textContent = "No run on this phone. Paste a record from a receiver to take one.";
+    } else if (!run.ok) {
+      status.textContent = `This phone's record doesn't check: ${run.reason}`;
+    } else {
+      const steps = { offered: "offered", accepted: "accepted: go to the donor", picked_up: "picked up: on the way", checkpoint: "on the way", rerouted: "rerouted", received: "received", refused: "refused" };
+      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}.`;
+    }
+    document.getElementById("record").value = chain ? JSON.stringify(chain) : "";
+  }
+}
+
+if (typeof window !== "undefined") {
+  App.start();
+}

@@ -24,9 +24,10 @@ for s in bakery shelter pantry; do
     cmp "sites/kitchen/$f" "sites/$s/$f" || { echo "sites/kitchen/$f and sites/$s/$f differ"; exit 1; }
   done
 done
+cmp sites/kitchen/custody.js sites/driver/custody.js || { echo "sites/kitchen/custody.js and sites/driver/custody.js differ"; exit 1; }
 cmp sites/desk/slips.js sites/shelter/slips.js || { echo "sites/desk/slips.js and sites/shelter/slips.js differ"; exit 1; }
 echo "== shared shelf files identical"
-for s in desk mimir reference kitchen bakery shelter pantry; do
+for s in desk mimir reference kitchen bakery shelter pantry driver; do
   echo "== $s"
   node --test "sites/$s/tests/*.test.mjs"
 done

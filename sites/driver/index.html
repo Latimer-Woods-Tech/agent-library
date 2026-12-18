@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IJUSTUS driver: take a run (fictional demo)</title>
+  <meta name="description" content="The volunteer driver's phone page in the IJUSTUS food-rescue demo. Take a run, sign the pickup code at the donor's door, add readings on the way, and show the signed record at each door.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+</head>
+<body>
+  <div class="banner" role="note">Demo: every organization here is fictional. No real food moves, and nothing is charged.</div>
+  <header class="top">
+    <h1>Driver</h1>
+    <p class="tag">Carry a lot from a donor's door to a receiver's. This phone signs each step with its own key, which never leaves it. No location and no names.</p>
+  </header>
+  <main>
+    <section aria-labelledby="run-h">
+      <h2 id="run-h">This run</h2>
+      <p id="run-status" role="status" aria-live="polite">Loading…</p>
+      <label for="record">The record to show at each door</label>
+      <textarea id="record" rows="4" readonly spellcheck="false"></textarea>
+      <div class="row">
+        <button type="button" id="copy-button">Copy the record</button>
+        <button type="button" id="clear-button">End this run on this phone</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="accept-h">
+      <h2 id="accept-h">1. Take a run</h2>
+      <p class="note">Paste the record the receiver's page gives you. The phone checks every signature before it signs "accepted".</p>
+      <label for="accept-record">The receiver's record</label>
+      <textarea id="accept-record" rows="4" spellcheck="false"></textarea>
+      <label for="accept-to">Receiver's site (only if the record doesn't name one)</label>
+      <input id="accept-to" placeholder="https://shelter.ijustus.com" autocomplete="off">
+      <button type="button" id="accept-button">Accept this run</button>
+    </section>
+
+    <section aria-labelledby="pickup-h">
+      <h2 id="pickup-h">2. At the donor's door</h2>
+      <p class="note">The door shows a one-time code. Type it here, then show the record. A copied record can't sign this code.</p>
+      <div class="row">
+        <div><label for="pickup-code">Door code</label><input id="pickup-code" autocomplete="off" spellcheck="false"></div>
+        <button type="button" id="pickup-button">Sign the pickup</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="way-h">
+      <h2 id="way-h">3. On the way</h2>
+      <p class="note">Add a temperature reading. This demo's rule, not food-safety advice: chilled food stays at 5 °C or below, hot food at 57 °C or above.</p>
+      <div class="row">
+        <div><label for="reading-temp">Temperature (°C)</label><input id="reading-temp" inputmode="decimal" autocomplete="off"></div>
+        <button type="button" id="reading-button">Add the reading</button>
+      </div>
+      <p class="note">If the receiver can't take it, take it somewhere else. The new receiver checks the whole record.</p>
+      <div class="row">
+        <div><label for="reroute-to">New receiver's site</label><input id="reroute-to" placeholder="https://pantry.ijustus.com" autocomplete="off"></div>
+        <div><label for="reroute-why">Why</label><input id="reroute-why" placeholder="shelter full" autocomplete="off"></div>
+        <button type="button" id="reroute-button">Reroute</button>
+      </div>
+    </section>
+  </main>
+  <footer><p>Part of the IJUSTUS food-rescue demo by Latimer + Woods Tech, LLC. MIT licensed. Every organization is fictional.</p></footer>
+</body>
+</html>

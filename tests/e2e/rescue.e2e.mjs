@@ -4,9 +4,9 @@
 // the receiver collects the signed ticket and checks it. It also tries the things that must
 // fail: a card read by another receiver, a caller the kitchen doesn't list, a tampered ticket.
 //
-// Build the local sites first, on ports 9100 to 9107 in the build's site order:
+// Build the local sites first, on ports 9100 to 9108 in the build's site order:
 //   node scripts/build-deployment.mjs <dir> --skill <skill dir> --home 127.0.0.1:9100
-//        --desk 127.0.0.1:9101 ... --pantry 127.0.0.1:9107 --scheme http
+//        --desk 127.0.0.1:9101 ... --pantry 127.0.0.1:9107 --driver 127.0.0.1:9108 --scheme http
 // Then (Node.js 22 or newer):
 //   node tests/e2e/rescue.e2e.mjs <dir> --skill <skill dir> --chrome <chromium path>
 // Chromium runs headless without its sandbox: this is a test of our pages, on our own machine.
@@ -17,7 +17,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const PORTS = { home: 9100, desk: 9101, mimir: 9102, reference: 9103, kitchen: 9104, bakery: 9105, shelter: 9106, pantry: 9107 };
+const PORTS = { home: 9100, desk: 9101, mimir: 9102, reference: 9103, kitchen: 9104, bakery: 9105, shelter: 9106, pantry: 9107, driver: 9108 };
 const ORIGIN = Object.fromEntries(Object.entries(PORTS).map(([id, port]) => [id, `http://127.0.0.1:${port}`]));
 const CDP_PORT = 9334;
 
@@ -270,10 +270,16 @@ async function main() {
     const refused = await shelter.eval(`(async () => { const { Intake } = await import("/intake.js?e2e"); const r = await Intake.checkTicket(${JSON.stringify(tampered)}); return { ok: r.ok, state: r.state, detail: r.detail }; })()`);
     check(!refused.ok, "the shelter refuses a ticket with a later safe-until time written in", refused);
 
-    // At the kitchen's door. The shelter's tab stands in for the driver's phone: it accepts
-    // the run with its own key, then signs the code the door shows.
+    // At the kitchen's door, with the driver's own phone page: it accepts the run with its own
+    // key, then signs the code the door shows.
     const chain = offers.value?.custody?.[0];
-    const driverSign = (event, data) => shelter.eval(`(async () => { const { Custody } = await import("/custody.js?e2e"); globalThis.e2eDriver ??= await Custody.newDeviceKey(); globalThis.e2eChain = await Custody.append(globalThis.e2eChain ?? ${JSON.stringify(chain)}, ${JSON.stringify(event)}, ${JSON.stringify(data)}, globalThis.e2eDriver); return globalThis.e2eChain; })()`);
+    const driver = await browser.open(`${ORIGIN.driver}/`);
+    const driverStep = async (button, fields) => {
+      await driver.eval(`document.querySelector("#run-status").textContent = ""; ${Object.entries(fields).map(([id, value]) => `document.querySelector("#${id}").value = ${JSON.stringify(value)};`).join(" ")}`);
+      await driver.click(button);
+      await driver.until(`document.querySelector("#run-status").textContent !== ""`);
+      return { status: await driver.eval(`document.querySelector("#run-status").textContent`), record: JSON.parse(await driver.eval(`document.querySelector("#record").value || "null"`)) };
+    };
     const doorCheck = async (record) => {
       await kitchen.eval(`document.querySelector("#door-chain").value = ${JSON.stringify(JSON.stringify(record))}`);
       await kitchen.eval(`document.querySelector("#door-result").textContent = ""`);
@@ -282,18 +288,20 @@ async function main() {
       return kitchen.eval(`document.querySelector("#door-result").textContent`);
     };
     check(Array.isArray(chain) && chain[1]?.event === "offered" && chain[1]?.data?.to === ORIGIN.shelter, "the offer carries a chain the kitchen signed, to the shelter", chain);
-    await driverSign("accepted", {});
+    const accepted = await driverStep("Accept this run", { "accept-record": JSON.stringify(chain) });
+    check(/Step: accepted/.test(accepted.status) && accepted.record?.at(-1)?.event === "accepted", "the driver's phone checks the record and accepts the run", accepted.status);
     await kitchen.click("Show a pickup code");
     const code = await kitchen.eval(`document.querySelector("#door-code").textContent`);
-    const picked = await driverSign("picked_up", { challenge: code });
-    const handed = await doorCheck(picked);
+    const picked = await driverStep("Sign the pickup", { "pickup-code": code });
+    const handed = await doorCheck(picked.record);
     check(/^Hand over Roasted vegetable trays/.test(handed), "the door hands over the lot to the phone that signed its code", handed);
     await kitchen.click("Show a pickup code");
-    const twice = await doorCheck(picked);
+    const twice = await doorCheck(picked.record);
     check(/Don't hand over/.test(twice) && /code this door is showing/.test(twice), "a copied record can't answer a new code", twice);
-    await shelter.eval(`globalThis.e2eChain = ${JSON.stringify(picked.slice(0, -1))}`);
-    const again = await doorCheck(await driverSign("picked_up", { challenge: await kitchen.eval(`document.querySelector("#door-code").textContent`) }));
-    check(/already been collected/.test(again), "the same lot leaves the door only once", again);
+    const again = await driverStep("Sign the pickup", { "pickup-code": await kitchen.eval(`document.querySelector("#door-code").textContent`) });
+    check(/already been collected/.test(await doorCheck(again.record)), "the same lot leaves the door only once");
+    const reading = await driverStep("Add the reading", { "reading-temp": "63" });
+    check(/Step: on the way/.test(reading.status) && reading.record?.at(-1)?.data?.temp_c === 63, "the driver's phone adds a signed reading on the way", reading.status);
 
     check(browser.errors.length === 0, "no page threw an uncaught error", browser.errors);
   } catch (error) {
