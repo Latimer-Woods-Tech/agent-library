@@ -139,6 +139,14 @@ export class App {
       const li = document.createElement("li");
       const minutes = Math.max(0, Math.floor((Date.parse(kept.ticket.due_at) - Intake.now()) / 60000));
       li.textContent = `${kept.label}: ${kept.ticket.item_id}, safe until ${kept.ticket.due_at} (${minutes} min left). Ticket ${kept.ticket.slip_id}, signature verified.`;
+      // The whole ticket, to hand to whichever driver takes the run. It names no one.
+      const fold = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Ticket for the driver";
+      const pre = document.createElement("pre");
+      pre.textContent = JSON.stringify(kept.ticket);
+      fold.append(summary, pre);
+      li.append(fold);
       list.append(li);
     }
   }

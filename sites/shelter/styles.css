@@ -123,3 +123,5 @@ body > dialog button { margin-right: 8px; }
 #check-form { display:grid; gap:6px; }
 #check-form textarea { width:100%; font-family:ui-monospace, monospace; font-size:0.9em; }
 #check-form button { justify-self:start; }
+
+#expected-list pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
