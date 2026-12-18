@@ -180,7 +180,8 @@ export class DriverRun {
    */
   static async reading(tempC) {
     const chain = DriverRun.current();
-    const t = Number(tempC);
+    // Phones type 4,5 in some languages and a typographic minus on some keyboards.
+    const t = Number(String(tempC).trim().replace(",", ".").replace("\u2212", "-"));
     if (!chain) {
       return { ok: false, code: "no_run", reason: "Take a run first." };
     }
@@ -325,6 +326,14 @@ class App {
       status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}`;
     }
     document.getElementById("record").value = chain ? JSON.stringify(chain) : "";
+    // The status sits at the top; the buttons are far below it on a phone. Screen readers
+    // hear the status, so the bar at the bottom repeats it for the eye only.
+    const toast = document.getElementById("step-toast");
+    if (toast) {
+      toast.textContent = status.textContent;
+      toast.classList.toggle("bad", !result.ok);
+      toast.hidden = false;
+    }
   }
 }
 

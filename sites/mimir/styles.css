@@ -1,4 +1,4 @@
-:root { --bg:#fbfaf7; --fg:#1d2430; --muted:#566070; --primary:#5b3f8c; --border:#d6d9de; --card:#fff; --warn:#fff3cd; }
+:root { --bg:#fbfaf7; --fg:#1d2430; --muted:#566070; --primary:#5b3f8c; --border:#767676; --card:#fff; --warn:#fff3cd; }
 * { box-sizing: border-box; }
 body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--fg); background:var(--bg); }
 .banner { background:var(--warn); color:#5c4400; padding:8px 16px; text-align:center; font-size:14px; border-bottom:1px solid #e6d28a; }
@@ -16,7 +16,7 @@ form { display:grid; gap:6px; }
 label { font-weight:600; margin-top:6px; }
 input, select, button { font:inherit; padding:10px 12px; border:1px solid var(--border); border-radius:8px; max-width:100%; }
 button { background:var(--primary); color:#fff; border-color:var(--primary); cursor:pointer; margin-top:10px; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #b9a3dc; outline-offset:2px; }
+:focus-visible { outline:3px solid #1d4ed8; outline-offset:2px; }
 [role="status"] { margin-top:12px; padding:12px; border-radius:8px; background:#eef4f9; border:1px solid #c9dcec; overflow-wrap:anywhere; }
 [role="status"].bad { background:#fdeeee; border-color:#e8b9b9; }
 .note { color:var(--muted); margin-top:0; }

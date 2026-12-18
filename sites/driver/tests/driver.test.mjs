@@ -91,6 +91,10 @@ test("readings and reroutes are checked, and steps need a run", async () => {
   for (const bad of ["", "warm", "500"]) {
     assert.equal((await DriverRun.reading(bad)).code, "bad_reading");
   }
+  await DriverRun.reading("4,5");
+  assert.equal(DriverRun.current().at(-1).data.temp_c, 4.5, "a comma decimal is a decimal");
+  await DriverRun.reading("\u221218");
+  assert.equal(DriverRun.current().at(-1).data.temp_c, -18, "a typographic minus is a minus");
   assert.equal((await DriverRun.reroute("pantry", "receiver_full")).code, "no_destination");
   assert.equal((await DriverRun.reroute("https://pantry.example", "Sam at the shelter said no")).code, "bad_reason", "fixed words only, never a name");
   const moved = await DriverRun.reroute("https://pantry.example", "receiver_full");
