@@ -1,0 +1,186 @@
+// Standing requests: the callback between a receiver and a donor, with no server. A receiver
+// (the shelter or the fridge) leaves a request card with the donor through the donor's
+// action bridge: what it takes, how many portions, how much safe time it needs and until
+// when. The donor's page and agent see which lots fit each card. When the donor offers one,
+// it claims the lot and pins the signed ticket to the card, and the receiver collects it the
+// next time it asks. The bridge stamps each card with the caller's exact origin, so a card
+// can't be left in another receiver's name. Cards hold building facts only, never names.
+//
+// Cards and offers live in the donor's own storage, beside its tickets (library.js). This
+// module has no DOM code, and the kitchen and the bakery share it byte for byte.
+import { Library } from "./library.js";
+
+// --- REQUEST RULES ---------------------------------------------------------------------
+const RULES = {
+  takes: ["hot", "cold", "shelf-stable"],
+  max_cards: 5,
+  max_portions: 500,
+  max_hours_ahead: 24,
+};
+// --- END REQUEST RULES -----------------------------------------------------------------
+
+/**
+ * Keeps the standing request cards receivers leave with this donor, and the offers on them.
+ */
+export class Requests {
+  static RULES = RULES;
+
+  static KEY = "rescue-requests:v1";
+
+  /**
+   * Read the cards still open, leaving out those past their until time.
+   *
+   * :return: The cards, oldest first.
+   */
+  static active() {
+    let saved = [];
+    try {
+      saved = JSON.parse(Library.store().getItem(Requests.KEY) || "[]");
+    } catch {
+      saved = [];
+    }
+    const nowMs = Library.now();
+    return (Array.isArray(saved) ? saved : []).filter((card) => Date.parse(card?.until) > nowMs);
+  }
+
+  /**
+   * Save the cards.
+   *
+   * :param cards: The cards to keep.
+   */
+  static save(cards) {
+    try {
+      Library.store().setItem(Requests.KEY, JSON.stringify(cards));
+    } catch {
+      // Storage full or blocked: the cards last until the page closes.
+    }
+  }
+
+  /**
+   * Leave or replace the caller's card. A receiver has one card per donor.
+   *
+   * :param args: takes, portions, min_minutes_left and until.
+   * :param from: The caller's exact origin, from the bridge, never from the arguments.
+   * :return: {ok: true, card} or {ok: false, code, reason}.
+   */
+  static leave(args, from) {
+    const takes = Array.isArray(args?.takes) ? [...new Set(args.takes)] : [];
+    const portions = args?.portions;
+    const minutes = args?.min_minutes_left ?? 0;
+    const untilMs = Date.parse(args?.until);
+    const nowMs = Library.now();
+    if (typeof from !== "string" || !/^https?:\/\/[^/]+$/.test(from)) {
+      return { ok: false, code: "no_caller", reason: `${Library.CATALOG.shelf} takes a standing request only from a receiver's own site.` };
+    }
+    if (!takes.length || takes.some((t) => !RULES.takes.includes(t))) {
+      return { ok: false, code: "bad_request", reason: `takes must list some of: ${RULES.takes.join(", ")}.` };
+    }
+    if (!Number.isInteger(portions) || portions < 1 || portions > RULES.max_portions || !Number.isInteger(minutes) || minutes < 0) {
+      return { ok: false, code: "bad_request", reason: `portions must be 1 to ${RULES.max_portions}, and min_minutes_left a whole number of minutes.` };
+    }
+    if (!(untilMs > nowMs && untilMs <= nowMs + RULES.max_hours_ahead * 3600000)) {
+      return { ok: false, code: "bad_request", reason: `until must be a time in the next ${RULES.max_hours_ahead} hours.` };
+    }
+    const others = Requests.active().filter((card) => card.from !== from);
+    if (others.length >= RULES.max_cards) {
+      return { ok: false, code: "requests_full", reason: `${Library.CATALOG.shelf} already holds ${RULES.max_cards} standing requests. Try again after one ends.` };
+    }
+    const card = { from: from, takes: takes, portions: portions, min_minutes_left: minutes, until: new Date(untilMs).toISOString(), left_at: new Date(nowMs).toISOString(), offers: [] };
+    Requests.save([...others, card]);
+    return { ok: true, card: card, note: `${Library.CATALOG.shelf} will see which lots fit until ${card.until}. Ask again for offers.` };
+  }
+
+  /**
+   * The lots that fit a card now: released, of a kind it takes, and safe for long enough.
+   * A half counts when the whole lot would be more than the card asks for.
+   *
+   * :param card: A card.
+   * :return: A list of {item_id, title, portions, part_of, due_at}.
+   */
+  static fits(card) {
+    const nowMs = Library.now();
+    const fits = [];
+    for (const id of Library.itemIds()) {
+      const item = Library.CATALOG.items[id];
+      if (item.reference_only || !item.tags?.some((tag) => card.takes.includes(tag))) {
+        continue;
+      }
+      const dueAt = Library.slots(id)[0].due_at;
+      if ((Date.parse(dueAt) - nowMs) / 60000 < card.min_minutes_left) {
+        continue;
+      }
+      fits.push({ item_id: id, title: item.title, portions: item.preview?.portions ?? null, ...(item.part_of ? { part_of: item.part_of } : {}), due_at: dueAt });
+    }
+    return fits;
+  }
+
+  /**
+   * Every open card with the lots that fit it, for the donor's own page and agent.
+   *
+   * :return: {ok: true, requests}.
+   */
+  static list() {
+    return { ok: true, shelf: Library.CATALOG.shelf, requests: Requests.active().map((card) => ({ ...card, offers: Requests.live(card), fits: Requests.fits(card) })) };
+  }
+
+  /**
+   * A card's offers whose tickets can still be collected.
+   *
+   * :param card: A card.
+   * :return: The offers.
+   */
+  static live(card) {
+    const nowMs = Library.now();
+    return (card.offers ?? []).filter((ticket) => Date.parse(ticket.due_at) > nowMs && !(Date.parse(ticket.pickup_by) <= nowMs));
+  }
+
+  /**
+   * Check an offer the way offer() would, without claiming anything.
+   *
+   * :param args: from (the card's origin), item_id and slot.
+   * :return: {ok: true, card, check} or the refusal.
+   */
+  static checkOffer(args) {
+    const card = Requests.active().find((c) => c.from === args?.from);
+    if (!card) {
+      return { ok: false, code: "no_request", reason: `No open standing request from ${args?.from}.` };
+    }
+    if (!Requests.fits(card).some((fit) => fit.item_id === args.item_id)) {
+      return { ok: false, code: "does_not_fit", reason: `That lot doesn't fit the request from ${card.from}: it takes ${card.takes.join(", ")} with at least ${card.min_minutes_left} minutes of safe time left.` };
+    }
+    const check = Library.checkCheckout({ item_id: args.item_id, slot: args.slot ?? 0 });
+    return check.ok ? { ok: true, card: card, check: check } : check;
+  }
+
+  /**
+   * Offer a lot on a card: claim it and pin the signed ticket to the card.
+   *
+   * :param args: from, item_id and slot.
+   * :return: A promise of {ok: true, offer} or the refusal.
+   */
+  static async offer(args) {
+    const check = Requests.checkOffer(args);
+    if (!check.ok) {
+      return check;
+    }
+    const claimed = await Library.checkout({ item_id: args.item_id, slot: args.slot ?? 0 });
+    if (!claimed.ok) {
+      return claimed;
+    }
+    const cards = Requests.active();
+    cards.find((c) => c.from === args.from).offers.push(claimed.slip);
+    Requests.save(cards);
+    return { ok: true, shelf: Library.CATALOG.shelf, to: args.from, offer: claimed.slip, note: "The receiver gets this ticket the next time it asks for offers. It checks the ticket against its own rules." };
+  }
+
+  /**
+   * The caller's own card and its offers, for the bridge.
+   *
+   * :param from: The caller's exact origin, from the bridge.
+   * :return: {ok: true, request, offers}.
+   */
+  static offersFor(from) {
+    const card = Requests.active().find((c) => c.from === from);
+    return { ok: true, shelf: Library.CATALOG.shelf, request: card ? { takes: card.takes, portions: card.portions, min_minutes_left: card.min_minutes_left, until: card.until } : null, offers: card ? Requests.live(card) : [] };
+  }
+}

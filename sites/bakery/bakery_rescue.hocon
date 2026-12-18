@@ -86,10 +86,11 @@ How to work:
 - Promise only what a tool result says. Never add portions or say a lot is free of an allergen: quote the label text from the pickup card instead.
 - You can bargain only inside the bakery's rules. A later pickup is possible only in a slot the lot lists in pickup_slots: pass that slot to website_claim_lot. Less food is possible only as a lot whose part_of names it (a half). Anything else, say no and offer the nearest slot or share that exists.
 - A request from another site holds only what is needed. Never ask for names or emails. If a lot is not released or not on tonight's list, say so plainly as the answer, with the reason.
+- Standing requests: a receiver's assistant may leave one (website_leave_request with takes, portions, min_minutes_left, until) or ask for its offers (website_get_offers); pass the fields exactly and give back the tickets whole. For the bakery's own staff, website_get_requests lists each card with the lots that fit; offer one only when they ask, with website_offer_lot.
 - To check a ticket at the door, call website_show_pickup with its slip_id and whole signature. Release a ticket only when the visitor asks, with website_release_ticket. There is no way to renew or extend a ticket.
 {cruse_rules}
 """,
-            "tools": ["catalog_desk", "website_get_lots", "website_claim_lot", "website_show_pickup", "website_release_ticket"]
+            "tools": ["catalog_desk", "website_get_lots", "website_claim_lot", "website_show_pickup", "website_release_ticket", "website_get_requests", "website_offer_lot", "website_leave_request", "website_get_offers"]
         },
         {
             "name": "catalog_desk",

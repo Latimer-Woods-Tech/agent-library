@@ -5,6 +5,7 @@
 // A pickup ticket is a library slip: its due_at is the lot's safe-until time.
 import { App } from "./script.js";
 import { Library } from "./library.js";
+import { Requests } from "./requests.js";
 
 /**
  * Describes the kitchen's operations as actions the agents can call.
@@ -21,6 +22,70 @@ class SiteActions {
     actions.register(SiteActions.checkoutAction());
     actions.register(SiteActions.returnAction());
     actions.register(SiteActions.openAction());
+    actions.register(SiteActions.requestsAction());
+    actions.register(SiteActions.offerAction());
+  }
+
+  /**
+   * Describe the read of the standing requests receivers left here.
+   *
+   * :return: The action definition.
+   */
+  static requestsAction() {
+    return {
+      name: "get_requests",
+      description: "Read the standing requests receivers left with this site: each card's site (from), the kinds of food it takes, portions, min_minutes_left and until, the lots that fit it now (fits) and the tickets already offered on it. Changes nothing.",
+      effect: "read",
+      inputSchema: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+      execute: SiteActions.readRequests,
+    };
+  }
+
+  /**
+   * Return the cards from the page object.
+   *
+   * :return: The cards with fits and offers.
+   */
+  static readRequests() {
+    return App.page.getRequests();
+  }
+
+  /**
+   * Describe offering a lot on a standing request: the donor's side of the callback.
+   *
+   * :return: The action definition.
+   */
+  static offerAction() {
+    return {
+      name: "offer_lot",
+      description: "Offer one lot on a standing request: claims it and pins the signed pickup ticket to that receiver's card, where its site collects it when it next asks. The browser asks the person to confirm. Use a from and an item_id from website_get_requests's fits. Returns ok true with the offered ticket, or ok false with a code (no_request, does_not_fit, lot_taken, loan_limit, slot_unavailable) and a reason.",
+      effect: "irreversible",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["from", "item_id"],
+        properties: {
+          from: { type: "string", minLength: 8, maxLength: 200, description: "The card's from origin, copied exactly." },
+          item_id: { type: "string", enum: Library.itemIds() },
+          slot: { type: "integer", minimum: 0, maximum: Math.max(...Library.itemIds().map(Library.slotsAhead)) },
+        },
+      },
+      execute: SiteActions.offerLot,
+    };
+  }
+
+  /**
+   * Offer through the page's own function, the one its Offer buttons use.
+   *
+   * :param args: The validated, confirmed from and item_id.
+   * :return: A promise of the offer or the refusal.
+   */
+  static offerLot(args) {
+    return App.page.offer(args);
   }
 
   /**
@@ -45,7 +110,7 @@ class SiteActions {
   static catalogAction() {
     return {
       name: "get_lots",
-      description: `Read ${Library.CATALOG.shelf}'s surplus lots for tonight: each lot's id, title, summary, tags, hold_minutes (how long it stays safe from the start of its ticket's 30-minute slot) and whether it is not released (reference_only, with the reason), plus your_loans (this browser's pickup tickets with slip_id, due_at = safe until, and signature), terms_version and terms_hash. Changes nothing. Call it before answering about lots or tickets.`,
+      description: `Read ${Library.CATALOG.shelf}'s surplus lots for tonight: each lot's id, title, summary, tags, hold_minutes (how long it stays safe from the start of its ticket's 30-minute slot), part_of for a half of a lot, pickup_slots for a lot held for later slots, and whether it is not released (reference_only, with the reason), plus your_loans (this browser's pickup tickets with slip_id, due_at = safe until, and signature), terms_version and terms_hash. Changes nothing. Call it before answering about lots or tickets.`,
       effect: "read",
       inputSchema: {
         type: "object",

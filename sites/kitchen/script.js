@@ -3,6 +3,7 @@
 // the release rules live in library.js (the same file the library shelves run) and nowhere
 // else. A pickup ticket is a library slip whose due time is the lot's safe-until time.
 import { Library } from "./library.js";
+import { Requests } from "./requests.js";
 
 /**
  * The page object: reads the lots and terms, claims a lot, releases a ticket and shows a
@@ -60,6 +61,37 @@ class ShelfPage {
   }
 
   /**
+   * Return the standing requests receivers left here, with the lots that fit each.
+   *
+   * :return: Plain JSON data.
+   */
+  getRequests() {
+    return Requests.list();
+  }
+
+  /**
+   * Check an offer the way offer would, for the confirmation dialog.
+   *
+   * :param args: from, item_id and slot.
+   * :return: {ok: true, ...} or the refusal.
+   */
+  checkOffer(args) {
+    return Requests.checkOffer(args);
+  }
+
+  /**
+   * Offer a lot on a standing request and show the ticket.
+   *
+   * :param args: from, item_id and slot.
+   * :return: A promise of the offer, or the refusal.
+   */
+  async offer(args) {
+    const result = await Requests.offer(args);
+    this.changed(result, `Offered ${Library.CATALOG.items[args.item_id]?.title ?? ""} to ${args.from}. Its site collects the ticket when it next asks.`);
+    return result;
+  }
+
+  /**
    * Release a ticket early, so the lot can go to someone else.
    *
    * :param args: slip_id.
@@ -100,6 +132,7 @@ class ShelfPage {
       this.version += 1;
     }
     App.showLoans();
+    App.showRequests();
     App.say(result.ok ? done : result.reason, !result.ok);
   }
 }
@@ -128,7 +161,9 @@ export class App {
     App.set("terms-hash", Library.termsHash());
     App.showCatalog();
     App.showLoans();
+    App.showRequests();
     setInterval(App.showLoans, 30000);
+    setInterval(App.showRequests, 30000);
   }
 
   /**
@@ -203,6 +238,48 @@ export class App {
       }
       list.append(li);
     }
+  }
+
+  /**
+   * List the standing requests, each with an Offer button for every lot that fits.
+   */
+  static showRequests() {
+    const list = document.getElementById("request-list");
+    if (!list) {
+      return;
+    }
+    list.replaceChildren();
+    const { requests } = Requests.list();
+    if (!requests.length) {
+      const li = document.createElement("li");
+      li.textContent = "No standing requests. A shelter's or fridge's assistant can leave one.";
+      list.append(li);
+    }
+    for (const card of requests) {
+      const li = document.createElement("li");
+      const line = document.createElement("p");
+      line.textContent = `${card.from} takes ${card.takes.join(", ")}: about ${card.portions} portions, at least ${card.min_minutes_left} minutes of safe time, until ${card.until}. Offered: ${card.offers.map((t) => t.item_id).join(", ") || "nothing yet"}.`;
+      li.append(line);
+      for (const fit of card.fits) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `Offer ${fit.title}`;
+        button.addEventListener("click", App.onOffer.bind(null, card.from, fit.item_id));
+        li.append(button);
+      }
+      list.append(li);
+    }
+  }
+
+  /**
+   * Offer a lot from the page's own button.
+   *
+   * :param from: The card's site.
+   * :param itemId: The lot.
+   * :return: A promise that settles when the offer is shown.
+   */
+  static async onOffer(from, itemId) {
+    await App.page.offer({ from: from, item_id: itemId });
   }
 
   /**

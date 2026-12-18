@@ -29,6 +29,12 @@ export class AssistantMount {
       confirm: "Claim the lot",
       decline: "Don't claim",
     },
+    "offer_lot": {
+      title: "Offer this lot on a standing request?",
+      sentence: `${Library.CATALOG.shelf} claims the lot on a signed pickup ticket and pins it to the receiver's request. Its site collects the ticket when it next asks, and checks it against its own rules. No name, email or payment is taken.`,
+      confirm: "Offer the lot",
+      decline: "Don't offer",
+    },
   };
 
   /**
@@ -221,6 +227,19 @@ export class AssistantMount {
         "Kitchen": Library.CATALOG.shelf,
         "Lot": check.item.title,
         "Safe until": check.due_at,
+        "Cost": "Free: nothing is charged",
+      };
+    }
+    if (action === "offer_lot") {
+      const offer = App.page.checkOffer(args);
+      if (!offer.ok) {
+        return {refusal: offer.reason};
+      }
+      return {
+        "For": offer.card.from,
+        "Lot": offer.check.item.title,
+        "Pickup from": offer.check.starts_at,
+        "Safe until": offer.check.due_at,
         "Cost": "Free: nothing is charged",
       };
     }

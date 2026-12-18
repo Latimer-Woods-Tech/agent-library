@@ -75,7 +75,11 @@
       "get_ticket_terms",
       "claim_lot",
       "show_pickup",
-      "release_ticket"
+      "release_ticket",
+      "get_requests",
+      "offer_lot",
+      "leave_request",
+      "get_offers"
     ]
   },
   "slips": {
@@ -88,8 +92,8 @@
       "crv": "Ed25519",
       "x": "3AMDFL--O_OPsPCsggcZKF8NHFqvn0vAqaVXA9Se6v0"
     },
-    "terms_version": "2026-12-18.2",
-    "terms_hash": "be307c287035c070f665111f3cb379568a54ece860b27dbab756be299f19e5c7",
+    "terms_version": "2026-12-18.3",
+    "terms_hash": "c7847af52dbb0b387fbf51bc766ccd7b94600755325cbc9cd1e404fbf3dba408",
     "lease_minutes": 45,
     "signed_through": "2027-03-31",
     "note": "Demo slips: signed ahead of time from a gitignored key. See docs/SLIPS.md."

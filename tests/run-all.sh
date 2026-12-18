@@ -11,7 +11,7 @@ for f in library.js script.js site-actions.js site.js bridge/bridge-actions.js b
 done
 cmp sites/mimir/library.js sites/kitchen/library.js || { echo "sites/mimir/library.js and sites/kitchen/library.js differ"; exit 1; }
 # The bakery is a second donor: only its catalog, page, styles and network differ from the kitchen.
-for f in library.js script.js site-actions.js site.js bridge/bridge-actions.js bridge/borrow-window.js tests/agentified.test.mjs; do
+for f in library.js requests.js script.js site-actions.js site.js bridge/bridge-actions.js bridge/borrow-window.js tests/agentified.test.mjs; do
   cmp "sites/kitchen/$f" "sites/bakery/$f" || { echo "sites/kitchen/$f and sites/bakery/$f differ"; exit 1; }
 done
 # The fridge is a second receiver: only its intake-config.js, page, styles and network differ.

@@ -7,7 +7,11 @@
 // show_pickup, which checks a ticket against the signed table and needs no storage.
 // Shared write (the kitchen's own window, see borrow-window.js): claim_lot. The person
 // confirms there, and the ticket is kept in the kitchen's own storage, as on its page.
+// Standing requests (requests.js) also run in the kitchen's own window, never the hidden
+// frame, because a hidden frame's storage is not the kitchen's: leave_request, after the
+// person approves the card, and get_offers, which reads the caller's own card.
 import { Library } from "../library.js";
+import { Requests } from "../requests.js";
 import { BorrowWindow } from "./borrow-window.js";
 
 /**
@@ -30,6 +34,78 @@ class BridgeActions {
     actions.register(BridgeActions.termsAction());
     actions.register(BridgeActions.openAction());
     actions.register(BorrowWindow.definition());
+    actions.register(BridgeActions.leaveRequestAction());
+    actions.register(BridgeActions.offersAction());
+  }
+
+  /**
+   * Describe leaving a standing request card: the receiver's side of the callback.
+   *
+   * :return: The action definition.
+   */
+  static leaveRequestAction() {
+    return {
+      name: "leave_request",
+      description: `Leave a standing request with ${Library.CATALOG.shelf}, replacing your earlier one: the kinds of food you take, portions, the least safe time you need, and until when. The person approves it in a window on ${Library.CATALOG.shelf}'s site. The card names your site, never a person. The kitchen sees which lots fit and may offer one; ask get_offers later. Returns ok true with the card, or ok false with a reason.`,
+      effect: "write",
+      availability: "bridge",
+      callerOrigins: BridgeActions.CALLERS,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["takes", "portions", "until"],
+        properties: {
+          takes: { type: "array", minItems: 1, maxItems: Requests.RULES.takes.length, items: { type: "string", enum: Requests.RULES.takes } },
+          portions: { type: "integer", minimum: 1, maximum: Requests.RULES.max_portions },
+          min_minutes_left: { type: "integer", minimum: 0, maximum: 1440, description: "The least safe time a lot must have left when offered." },
+          until: { type: "string", minLength: 20, maxLength: 30, description: `ISO time the request ends, within ${Requests.RULES.max_hours_ahead} hours.` },
+        },
+      },
+      execute: BridgeActions.leaveRequest,
+    };
+  }
+
+  /**
+   * Leave the card in the calling site's name, taken from the bridge, not the arguments.
+   *
+   * :param args: The validated card fields.
+   * :param context: The bridge's call details, with the calling site's origin.
+   * :return: The card or the refusal.
+   */
+  static leaveRequest(args, context) {
+    return Requests.leave(args, context?.callerOrigin);
+  }
+
+  /**
+   * Describe reading the offers on the caller's own card.
+   *
+   * :return: The action definition.
+   */
+  static offersAction() {
+    return {
+      name: "get_offers",
+      description: `Read your standing request with ${Library.CATALOG.shelf} and the lots it has offered on it: each offer is a signed pickup ticket (slip_id, item_id, issued_at, due_at, pickup_by, issuer_origin, key_id, signature) to check and expect like a claimed one. Opens briefly in ${Library.CATALOG.shelf}'s own window. Changes nothing.`,
+      effect: "read",
+      availability: "top-level",
+      callerOrigins: BridgeActions.CALLERS,
+      inputSchema: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+      execute: BridgeActions.offers,
+    };
+  }
+
+  /**
+   * Return the caller's own card and offers.
+   *
+   * :param args: None.
+   * :param context: The bridge's call details, with the calling site's origin.
+   * :return: The card and its offers.
+   */
+  static offers(args, context) {
+    return Requests.offersFor(context?.callerOrigin);
   }
 
   /**
@@ -40,7 +116,7 @@ class BridgeActions {
   static catalogAction() {
     return {
       name: "get_lots",
-      description: `Read ${Library.CATALOG.shelf}'s surplus lots for tonight: each lot's id, title, summary, tags, hold_minutes (how long it stays safe from the start of its ticket's 30-minute slot) and whether it is not released (reference_only, with the reason), terms_version and terms_hash. Changes nothing.`,
+      description: `Read ${Library.CATALOG.shelf}'s surplus lots for tonight: each lot's id, title, summary, tags, hold_minutes (how long it stays safe from the start of its ticket's 30-minute slot), part_of for a half of a lot, pickup_slots for a lot held for later slots, and whether it is not released (reference_only, with the reason), terms_version and terms_hash. Changes nothing.`,
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,

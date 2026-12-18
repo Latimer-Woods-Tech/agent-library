@@ -301,7 +301,7 @@ class ShelfSiteTest {
   static async testCatalogFitsTheTests() {
     assert.ok(REFERENCE_ONLY.length >= 1, "The catalog has no reference-only item.");
     assert.ok(LENDABLE.length > Library.TERMS.max_loans, "The catalog needs more lendable items than the loan limit.");
-    assert.equal(Library.TERMS.max_loans, 2);
+    assert.equal(Library.TERMS.max_loans, 3);
     assert.equal(Library.TERMS.max_renewals, 0);
   }
 
@@ -357,7 +357,7 @@ class ShelfSiteTest {
     const shared = await ShelfSiteTest.bridgeActions();
     for (const name of loaded.manifest.actions.agentTools) {
       if (!registered.has(name)) {
-        assert.ok(shared.has(name) && shared.get(name).availability === "bridge", `agentTools lists ${name}, but neither the page nor the bridge registers it.`);
+        assert.ok(shared.has(name) && ["bridge", "top-level"].includes(shared.get(name).availability), `agentTools lists ${name}, but neither the page nor the bridge registers it.`);
         continue;
       }
       assert.equal(registered.get(name).availability, "local-only");
@@ -747,6 +747,53 @@ class ShelfSiteTest {
   }
 
   /**
+   * Standing requests, the callback: a receiver leaves a card through the bridge, in its
+   * own origin's name whatever it sends; the donor offers a lot that fits, which claims a
+   * signed ticket; only that receiver reads the offer back, and the card ends at until.
+   */
+  static async testStandingRequest() {
+    const { Requests } = await import("../requests.js");
+    const shared = await ShelfSiteTest.bridgeActions();
+    const leave = shared.get("leave_request");
+    const offers = shared.get("get_offers");
+    assert.equal(leave.effect, "write");
+    assert.equal(offers.availability, "top-level");
+    const [shelter, fridge] = leave.callerOrigins;
+    clock = NOW;
+    Library.saveLoans([]);
+    Requests.save([]);
+    try {
+      const until = new Date(NOW + 3 * 3600000).toISOString();
+      assert.equal(leave.execute({ takes: ["frozen"], portions: 20, until: until }, { callerOrigin: shelter }).code, "bad_request");
+      assert.equal(leave.execute({ takes: ["hot"], portions: 20, until: new Date(NOW + 30 * 3600000).toISOString() }, { callerOrigin: shelter }).code, "bad_request");
+      const left = leave.execute({ takes: ["hot", "cold"], portions: 20, min_minutes_left: 60, until: until, from: fridge }, { callerOrigin: shelter });
+      assert.equal(left.ok, true, left.reason);
+      assert.equal(left.card.from, shelter);
+      const [card] = App.page.getRequests().requests;
+      assert.ok(card.fits.length > 0, "No lot fits a hot or cold request.");
+      for (const fit of card.fits) {
+        const item = Library.CATALOG.items[fit.item_id];
+        assert.ok(!item.reference_only && item.tags.some((tag) => ["hot", "cold"].includes(tag)));
+        assert.ok((Date.parse(fit.due_at) - NOW) / 60000 >= 60);
+      }
+      const misfit = Library.itemIds().find((id) => !Library.CATALOG.items[id].reference_only && !card.fits.some((fit) => fit.item_id === id));
+      assert.equal((await Requests.offer({ from: shelter, item_id: misfit })).code, "does_not_fit");
+      assert.equal((await Requests.offer({ from: fridge, item_id: card.fits[0].item_id })).code, "no_request");
+      const offered = await App.page.offer({ from: shelter, item_id: card.fits[0].item_id });
+      assert.equal(offered.ok, true, offered.reason);
+      assert.equal((await Library.openItem({ slip_id: offered.offer.slip_id, signature: offered.offer.signature })).ok, true);
+      assert.deepEqual(offers.execute({}, { callerOrigin: shelter }).offers, [offered.offer]);
+      assert.deepEqual(offers.execute({}, { callerOrigin: fridge }), { ok: true, shelf: Library.CATALOG.shelf, request: null, offers: [] });
+      clock = Date.parse(until);
+      assert.equal(Requests.active().length, 0);
+    } finally {
+      clock = NOW;
+      Library.saveLoans([]);
+      Requests.save([]);
+    }
+  }
+
+  /**
    * The bridge shares claim_lot only with the two receivers' exact origins, in the kitchen's own
    * window, and refuses a lot the kitchen never releases.
    */
@@ -969,13 +1016,14 @@ test("each irreversible action has its own dialog words", ShelfSiteTest.testDial
 test("the dialog shows the real call and changes nothing", ShelfSiteTest.testDialogShowsTheRealCall);
 test("only the dialog's confirm button confirms", ShelfSiteTest.testDialogAnswers);
 test("a call the shelf would refuse opens no dialog", ShelfSiteTest.testRefusedCallsOpenNoDialog);
-test("a browser holds at most two pickup tickets", ShelfSiteTest.testLoanLimit);
+test("a browser holds at most three pickup tickets", ShelfSiteTest.testLoanLimit);
 test("each lot's ticket is safe until its own hold time", ShelfSiteTest.testSafeUntilIsPerLot);
 test("a ticket cannot be renewed or extended, by any tool", ShelfSiteTest.testNoRenewal);
 test("the bridge shares claim_lot only with the shelter's and the fridge's exact origins", ShelfSiteTest.testBridgeClaimCallers);
 test("a ticket nobody collects by pickup_by goes back to the kitchen", ShelfSiteTest.testLease);
 test("a lot held for later can be claimed for a later slot, used only from its start", ShelfSiteTest.testLaterSlot);
 test("half a lot can be claimed, but never together with the whole lot", ShelfSiteTest.testHalves);
+test("a receiver's standing request gets offers that only it can read", ShelfSiteTest.testStandingRequest);
 test("show_pickup shows a good ticket and refuses a bad signature or a lot past safe until", ShelfSiteTest.testOpenItem);
 test("a pickup ticket verifies against the manifest key, and a tampered one does not", ShelfSiteTest.testSlipVerifies);
 test("an uncollected ticket returns itself at pickup_by", ShelfSiteTest.testLoansReturnThemselves);
