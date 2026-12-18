@@ -52,4 +52,4 @@ node scripts/build-deployment.mjs ./agent-library-deploy --skill SKILL_DIR \
 
 It leaves `sites/` untouched, swaps the placeholders, re-signs the slips for the real issuer origins (the signature covers the origin), rebuilds each network and writes `_headers` with CORS on the public agent files and the sandbox worker's CSP.
 
-MIT licensed.
+MIT licensed (`LICENSE`), except `sites/*/runtime/`, which is vendored from the agentic-web reference runtime under Apache 2.0 (`runtime/LICENSE.txt`, changes listed in `runtime/README.md`).
