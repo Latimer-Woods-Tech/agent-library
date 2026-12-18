@@ -1,0 +1,17 @@
+# The hosted relay. Not deployed from here: whoever deploys adds the route (for example
+# relay.altruist.work) and sets RELAY_ISSUERS to the build's relay-issuers.json text.
+# SQLite-backed Durable Objects run on the Workers free plan.
+name = "ijustus-relay"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+RELAY_ISSUERS = "{}"
+
+[[durable_objects.bindings]]
+name = "RELAY_ROOMS"
+class_name = "RelayRooms"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayRooms"]

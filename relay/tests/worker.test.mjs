@@ -1,0 +1,111 @@
+// The Worker's Durable Object on a fake storage: it answers through relay.js, one request at a
+// time, limits writes, and its alarm deletes ended rooms with everything in them.
+// Run from the repo: node --test "relay/tests/*.test.mjs"
+import assert from "node:assert/strict";
+import test from "node:test";
+
+const { RelayRooms } = await import("../worker.js");
+
+/**
+ * Durable Object storage in memory: get, put, delete (one key or many), list by prefix, alarm.
+ */
+class FakeStorage {
+  constructor() {
+    this.values = new Map();
+    this.alarmAt = null;
+  }
+
+  async get(key) {
+    return this.values.has(key) ? structuredClone(this.values.get(key)) : undefined;
+  }
+
+  async put(key, value) {
+    this.values.set(key, structuredClone(value));
+  }
+
+  async delete(keys) {
+    for (const key of [keys].flat()) this.values.delete(key);
+  }
+
+  async list({ prefix }) {
+    return new Map([...this.values].filter(([key]) => key.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => [key, structuredClone(value)]));
+  }
+
+  async getAlarm() {
+    return this.alarmAt;
+  }
+
+  async setAlarm(at) {
+    this.alarmAt = at;
+  }
+}
+
+const fresh = () => {
+  const storage = new FakeStorage();
+  return { storage, rooms: new RelayRooms({ storage }, { RELAY_ISSUERS: "{}" }) };
+};
+const call = (rooms, method, path, body, ip = "192.0.2.1") => rooms.fetch(new Request(`https://relay.example${path}`, { method, body, headers: { "cf-connecting-ip": ip } }));
+
+test("opens a room, answers through relay.js, and sets the sweep alarm", async () => {
+  const { storage, rooms } = fresh();
+  const opened = await call(rooms, "POST", "/v1/rooms");
+  assert.equal(opened.status, 201);
+  assert.equal(opened.headers.get("access-control-allow-origin"), "*");
+  const { id } = await opened.json();
+  assert.ok(storage.alarmAt > Date.now());
+  const room = await (await call(rooms, "GET", `/v1/rooms/${id}`)).json();
+  assert.equal(room.ok, true);
+  assert.equal((await call(rooms, "GET", "/v1/rooms/nosuchroom")).status, 404);
+  assert.equal((await call(rooms, "OPTIONS", "/v1/rooms")).status, 204);
+});
+
+test("refuses too many writes from one address, and too big a record", async () => {
+  const { rooms } = fresh();
+  for (let i = 0; i < 100; i += 1) await call(rooms, "POST", "/v1/rooms");
+  assert.equal((await call(rooms, "POST", "/v1/rooms")).status, 429);
+  assert.equal((await call(rooms, "POST", "/v1/rooms", undefined, "192.0.2.2")).status, 201);
+  const { id } = await (await call(rooms, "POST", "/v1/rooms", undefined, "192.0.2.3")).json();
+  assert.equal((await call(rooms, "PUT", `/v1/rooms/${id}/cards`, "x".repeat(70000), "192.0.2.3")).status, 413);
+});
+
+test("the alarm deletes ended rooms with what is in them and keeps open ones", async () => {
+  const { storage, rooms } = fresh();
+  const { id: old } = await (await call(rooms, "POST", "/v1/rooms")).json();
+  const { id: open } = await (await call(rooms, "POST", "/v1/rooms")).json();
+  const ended = await storage.get(`room/${old}`);
+  await storage.put(`room/${old}`, { ...ended, expires_at: new Date(Date.now() - 1).toISOString() });
+  await storage.put(`${old}/card/a`, { x: 1 });
+  await storage.put(`${open}/card/a`, { x: 1 });
+  storage.alarmAt = null;
+  await rooms.alarm();
+  assert.equal(await storage.get(`room/${old}`), undefined);
+  assert.equal(await storage.get(`${old}/card/a`), undefined);
+  assert.ok(await storage.get(`room/${open}`));
+  assert.ok(await storage.get(`${open}/card/a`));
+  assert.ok(storage.alarmAt, "comes back while a room is open");
+});
+
+test("two accepts sent at the same moment: one holds the run, the other gets 409", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { Custody } = await import("../../sites/kitchen/custody.js");
+  const { Library: Kitchen, MemoryStore } = await import("../../sites/kitchen/library.js");
+  const meta = JSON.parse(await readFile(new URL("../../sites/kitchen/agent-manifest.json", import.meta.url), "utf8")).slips;
+  const at = Date.parse("2026-12-20T10:05:00Z");
+  Custody.now = () => at;
+  Kitchen.storage = new MemoryStore();
+  Kitchen.now = () => at;
+  Kitchen.SHARDS = new Map();
+  Kitchen.loadShard = async (day) => JSON.parse(await readFile(new URL(`../../sites/kitchen/slips/${day}.json`, import.meta.url), "utf8"));
+  const storage = new FakeStorage();
+  const rooms = new RelayRooms({ storage }, { RELAY_ISSUERS: JSON.stringify({ [meta.issuer_origin]: meta }) });
+  rooms.relay.now = () => at;
+  const { id: room } = await (await call(rooms, "POST", "/v1/rooms")).json();
+  const claimed = await Kitchen.checkout({ item_id: "roast-veg" });
+  const chain = await Custody.append([claimed.slip], "offered", { to: "https://shelter.example", kind: ["hot"], portions: 40 }, await Custody.newDeviceKey());
+  const path = `/v1/rooms/${room}/chains/${await Custody.hash(claimed.slip)}`;
+  assert.equal((await call(rooms, "PUT", path, JSON.stringify({ chain }))).status, 201);
+  const one = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  const two = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  const statuses = (await Promise.all([one, two].map((c) => call(rooms, "PUT", path, JSON.stringify({ chain: c }))))).map((r) => r.status);
+  assert.deepEqual(statuses.sort(), [200, 409]);
+});

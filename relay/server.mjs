@@ -34,6 +34,8 @@ for (let i = 0; i < args.length; i += 2) {
 }
 const relay = new Relay(new MemoryRelayStore(), { issuers: issuers });
 const writes = new Map();
+// One request at a time, so of two phones accepting the same run, one is first.
+let queue = Promise.resolve();
 const HEADERS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, POST, OPTIONS", "access-control-allow-headers": "content-type", "content-type": "application/json", "cache-control": "no-store" };
 
 createServer(async (request, response) => {
@@ -59,7 +61,9 @@ createServer(async (request, response) => {
     }
   }
   try {
-    const { status, body } = await relay.handle(request.method, request.url, text);
+    const turn = queue.then(() => relay.handle(request.method, request.url, text));
+    queue = turn.catch(() => null);
+    const { status, body } = await turn;
     response.writeHead(status, HEADERS).end(JSON.stringify(body));
   } catch (error) {
     response.writeHead(500, HEADERS).end(JSON.stringify({ ok: false, code: "relay_error", reason: String(error?.message ?? error) }));
