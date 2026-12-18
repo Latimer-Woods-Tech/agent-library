@@ -128,6 +128,45 @@ export class Custody {
   }
 
   /**
+   * A key store that lasts until the page closes (tests, or a browser with no IndexedDB).
+   *
+   * :return: {get, put}.
+   */
+  static memoryKeyStore() {
+    let saved = null;
+    return { get: async () => saved, put: async (key) => { saved = key; } };
+  }
+
+  /**
+   * This browser's key store for one role ("donor", "driver", "receiver"): IndexedDB, which
+   * keeps a non-extractable key across visits. Falls back to memory if IndexedDB is blocked.
+   *
+   * :param role: The role, so one browser can hold a key for each.
+   * :return: {get, put}.
+   */
+  static browserKeyStore(role) {
+    const memory = Custody.memoryKeyStore();
+    const open = () => new Promise((resolve, reject) => {
+      const request = globalThis.indexedDB.open("rescue-custody", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("keys");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const run = async (mode, use) => {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const request = use(db.transaction("keys", mode).objectStore("keys"));
+        request.onsuccess = () => resolve(request.result ?? null);
+        request.onerror = () => reject(request.error);
+      });
+    };
+    return {
+      get: () => run("readonly", (keys) => keys.get(role)).catch(() => memory.get()),
+      put: (key) => run("readwrite", (keys) => keys.put(key, role)).catch(() => memory.put(key)),
+    };
+  }
+
+  /**
    * Add one signed link to a chain.
    *
    * :param chain: The chain so far: the ticket, then links.

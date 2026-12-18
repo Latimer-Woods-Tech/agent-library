@@ -2,12 +2,15 @@
 // (the shelter or the fridge) leaves a request card with the donor through the donor's
 // action bridge: what it takes, how many portions, how much safe time it needs and until
 // when. The donor's page and agent see which lots fit each card. When the donor offers one,
-// it claims the lot and pins the signed ticket to the card, and the receiver collects it the
-// next time it asks. The bridge stamps each card with the caller's exact origin, so a card
+// it claims the lot and pins the signed ticket to the card, with a custody chain whose first
+// link the donor's own device signs ("offered", to that receiver). Only an offered chain gets
+// food at the donor's door (custody.js doorCheck), so a ticket copied from the published slips
+// gets nothing. The receiver collects the offer the next time it asks. The bridge stamps each card with the caller's exact origin, so a card
 // can't be left in another receiver's name. Cards hold building facts only, never names.
 //
 // Cards and offers live in the donor's own storage, beside its tickets (library.js). This
 // module has no DOM code, and the kitchen and the bakery share it byte for byte.
+import { Custody } from "./custody.js";
 import { Library } from "./library.js";
 
 // --- REQUEST RULES ---------------------------------------------------------------------
@@ -26,6 +29,11 @@ export class Requests {
   static RULES = RULES;
 
   static KEY = "rescue-requests:v1";
+
+  /**
+   * Where the donor's device key lives: IndexedDB in a browser, memory elsewhere.
+   */
+  static keyStore = globalThis.indexedDB ? Custody.browserKeyStore("donor") : Custody.memoryKeyStore();
 
   /**
    * Read the cards still open, leaving out those past their until time.
@@ -156,7 +164,7 @@ export class Requests {
    * Offer a lot on a card: claim it and pin the signed ticket to the card.
    *
    * :param args: from, item_id and slot.
-   * :return: A promise of {ok: true, offer} or the refusal.
+   * :return: A promise of {ok: true, offer, custody} or the refusal.
    */
   static async offer(args) {
     const check = Requests.checkOffer(args);
@@ -167,20 +175,32 @@ export class Requests {
     if (!claimed.ok) {
       return claimed;
     }
+    // A browser that can't sign (no Ed25519) still offers the ticket, without a chain.
+    let chain = null;
+    try {
+      chain = await Custody.append([claimed.slip], "offered", { to: args.from }, await Custody.deviceKey(Requests.keyStore));
+    } catch {
+      chain = null;
+    }
     const cards = Requests.active();
-    cards.find((c) => c.from === args.from).offers.push(claimed.slip);
+    const card = cards.find((c) => c.from === args.from);
+    card.offers.push(claimed.slip);
+    if (chain) {
+      card.custody = { ...(card.custody ?? {}), [claimed.slip.slip_id]: chain };
+    }
     Requests.save(cards);
-    return { ok: true, shelf: Library.CATALOG.shelf, to: args.from, offer: claimed.slip, note: "The receiver gets this ticket the next time it asks for offers. It checks the ticket against its own rules." };
+    return { ok: true, shelf: Library.CATALOG.shelf, to: args.from, offer: claimed.slip, custody: chain, note: "The receiver gets this ticket and its custody chain the next time it asks for offers. It checks the ticket against its own rules. The driver shows the chain at the door." };
   }
 
   /**
    * The caller's own card and its offers, for the bridge.
    *
    * :param from: The caller's exact origin, from the bridge.
-   * :return: {ok: true, request, offers}.
+   * :return: {ok: true, request, offers, custody}: custody[i] is offers[i]'s chain, or null.
    */
   static offersFor(from) {
     const card = Requests.active().find((c) => c.from === from);
-    return { ok: true, shelf: Library.CATALOG.shelf, request: card ? { takes: card.takes, portions: card.portions, min_minutes_left: card.min_minutes_left, until: card.until } : null, offers: card ? Requests.live(card) : [] };
+    const offers = card ? Requests.live(card) : [];
+    return { ok: true, shelf: Library.CATALOG.shelf, request: card ? { takes: card.takes, portions: card.portions, min_minutes_left: card.min_minutes_left, until: card.until } : null, offers: offers, custody: offers.map((ticket) => card.custody?.[ticket.slip_id] ?? null) };
   }
 }

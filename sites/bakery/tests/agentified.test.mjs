@@ -782,8 +782,17 @@ class ShelfSiteTest {
       const offered = await App.page.offer({ from: shelter, item_id: card.fits[0].item_id });
       assert.equal(offered.ok, true, offered.reason);
       assert.equal((await Library.openItem({ slip_id: offered.offer.slip_id, signature: offered.offer.signature })).ok, true);
-      assert.deepEqual(offers.execute({}, { callerOrigin: shelter }).offers, [offered.offer]);
-      assert.deepEqual(offers.execute({}, { callerOrigin: fridge }), { ok: true, shelf: Library.CATALOG.shelf, request: null, offers: [] });
+      const collected = offers.execute({}, { callerOrigin: shelter });
+      assert.deepEqual(collected.offers, [offered.offer]);
+      // The offer travels with a chain the donor's own device signed, to this receiver only.
+      const { Custody } = await import("../custody.js");
+      const donorKey = (await Custody.deviceKey(Requests.keyStore)).public_x;
+      assert.deepEqual(collected.custody, [offered.custody]);
+      assert.deepEqual(offered.custody[0], offered.offer);
+      const chain = await Custody.verify(offered.custody, { donorKey: donorKey });
+      assert.equal(chain.ok, true, chain.reason);
+      assert.deepEqual([chain.state, chain.offered_to], ["offered", shelter]);
+      assert.deepEqual(offers.execute({}, { callerOrigin: fridge }), { ok: true, shelf: Library.CATALOG.shelf, request: null, offers: [], custody: [] });
       clock = Date.parse(until);
       assert.equal(Requests.active().length, 0);
     } finally {
