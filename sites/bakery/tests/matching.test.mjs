@@ -39,6 +39,20 @@ test("every released lot says what it contains, from the kitchen's own fixed lis
   }
 });
 
+test("the kitchen handles everything its lots contain, and each label names the rest as traces", () => {
+  const handles = Library.TERMS.handles ?? [];
+  for (const id of LENT) {
+    for (const c of ITEMS[id].contains) {
+      assert.ok(handles.includes(c), `${id} contains ${c}, so the kitchen handles it`);
+    }
+    const label = ITEMS[id].preview?.label ?? "";
+    for (const h of handles.filter((x) => !ITEMS[id].contains.includes(x))) {
+      assert.ok(label.includes(h.replace("_", " ")), `${id}'s label doesn't say the kitchen handles ${h}`);
+    }
+    assert.doesNotMatch(label, /\bsafe\b|allergen-free|free from/i, `${id}'s label promises something`);
+  }
+});
+
 test("a lot containing what a card avoids never fits, and one the kitchen handles says may_contain", () => {
   for (const avoid of Requests.RULES.avoids) {
     const fits = fitsFor({ avoid: [avoid] });

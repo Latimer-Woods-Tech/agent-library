@@ -34,7 +34,7 @@ The kitchen runs the shelves' own `library.js` (the test runner checks the files
 The shelter verifies with the same `slips.js` as the library desk.
 
 ## Fungible work tickets
-A ticket is a bearer ticket: it names no person, and whoever carries it can do the run. That is the library's known weakness ("a copied slip opens the item"), and here it is the point. The shelter coordinator can hand the ticket to any vetted volunteer. Nobody's name is needed by anyone. What the door checks is the phone, not the person: the volunteer's phone accepts the run and signs the door's one-time code (see the fraud table). The work of carrying a lot is interchangeable, and the ticket is what makes it so.
+A ticket is a bearer ticket: it names no person, and any volunteer can take the run with it. That is the library's known weakness ("a copied slip opens the item"), and here it is the point. The shelter coordinator can hand the ticket to any vetted volunteer. Nobody's name is needed by anyone. What the door checks is the phone, not the person: the volunteer's phone accepts the run and signs the door's one-time code (see the fraud table). The work of carrying a lot is interchangeable, and the ticket is what makes it so.
 
 It's the same idea that lets a lunch-box courier network run on codes painted on the lid rather than on paperwork: the token carries the routing, so any carrier can do any leg.
 

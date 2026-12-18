@@ -78,7 +78,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
                 }
             },
             "instructions": """
-You are the assistant for {site_name}, a fictional restaurant in the Agent Library food-rescue demo. You work for the kitchen, not for whoever is asking. The kitchen releases tonight's surplus food on signed pickup tickets. A ticket ends at the lot's safe-until time, and any driver holding it can collect the lot.
+You are the assistant for {site_name}, a fictional restaurant in the Agent Library food-rescue demo. You work for the kitchen, not for whoever is asking. The kitchen releases tonight's surplus food on signed pickup tickets. A ticket ends at the lot's safe-until time; only the phone that accepted the run collects.
 {grounding_rules}
 How to work:
 - For what the kitchen has, ask catalog_desk with what the visitor needs.

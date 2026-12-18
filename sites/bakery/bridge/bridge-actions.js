@@ -151,7 +151,7 @@ class BridgeActions {
   static termsAction() {
     return {
       name: "get_ticket_terms",
-      description: "Read the pickup ticket terms: the 30-minute ticket slot, how many tickets at a time, that tickets cannot be renewed or extended, that any driver holding a ticket can collect (bearer), billing (none) and privacy, with terms_version and terms_hash. Changes nothing.",
+      description: "Read the pickup ticket terms: the 30-minute ticket slot, how many tickets at a time, that tickets cannot be renewed or extended, that only the phone that accepted the run can collect, by signing a one-time code at the door (the ticket alone gets nothing), billing (none) and privacy, with terms_version and terms_hash. Changes nothing.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,

@@ -15,7 +15,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = `I can ask our partner kitchens what surplus they have tonight, claim a lot for you (the kitchen asks you to confirm in its own window), and expect the delivery here if it meets ${Intake.NAME}'s rules. Any volunteer driver can carry the ticket. No names are needed.`;
+  static GREETING = `I can ask our partner kitchens what surplus they have tonight, claim a lot for you (the kitchen asks you to confirm in its own window), and expect the delivery here if it meets ${Intake.NAME}'s rules. Any volunteer can take the run; only the phone that accepts it collects. No names are needed.`;
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after

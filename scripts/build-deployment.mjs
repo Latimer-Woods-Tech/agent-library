@@ -60,9 +60,10 @@ const WORDING = [
   ["local AI router", "local model router"],
   ["configured AI router", "configured model router"],
   ["AI router", "model router"],
+  ["Google AI Studio", "Gemini"],
 ];
-const WORDING_LEFT = /\bAI (model|provider|router)/;
-const WORDING_NOTICE = "// Changed for this deployment: chat panel wording only (\"Model settings\", \"model company\"). Otherwise as published upstream.\n";
+const WORDING_LEFT = /\bAI (model|provider|router)|Google AI Studio/;
+const WORDING_NOTICE = "// Changed for this deployment: chat panel wording only (\"Model settings\", \"model company\", \"Gemini\"). Otherwise as published upstream.\n";
 
 /**
  * Swaps the chat panel's words in one copied site's runtime folder.
