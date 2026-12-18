@@ -1,6 +1,6 @@
 // Generates DEMO signing keys for the shelves and pre-signs their loan slips. Run from the
 // repo root:
-//   node scripts/gen-demo-keys.mjs [--from 2026-12-17] [--days 45]
+//   node scripts/gen-demo-keys.mjs [--from 2026-12-17] [--days 105]
 //        [--origin-mimir https://...] [--origin-reference https://...] [--sites-dir <dir>]
 //
 // --sites-dir points at a folder holding the shelf folders (default: sites/). The
@@ -37,7 +37,7 @@ const SHELVES = ["mimir", "reference"];
 function parseArgs(argv) {
   const options = {
     from: "2026-12-17",
-    days: 45,
+    days: 105,
     sitesDir: new URL("sites/", ROOT),
     origins: Object.fromEntries(SHELVES.map((s) => [s, `https://${s}.agentlibrary.example`])),
   };

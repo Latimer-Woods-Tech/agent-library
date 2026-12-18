@@ -26,7 +26,7 @@ const PARTNERS = ["https://mimir.agentlibrary.example/shelf_mimir", "https://ref
 const BASE = "http://localhost:8080";
 // Most characters one model call may send: the system prompt and every tool definition.
 const CALL_BUDGET = 16000;
-// Slips are signed for 2026-12-17..2027-01-30. This moment is in the 10:00 window, so a
+// Slips are signed for 2026-12-17..2027-03-31. This moment is in the 10:00 window, so a
 // slip issued now is due at 11:30.
 const NOW = Date.parse("2026-12-20T10:05:00Z");
 // Field names that would be personal data. The desk must never hold or return them.
