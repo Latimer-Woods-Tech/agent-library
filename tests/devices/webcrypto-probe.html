@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebCrypto probe</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 1rem; }
+  td { padding: .2rem .6rem; border-bottom: 1px solid #ddd; }
+  .yes { color: #0a6b2f; } .no { color: #a11; }
+  pre { white-space: pre-wrap; word-break: break-all; background: #f4f4f4; padding: .5rem; }
+</style>
+<h1>WebCrypto probe</h1>
+<p>It checks which key types this browser can use, on this phone. It sends nothing anywhere. Screenshot the table, or copy the text in the box.</p>
+<table><tbody id="rows"></tbody></table>
+<pre id="out">Running…</pre>
+<script>
+// Each check makes a key and uses it once, the way the IJUSTUS board and Altruist's relay do.
+const enc = new TextEncoder();
+const data = enc.encode("probe");
+const s = crypto.subtle;
+const checks = {
+  "Ed25519 sign + verify": async () => {
+    const k = await s.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
+    return s.verify({ name: "Ed25519" }, k.publicKey, await s.sign({ name: "Ed25519" }, k.privateKey, data), data);
+  },
+  "ECDSA P-256 sign + verify": async () => {
+    const a = { name: "ECDSA", hash: "SHA-256" };
+    const k = await s.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+    return s.verify(a, k.publicKey, await s.sign(a, k.privateKey, data), data);
+  },
+  "X25519 key agreement": async () => {
+    const a = await s.generateKey({ name: "X25519" }, false, ["deriveBits"]);
+    const b = await s.generateKey({ name: "X25519" }, false, ["deriveBits"]);
+    const x = new Uint8Array(await s.deriveBits({ name: "X25519", public: b.publicKey }, a.privateKey, 256));
+    const y = new Uint8Array(await s.deriveBits({ name: "X25519", public: a.publicKey }, b.privateKey, 256));
+    return x.every((v, i) => v === y[i]);
+  },
+  "ECDH P-256 key agreement": async () => {
+    const c = { name: "ECDH", namedCurve: "P-256" };
+    const a = await s.generateKey(c, false, ["deriveBits"]);
+    const b = await s.generateKey(c, false, ["deriveBits"]);
+    const x = new Uint8Array(await s.deriveBits({ name: "ECDH", public: b.publicKey }, a.privateKey, 256));
+    const y = new Uint8Array(await s.deriveBits({ name: "ECDH", public: a.publicKey }, b.privateKey, 256));
+    return x.every((v, i) => v === y[i]);
+  },
+  "HKDF-SHA256 to AES-GCM key": async () => {
+    const base = await s.importKey("raw", crypto.getRandomValues(new Uint8Array(32)), "HKDF", false, ["deriveKey"]);
+    const key = await s.deriveKey({ name: "HKDF", hash: "SHA-256", salt: data, info: data }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+    return key.algorithm.name === "AES-GCM";
+  },
+  "AES-256-GCM seal + open": async () => {
+    const k = await s.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await s.encrypt({ name: "AES-GCM", iv, additionalData: data }, k, data);
+    const pt = new Uint8Array(await s.decrypt({ name: "AES-GCM", iv, additionalData: data }, k, ct));
+    return pt.length === data.length && pt.every((v, i) => v === data[i]);
+  },
+  "Ed25519 key kept unexportable": async () => {
+    const k = await s.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
+    try { await s.exportKey("pkcs8", k.privateKey); return false; } catch { return true; }
+  },
+};
+(async () => {
+  const result = { at: new Date().toISOString(), ua: navigator.userAgent, secure: window.isSecureContext, subtle: Boolean(s), checks: {} };
+  for (const [name, run] of Object.entries(checks)) {
+    let ok, note = "";
+    try { ok = Boolean(s) && (await run()) === true; } catch (e) { ok = false; note = String(e && e.name || e); }
+    result.checks[name] = note ? { ok, error: note } : { ok };
+    const tr = document.createElement("tr");
+    const a = document.createElement("td"); a.textContent = name;
+    const b = document.createElement("td"); b.textContent = ok ? "yes" : "no" + (note ? ` (${note})` : ""); b.className = ok ? "yes" : "no";
+    tr.append(a, b); document.getElementById("rows").append(tr);
+  }
+  document.getElementById("out").textContent = JSON.stringify(result, null, 1);
+})();
+</script>
