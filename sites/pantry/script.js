@@ -146,7 +146,7 @@ export class App {
     const box = document.getElementById("ask-result");
     const picked = (id) => [...document.querySelectorAll(`#${id} input:checked`)].map((i) => i.value);
     const number = (id) => Number(document.getElementById(id)?.value);
-    const card = { takes: picked("ask-takes"), diet: picked("ask-diet"), avoid: picked("ask-avoid"), portions: number("ask-portions"), min_minutes_left: number("ask-minutes") };
+    const card = { takes: picked("ask-takes"), diet: picked("ask-diet"), avoid: picked("ask-avoid"), ...(document.getElementById("ask-no-traces")?.checked ? { no_traces: true } : {}), portions: number("ask-portions"), min_minutes_left: number("ask-minutes") };
     const hours = number("ask-hours");
     const kitchens = picked("ask-kitchens");
     if (!card.takes.length || !kitchens.length || !Number.isInteger(card.portions) || card.portions < 1 || !Number.isInteger(card.min_minutes_left) || card.min_minutes_left < 0 || !(hours > 0 && hours <= 24)) {

@@ -32,7 +32,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls only the partner kitchen sites in allowed_peers, after the visitor agrees, plus page-local actions. Placeholder origins: replace before deploy."
+    "note": "Calls only the partner kitchen sites in allowed_peers, after the visitor agrees, plus page-local actions."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

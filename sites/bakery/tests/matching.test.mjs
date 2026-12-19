@@ -66,6 +66,19 @@ test("a lot containing what a card avoids never fits, and one the kitchen handle
   assert.ok(fitsFor({}).every((fit) => !fit.may_contain), "no avoid, no trace warning");
 });
 
+test("a card that asks for no traces gets no lot that may carry them", () => {
+  for (const avoid of Requests.RULES.avoids) {
+    const fits = fitsFor({ avoid: [avoid], no_traces: true });
+    assert.ok(fits.every((fit) => !fit.may_contain), `avoid ${avoid}, no traces`);
+    if ((Library.TERMS.handles ?? []).includes(avoid)) {
+      assert.deepEqual(fits, [], `the kitchen handles ${avoid}, so nothing it makes fits`);
+    } else {
+      assert.deepEqual(fits.map((f) => f.item_id).sort(), fitsFor({ avoid: [avoid] }).map((f) => f.item_id).sort());
+    }
+  }
+  assert.equal(Requests.leave({ takes: ALL_KINDS, portions: 10, until: UNTIL, no_traces: "yes" }, FROM).code, "bad_request");
+});
+
 test("a diet needs its tag on the lot: a title that sounds vegan isn't enough", () => {
   for (const diet of Requests.RULES.diets) {
     const fits = fitsFor({ diet: [diet] });

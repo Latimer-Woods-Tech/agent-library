@@ -96,6 +96,6 @@
     "terms_hash": "be5d807a3e8f95ae834843223e587b79b610638986bfc3e256b756ed681e1704",
     "lease_minutes": 45,
     "signed_through": "2027-03-31",
-    "note": "Demo slips: signed ahead of time from a gitignored key. See docs/SLIPS.md."
+    "note": "Demo slips: signed ahead of time from a gitignored key. See https://github.com/Latimer-Woods-Tech/agent-library/blob/HEAD/docs/SLIPS.md."
   }
 }

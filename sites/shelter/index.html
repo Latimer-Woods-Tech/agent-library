@@ -50,7 +50,9 @@
       <form id="ask-form">
         <fieldset><legend>We take</legend><div id="ask-takes" class="ticks"></div></fieldset>
         <fieldset><legend>Every lot must be</legend><div id="ask-diet" class="ticks"></div></fieldset>
-        <fieldset><legend>No lot may contain</legend><div id="ask-avoid" class="ticks"></div></fieldset>
+        <fieldset><legend>Leave out lots that contain</legend><div id="ask-avoid" class="ticks"></div>
+          <label><input type="checkbox" id="ask-no-traces"> Also leave out lots that may contain traces of these (made where they're handled)</label>
+          <p class="note">Without this tick, such lots can still be offered, marked "may contain". Either way, check each lot's label yourself: the kitchen's list is what it says, not a test.</p></fieldset>
         <div class="row">
           <div><label for="ask-portions">Portions</label><input id="ask-portions" inputmode="numeric" value="25" autocomplete="off"></div>
           <div><label for="ask-minutes">Safe minutes we need after it arrives</label><input id="ask-minutes" inputmode="numeric" value="60" autocomplete="off"></div>

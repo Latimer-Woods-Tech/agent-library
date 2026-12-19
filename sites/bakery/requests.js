@@ -97,7 +97,8 @@ export class Requests {
    * Leave or replace the caller's card. A receiver has one card per donor.
    *
    * :param args: takes, portions, min_minutes_left, until, and optionally diet (tags every lot
-   *     must carry), avoid (what no lot may contain) and receiver_key (the receiver's device
+   *     must carry), avoid (what no lot may contain), no_traces (true: nor lots that may carry
+   *     traces of it, from a kitchen that handles it) and receiver_key (the receiver's device
    *     key, signed into each offer so only that device can sign how a run ended).
    * :param from: The caller's exact origin, from the bridge, never from the arguments.
    * :return: {ok: true, card} or {ok: false, code, reason}.
@@ -106,6 +107,7 @@ export class Requests {
     const takes = Array.isArray(args?.takes) ? [...new Set(args.takes)] : [];
     const diet = Array.isArray(args?.diet) ? [...new Set(args.diet)] : [];
     const avoid = Array.isArray(args?.avoid) ? [...new Set(args.avoid)] : [];
+    const noTraces = args?.no_traces ?? false;
     const portions = args?.portions;
     const minutes = args?.min_minutes_left ?? 0;
     const untilMs = Date.parse(args?.until);
@@ -117,8 +119,8 @@ export class Requests {
     if (!takes.length || takes.some((t) => !RULES.takes.includes(t))) {
       return { ok: false, code: "bad_request", reason: `takes must list some of: ${RULES.takes.join(", ")}.` };
     }
-    if ((args?.diet !== undefined && !Array.isArray(args.diet)) || diet.some((d) => !RULES.diets.includes(d)) || (args?.avoid !== undefined && !Array.isArray(args.avoid)) || avoid.some((a) => !RULES.avoids.includes(a))) {
-      return { ok: false, code: "bad_request", reason: `diet may list: ${RULES.diets.join(", ")}. avoid may list: ${RULES.avoids.join(", ")}. Anything else, ask the kitchen by phone: this card can't promise it.` };
+    if ((args?.diet !== undefined && !Array.isArray(args.diet)) || diet.some((d) => !RULES.diets.includes(d)) || (args?.avoid !== undefined && !Array.isArray(args.avoid)) || avoid.some((a) => !RULES.avoids.includes(a)) || typeof noTraces !== "boolean") {
+      return { ok: false, code: "bad_request", reason: `diet may list: ${RULES.diets.join(", ")}. avoid may list: ${RULES.avoids.join(", ")}. no_traces is true or false. Anything else, ask the kitchen by phone: this card can't promise it.` };
     }
     if (!Number.isInteger(portions) || portions < 1 || portions > RULES.max_portions || !Number.isInteger(minutes) || minutes < 0) {
       return { ok: false, code: "bad_request", reason: `portions must be 1 to ${RULES.max_portions}, and min_minutes_left a whole number of minutes.` };
@@ -133,7 +135,7 @@ export class Requests {
     if (others.length >= RULES.max_cards) {
       return { ok: false, code: "requests_full", reason: `${Library.CATALOG.shelf} already holds ${RULES.max_cards} standing requests. Try again after one ends.` };
     }
-    const card = { from: from, takes: takes, diet: diet, avoid: avoid, portions: portions, min_minutes_left: minutes, until: new Date(untilMs).toISOString(), ...(receiverKey ? { receiver_key: receiverKey } : {}), left_at: new Date(nowMs).toISOString(), offers: [] };
+    const card = { from: from, takes: takes, diet: diet, avoid: avoid, ...(noTraces ? { no_traces: true } : {}), portions: portions, min_minutes_left: minutes, until: new Date(untilMs).toISOString(), ...(receiverKey ? { receiver_key: receiverKey } : {}), left_at: new Date(nowMs).toISOString(), offers: [] };
     Requests.save([...others, card]);
     return { ok: true, card: card, note: `${Library.CATALOG.shelf} will see which lots fit until ${card.until}. Ask again for offers.` };
   }
@@ -141,9 +143,9 @@ export class Requests {
   /**
    * The lots that fit a card now: released, on hand, of a kind it takes, carrying every diet
    * tag it needs, containing nothing it avoids, and safe for long enough. A lot that may
-   * carry traces of what the card avoids (the donor handles it) still fits, with
-   * may_contain saying so: the receiver decides. A lot whose catalog entry has no contains
-   * list never fits a card that avoids anything.
+   * carry traces of what the card avoids (the donor handles it) fits only if the card didn't
+   * ask for no_traces, with may_contain saying so: the receiver decides. A lot whose catalog
+   * entry has no contains list never fits a card that avoids anything.
    *
    * :param card: A card.
    * :return: A list of {item_id, title, portions, part_of, due_at, may_contain}.
@@ -165,6 +167,9 @@ export class Requests {
         continue;
       }
       const traces = (Library.TERMS.handles ?? []).filter((a) => avoid.includes(a));
+      if (traces.length && card.no_traces) {
+        continue;
+      }
       fits.push({ item_id: id, title: item.title, portions: item.preview?.portions ?? null, ...(item.part_of ? { part_of: item.part_of } : {}), due_at: dueAt, ...(traces.length ? { may_contain: traces } : {}) });
     }
     return fits;
@@ -202,7 +207,7 @@ export class Requests {
       return { ok: false, code: "no_request", reason: `No open standing request from ${args?.from}.` };
     }
     if (!Requests.fits(card).some((fit) => fit.item_id === args.item_id)) {
-      const needs = [card.diet?.length ? `only ${card.diet.join(" and ")}` : "", card.avoid?.length ? `nothing containing ${card.avoid.join(", ")}` : ""].filter(Boolean).join(", ");
+      const needs = [card.diet?.length ? `only ${card.diet.join(" and ")}` : "", card.avoid?.length ? `nothing containing ${card.avoid.join(", ")}${card.no_traces ? " nor traces of it" : ""}` : ""].filter(Boolean).join(", ");
       return { ok: false, code: "does_not_fit", reason: `That lot doesn't fit the request from ${card.from}: it takes ${card.takes.join(", ")}${needs ? ` (${needs})` : ""} with at least ${card.min_minutes_left} minutes of safe time left.` };
     }
     const check = Library.checkCheckout({ item_id: args.item_id, slot: args.slot ?? 0 });

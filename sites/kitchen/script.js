@@ -496,7 +496,7 @@ export class App {
     for (const card of requests) {
       const li = document.createElement("li");
       const line = document.createElement("p");
-      line.textContent = `${card.from} takes ${card.takes.join(", ")}${card.diet?.length ? `, only ${card.diet.join(" and ")}` : ""}${card.avoid?.length ? `, nothing containing ${card.avoid.join(", ").replace(/_/g, " ")}` : ""}: about ${card.portions} portions, at least ${card.min_minutes_left} minutes of safe time, until ${card.until}. Offered: ${card.offers.map((t) => t.item_id).join(", ") || "nothing yet"}.${card.withdrawn?.length ? ` Withdrawn (gone): ${card.withdrawn.map((w) => w.item_id).join(", ")}.` : ""}`;
+      line.textContent = `${card.from} takes ${card.takes.join(", ")}${card.diet?.length ? `, only ${card.diet.join(" and ")}` : ""}${card.avoid?.length ? `, nothing containing ${card.avoid.join(", ").replace(/_/g, " ")}${card.no_traces ? " nor traces of it" : ""}` : ""}: about ${card.portions} portions, at least ${card.min_minutes_left} minutes of safe time, until ${card.until}. Offered: ${card.offers.map((t) => t.item_id).join(", ") || "nothing yet"}.${card.withdrawn?.length ? ` Withdrawn (gone): ${card.withdrawn.map((w) => w.item_id).join(", ")}.` : ""}`;
       li.append(line);
       for (const fit of card.fits) {
         const button = document.createElement("button");

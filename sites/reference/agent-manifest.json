@@ -92,6 +92,6 @@
     "terms_version": "2026-12-17.1",
     "terms_hash": "57d154e7f4de2899cfdde7471bcfecc75f71a5f2656e7f43e429e1b73ce0ad10",
     "signed_through": "2027-03-31",
-    "note": "Demo slips: signed ahead of time from a gitignored key. See docs/SLIPS.md."
+    "note": "Demo slips: signed ahead of time from a gitignored key. See https://github.com/Latimer-Woods-Tech/agent-library/blob/HEAD/docs/SLIPS.md."
   }
 }

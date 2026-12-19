@@ -216,7 +216,7 @@ export class Relay {
   static cardOk(card) {
     const ids = (list) => Array.isArray(list) && list.length <= 20 && list.every((value) => typeof value === "string" && /^[a-z0-9_-]{1,40}$/.test(value));
     const whole = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
-    const fields = { takes: ids, diet: ids, avoid: ids, portions: (value) => whole(value, 10000), min_minutes_left: (value) => whole(value, 1440) };
+    const fields = { takes: ids, diet: ids, avoid: ids, no_traces: (value) => value === true, portions: (value) => whole(value, 10000), min_minutes_left: (value) => whole(value, 1440) };
     return !!card && typeof card === "object" && !Array.isArray(card) && Object.entries(card).every(([name, value]) => Object.hasOwn(fields, name) && fields[name](value));
   }
 
