@@ -5,10 +5,12 @@
 // accept a run holds it.
 //
 // Records live in rooms. A room is one demo or one town: a random id, shared by QR code or
-// link, gone after ROOM_DAYS. Inside a room the first device key to sign for a site's origin
-// is bound to that site (the kitchen tablet, the shelter's phone). After that, only that key
-// signs for that site in that room. A real deployment pins the keys instead of trusting the
-// first use.
+// link, gone after ROOM_DAYS. Whoever opens a room names the sites in it and gets one seat
+// per site, a one-time token for that site's join link. The first device key to sign for a
+// site's origin must bring its seat, and is then bound to that site (the kitchen tablet, the
+// shelter's phone); only that key signs for that site in that room. That first write can
+// also leave the hash of a recovery code: a new phone with the code takes the site over, and
+// the room says so. A site that's in can make new seats for the sites that aren't yet.
 //
 // Neighbour exchanges (lend, ride, help, sale: protocol/exchange.js) use the same rule: append
 // only, first acceptance holds, a lapsed one can be replaced. Their keys are people's, not
@@ -42,6 +44,7 @@ const RULES = {
   // The whole relay: rooms open at once, and the bytes one room may hold.
   max_open_rooms: 300,
   max_seats: 12,
+  max_recovery_misses: 10,
   max_room_bytes: 2 * 1024 * 1024,
 };
 // --- END RELAY RULES -------------------------------------------------------------------
@@ -50,6 +53,8 @@ const encoder = new TextEncoder();
 const ROOM = /^[a-z0-9]{8,32}$/;
 const CHAIN_ID = /^[0-9a-f]{64}$/;
 const ORIGIN = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/;
+// A SHA-256 hash, base64url: what the relay keeps of seats and recovery codes.
+const HASH = /^[A-Za-z0-9_-]{43}$/;
 
 /**
  * The relay's request handler, over a store the platform gives.
@@ -107,7 +112,10 @@ export class Relay {
     const what = parts.slice(3);
     const site = url.searchParams.get("site");
     if (method === "GET" && what.length === 0) {
-      return { status: 200, body: { ok: true, room: room.id, expires_at: room.expires_at, keys: await this.keys(room.id), lapse_minutes: RULES.lapse_minutes } };
+      const keys = await this.keys(room.id);
+      const invited = (await this.store.get(`${room.id}/invited`))?.sites ?? [];
+      const handovers = (await this.store.list(`${room.id}/handover/`)).map((h) => ({ origin: h.origin, at: h.at }));
+      return { status: 200, body: { ok: true, room: room.id, expires_at: room.expires_at, keys: keys, waiting: invited.filter((site) => !keys[site]), handovers: handovers, lapse_minutes: RULES.lapse_minutes } };
     }
     if (what[0] === "chains" && what.length === 1 && method === "GET") {
       return { status: 200, body: { ok: true, chains: await this.chainsFor(room.id, site) } };
@@ -118,7 +126,7 @@ export class Relay {
         return chain ? { status: 200, body: { ok: true, ...(await this.describe(chain)), chain: chain } } : fail(404, "no_chain", "This room holds no such run.");
       }
       if (method === "PUT") {
-        return this.putChain(room.id, what[1], body?.chain, body?.seat);
+        return this.putChain(room.id, what[1], body?.chain, body);
       }
     }
     if (what[0] === "exchanges" && what.length === 1 && method === "GET") {
@@ -141,6 +149,12 @@ export class Relay {
       if (method === "PUT") {
         return this.putOffer(room.id, post, body);
       }
+    }
+    if (what[0] === "recover" && what.length === 1 && method === "POST") {
+      return this.recover(room.id, body);
+    }
+    if (what[0] === "seats" && what.length === 1 && method === "POST") {
+      return this.reissue(room.id, body);
     }
     if (what[0] === "cards" && what.length === 1) {
       if (method === "GET") {
@@ -221,12 +235,23 @@ export class Relay {
     const id = Array.from(bytes, (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
     const room = { id: id, opened_at: new Date(this.now()).toISOString(), expires_at: new Date(this.now() + RULES.room_days * 86400000).toISOString(), bytes: 0 };
     await this.store.put(`room/${id}`, room);
-    const seats = {};
-    for (const site of new Set(sites)) {
-      seats[site] = Custody.toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(18)));
-      await this.keep(id, `${id}/seat/${site}`, { origin: site, hash: await Relay.seatHash(seats[site]) });
-    }
+    const seats = await this.seat(id, [...new Set(sites)]);
+    await this.keep(id, `${id}/invited`, { sites: Object.keys(seats) });
     return { status: 201, body: { ok: true, ...room, seats: seats } };
+  }
+
+  /**
+   * Make a fresh seat for each site, replacing any seat it had: an old link stops working.
+   *
+   * :return: A promise of {origin: token}.
+   */
+  async seat(roomId, sites) {
+    const seats = {};
+    for (const site of sites) {
+      seats[site] = Custody.toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(18)));
+      await this.keep(roomId, `${roomId}/seat/${site}`, { origin: site, hash: await Relay.seatHash(seats[site]) });
+    }
+    return seats;
   }
 
   /**
@@ -250,11 +275,14 @@ export class Relay {
 
   /**
    * Check that a key may sign for a site in this room. The first key binds, and only with the
-   * site's seat token; the seat is then used up.
+   * site's seat token; the seat is then used up. That write may leave recovery_hash, the
+   * hash of a code the site keeps for taking the site over from a lost phone.
    *
+   * @param extra: The write's {seat, recovery_hash}.
    * @return A promise of null when it may, else a failure.
    */
-  async bind(roomId, origin, key, seat) {
+  async bind(roomId, origin, key, extra) {
+    const seat = extra?.seat;
     if (typeof origin !== "string" || !ORIGIN.test(origin)) {
       return { status: 400, body: { ok: false, code: "bad_site", reason: "A site is an origin like https://shelter.example." } };
     }
@@ -267,6 +295,9 @@ export class Relay {
       const full = await this.keep(roomId, `${roomId}/key/${origin}`, { origin: origin, key: key, at: new Date(this.now()).toISOString() });
       if (full) {
         return full;
+      }
+      if (HASH.test(extra?.recovery_hash ?? "")) {
+        await this.keep(roomId, `${roomId}/recover/${origin}`, { origin: origin, hash: extra.recovery_hash, misses: 0 });
       }
       // Used up once the key is bound. The Worker answers one request at a time, so two writes
       // with the same seat can't both get here.
@@ -319,7 +350,7 @@ export class Relay {
    * only), so two phones accepting the same run can't both win: the second gets 409 and the
    * chain that won. A lapsed acceptance may be replaced from the link before it.
    */
-  async putChain(roomId, id, chain, seat) {
+  async putChain(roomId, id, chain, extra) {
     const fail = (status, code, reason, extra = {}) => ({ status: status, body: { ok: false, code: code, reason: reason, ...extra } });
     if (!Array.isArray(chain) || chain.length < 1) {
       return fail(400, "bad_chain", "Send {chain: [ticket, links...]}.");
@@ -359,7 +390,7 @@ export class Relay {
       const link = chain[i];
       const rule = Custody.RULES.events[link.event];
       const origin = rule.by === "donor" ? ticket.issuer_origin : rule.by === "destination" ? link.data.site : null;
-      const refused = origin ? await this.bind(roomId, origin, link.key, seat) : null;
+      const refused = origin ? await this.bind(roomId, origin, link.key, extra) : null;
       if (refused) {
         return refused;
       }
@@ -513,7 +544,7 @@ export class Relay {
       key = `${roomId}/mark/${encodeURIComponent(body.site)}|${encodeURIComponent(body.lot_key)}|${body.mark}`;
       limit = RULES.max_marks;
     }
-    const refused = await this.bind(roomId, origin, envelope.key, envelope.seat);
+    const refused = await this.bind(roomId, origin, envelope.key, envelope);
     if (refused) {
       return refused;
     }
@@ -552,7 +583,101 @@ export class Relay {
    * @return A promise of {body, key, sig}.
    */
   /**
-   * The hash the relay keeps of a seat token.
+   * Check a signed request to the room: {body: {room, site, at, ...}, key, sig}.
+   *
+   * @return A promise of null when it's good, else a failure.
+   */
+  async signedRequest(roomId, envelope) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    const body = envelope?.body;
+    if (!body || typeof body !== "object" || !Custody.isKey(envelope.key) || typeof envelope.sig !== "string" || !ORIGIN.test(body.site ?? "")) {
+      return fail(400, "bad_record", "Send {body: {room, site, at, ...}, key, sig}, signed with this phone's device key.");
+    }
+    if (!(await Relay.signedOk(envelope))) {
+      return fail(400, "bad_signature", "The signature doesn't match the body and key.");
+    }
+    if (body.room !== roomId) {
+      return fail(400, "wrong_room", "This record was signed for another room.");
+    }
+    if (!(Math.abs(Date.parse(body.at) - this.now()) <= RULES.max_skew_ms)) {
+      return fail(400, "bad_time", "A record's time is the time it was signed. Check this phone's clock.");
+    }
+    return null;
+  }
+
+  /**
+   * A new phone takes a site over from a lost one, with the site's recovery code. The new key
+   * signs the request and leaves the hash of a new code; the old code stops working. The room
+   * keeps a handover note that every page shows. Runs the old phone signed stay as they are:
+   * custody.js still wants the old key for their later donor or receiver links.
+   *
+   * @param envelope: {body: {room, site, at, recovery_hash}, key, sig, code}.
+   */
+  async recover(roomId, envelope) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    const refused = await this.signedRequest(roomId, envelope);
+    if (refused) {
+      return refused;
+    }
+    const site = envelope.body.site;
+    if (!HASH.test(envelope.body.recovery_hash ?? "")) {
+      return fail(400, "bad_record", "Leave the hash of this phone's new recovery code.");
+    }
+    const kept = await this.store.get(`${roomId}/recover/${site}`);
+    if (!kept) {
+      return fail(404, "no_recovery", `Nobody signs for ${site} in this room with a recovery code. Open a new room instead.`);
+    }
+    if (kept.misses >= RULES.max_recovery_misses) {
+      return fail(429, "recovery_locked", `Too many wrong codes for ${site} in this room. Open a new room.`);
+    }
+    if (typeof envelope.code !== "string" || (await Relay.seatHash(Relay.plainCode(envelope.code))) !== kept.hash) {
+      await this.keep(roomId, `${roomId}/recover/${site}`, { ...kept, misses: kept.misses + 1 });
+      return fail(403, "wrong_code", `That isn't the recovery code for ${site} in this room.`);
+    }
+    const at = new Date(this.now()).toISOString();
+    const full = await this.keep(roomId, `${roomId}/key/${site}`, { origin: site, key: envelope.key, at: at });
+    if (full) {
+      return full;
+    }
+    await this.keep(roomId, `${roomId}/recover/${site}`, { origin: site, hash: envelope.body.recovery_hash, misses: 0 });
+    await this.keep(roomId, `${roomId}/handover/${encodeURIComponent(site)}|${at}`, { origin: site, at: at });
+    return { status: 200, body: { ok: true, site: site, at: at } };
+  }
+
+  /**
+   * A site that's in the room makes new seats for invited sites that aren't in yet: for a
+   * link that was lost, or sent to the wrong phone. Their old links stop working.
+   *
+   * @param envelope: {body: {room, site, at, sites}, key, sig}, signed by the site's bound key.
+   */
+  async reissue(roomId, envelope) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    const refused = await this.signedRequest(roomId, envelope);
+    if (refused) {
+      return refused;
+    }
+    const bound = await this.store.get(`${roomId}/key/${envelope.body.site}`);
+    if (!bound || bound.key !== envelope.key) {
+      return fail(403, "wrong_device", "Only a phone that signs for a site in this room makes new links.");
+    }
+    const keys = await this.keys(roomId);
+    const invited = (await this.store.get(`${roomId}/invited`))?.sites ?? [];
+    const asked = Array.isArray(envelope.body.sites) ? envelope.body.sites : [];
+    if (!asked.length || asked.some((site) => !invited.includes(site) || keys[site])) {
+      return fail(400, "bad_sites", "Ask for sites this room invited that aren't in yet.");
+    }
+    return { status: 200, body: { ok: true, seats: await this.seat(roomId, [...new Set(asked)]) } };
+  }
+
+  /**
+   * A recovery code as typed: upper case, without spaces or dashes.
+   */
+  static plainCode(code) {
+    return String(code).toUpperCase().replace(/[\s-]/g, "");
+  }
+
+  /**
+   * The hash the relay keeps of a seat token or a recovery code.
    */
   static async seatHash(seat) {
     return Custody.toBase64Url(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(seat))));

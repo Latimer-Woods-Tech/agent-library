@@ -22,7 +22,7 @@ import { Browser, Tap, pause, waitFor } from "./harness.mjs";
 
 const args = process.argv.slice(2);
 const LIVE = args.includes("--live");
-const PORTS = { kitchen: 9104, shelter: 9106, driver: 9108 };
+const PORTS = { kitchen: 9104, bakery: 9105, shelter: 9106, driver: 9108 };
 const ORIGIN = Object.fromEntries(Object.entries(PORTS).map(([id, port]) => [id, LIVE ? `https://${id}.ijustus.com` : `http://127.0.0.1:${port}`]));
 const RELAY = LIVE ? "https://relay.altruist.work" : "http://127.0.0.1:9110";
 const CDP_PORT = 9335;
@@ -73,11 +73,12 @@ async function main() {
     const room = await kitchen.eval(`new URLSearchParams(location.search).get("room")`);
     const links = await kitchen.eval(`[...document.querySelectorAll("#room-links a")].map((a) => a.href)`);
     const linkTo = (origin) => links.find((link) => link.startsWith(`${origin}/?room=${room}&seat=`));
-    check(/^[a-z0-9]{10}$/.test(room) && linkTo(ORIGIN.shelter) && linkTo(ORIGIN.driver), "the kitchen opens a room and links the other sites into it, each with its seat", { room, links });
+    const driverLink = `${ORIGIN.driver}/?room=${room}`;
+    check(/^[a-z0-9]{10}$/.test(room) && linkTo(ORIGIN.shelter) && links.includes(driverLink), "the kitchen opens a room and links the other sites into it: each site with its seat, the driver with none", { room, links });
 
     const shelter = await browser.open(linkTo(ORIGIN.shelter), await browser.context());
-    const driver = await browser.open(linkTo(ORIGIN.driver), await browser.context());
-    const second = await browser.open(linkTo(ORIGIN.driver), await browser.context());
+    const driver = await browser.open(driverLink, await browser.context());
+    const second = await browser.open(driverLink, await browser.context());
     await shelter.until(`document.querySelectorAll("#ask-kitchens input").length > 0`);
     check(!(await shelter.eval(`location.search`)).includes("seat="), "the seat leaves the shelter's address bar once kept", await shelter.eval(`location.search`));
 
@@ -179,6 +180,39 @@ async function main() {
     await kitchen.until(`document.querySelector("#ended-list")?.textContent.includes("roast-veg")`, 20000);
     const ended = await kitchen.text("#ended-list");
     check(/roast-veg: received at .*, 36 of 40 portions counted\. Problem found after: spoiled\./.test(ended), "the kitchen sees how the run ended: the count and the problem", ended);
+
+    // Who's in: the kitchen sees the sites still waiting, and its own recovery code behind a button.
+    await kitchen.until(`/Not in yet: .*Bakery/.test(document.querySelector("#room-in")?.textContent)`);
+    check(/In this room: [^.]*Kitchen/.test(await kitchen.text("#room-in")) && /In this room: [^.]*Shelter/.test(await kitchen.text("#room-in")), "the room bar says which sites are in and which aren't yet", await kitchen.text("#room-in"));
+    check(await kitchen.eval(`document.querySelector("#recovery-code").hidden`), "the recovery code is hidden until asked for");
+    await kitchen.click("Show this site's recovery code");
+    const recovery = (await kitchen.text("#recovery-code")).match(/[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/)?.[0];
+    check(Boolean(recovery), "the kitchen shows its recovery code when asked", await kitchen.text("#recovery-code"));
+
+    // A lost bakery link: the kitchen makes a new one, and the old one stops working.
+    const bakeryLink = linkTo(ORIGIN.bakery);
+    await kitchen.click("Show this site's recovery code");
+    await kitchen.until(`Boolean(document.querySelector("#room-reissue"))`);
+    await kitchen.click("New links for");
+    await kitchen.until(`/old links for those sites no longer work/.test(document.querySelector("#room-line").textContent)`);
+    const fresh = await kitchen.eval(`[...document.querySelectorAll("#room-links a")].map((a) => a.href).find((href) => href.startsWith(${JSON.stringify(ORIGIN.bakery)}))`);
+    check(fresh && fresh !== bakeryLink && fresh.includes("&seat="), "the kitchen makes a new link for a site not in yet", { bakeryLink, fresh });
+
+    // The kitchen's tablet is lost: a new one takes the site over with the code.
+    const tablet = await browser.open(`${ORIGIN.kitchen}/?room=${room}`, await browser.context());
+    await tablet.until(`Boolean(document.querySelector("#takeover-code"))`);
+    await tablet.eval(`(() => { document.querySelector("#takeover-code").value = "AAAA-BBBB-CCCC"; document.querySelector("#takeover").requestSubmit(); })()`);
+    await tablet.until(`/recovery code/.test(document.querySelector("#room-line").textContent)`);
+    check(/isn't the recovery code/.test(await tablet.text("#room-line")), "a wrong recovery code doesn't take the site", await tablet.text("#room-line"));
+    await tablet.eval(`(() => { document.querySelector("#takeover-code").value = ${JSON.stringify(recovery.toLowerCase())}; document.querySelector("#takeover").requestSubmit(); })()`);
+    await tablet.until(`/signs for this site now/.test(document.querySelector("#room-line").textContent)`);
+    const newCode = (await tablet.text("#room-line")).match(/[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/)?.[0];
+    check(newCode && newCode !== recovery, "a new tablet takes the kitchen over with its code and gets a new one", await tablet.text("#room-line"));
+    await tablet.until(`/Kitchen changed phones/.test(document.querySelector("#room-who")?.textContent)`);
+    check(true, "the room says the kitchen changed phones");
+    await kitchen.eval(`location.reload()`);
+    await kitchen.until(`Boolean(document.querySelector("#takeover-code"))`);
+    check(true, "the old tablet no longer signs for the kitchen");
 
     // Another room sees none of it.
     const other = (await (await fetch(`${RELAY}/v1/rooms`, { method: "POST" })).json()).id;

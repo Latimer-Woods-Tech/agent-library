@@ -261,3 +261,66 @@ test("a room counts its seats' bytes, and gives a seat's back when it binds", as
   const bound = JSON.stringify(await relay.store.get(`${room}/key/${KITCHEN}`)).length;
   assert.equal((await relay.store.get(`room/${room}`)).bytes, opened - seat + bound + JSON.stringify(chain).length);
 });
+
+/**
+ * A signed request to the room for a site, as a page sends it.
+ */
+async function request(room, site, key, extra = {}, outside = {}) {
+  return { ...(await Relay.sign({ room, site, at: new Date(clock).toISOString(), ...extra }, key)), ...outside };
+}
+
+test("a lost kitchen tablet: a new one takes the site over with the recovery code, and the room says so", async () => {
+  const { room, call, bare } = await fresh();
+  const code = "K7MQ-2XPA-9RTW";
+  const { chain, id, donor } = await offered();
+  assert.equal((await call("PUT", `/chains/${id}`, { chain, recovery_hash: await Relay.seatHash("K7MQ2XPA9RTW") })).status, 201);
+  const tablet = await Custody.newDeviceKey();
+  const next = await Relay.seatHash("NEWCODE22222");
+  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, tablet, { recovery_hash: next }, { code: "WRONGCODE234" }))).body.code, "wrong_code");
+  assert.equal((await bare("POST", "/recover", await request(room, SHELTER, tablet, { recovery_hash: next }, { code }))).body.code, "no_recovery", "the shelter never left a code");
+  const taken = await bare("POST", "/recover", await request(room, KITCHEN, tablet, { recovery_hash: next }, { code: code.toLowerCase() }));
+  assert.equal(taken.status, 200, JSON.stringify(taken.body));
+  const status = (await call("GET", "")).body;
+  assert.equal(status.keys[KITCHEN], tablet.public_x);
+  assert.deepEqual(status.handovers.map((h) => h.origin), [KITCHEN]);
+  // The new tablet signs a card-free mark for the kitchen; the old one can't any more, and the old code is spent.
+  const mark = (key) => Relay.sign({ room, site: KITCHEN, at: new Date(clock).toISOString(), lot_key: "roast-veg", mark: "gone" }, key);
+  assert.equal((await bare("PUT", "/marks", await mark(tablet))).status, 201);
+  assert.equal((await bare("PUT", "/marks", await mark(donor))).body.code, "wrong_device");
+  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, donor, { recovery_hash: next }, { code }))).body.code, "wrong_code");
+});
+
+test("recovery locks after ten wrong codes, and a request signed for another room or time is refused", async () => {
+  const { room, call, bare } = await fresh();
+  const { chain, id } = await offered();
+  await call("PUT", `/chains/${id}`, { chain, recovery_hash: await Relay.seatHash("RIGHTCODE234") });
+  const guesser = await Custody.newDeviceKey();
+  const hash = await Relay.seatHash("ANYTHING2345");
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: `GUESS${i}` }))).body.code, "wrong_code");
+  }
+  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: "RIGHTCODE234" }))).body.code, "recovery_locked");
+  assert.equal((await bare("POST", "/recover", await request("otherroom1", KITCHEN, guesser, { recovery_hash: hash }, { code: "x" }))).body.code, "wrong_room");
+  clock += 10 * 60000;
+  const stale = await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: "x" });
+  clock -= 10 * 60000;
+  assert.equal((await bare("POST", "/recover", stale)).body.code, "bad_time");
+});
+
+test("a site that's in makes new links for the sites that aren't: the old link stops working", async () => {
+  const { room, call, bare, seats } = await fresh();
+  const { chain, id, donor } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  assert.deepEqual((await call("GET", "")).body.waiting.sort(), [BAKERY, SHELTER].sort());
+  const stranger = await Custody.newDeviceKey();
+  assert.equal((await bare("POST", "/seats", await request(room, KITCHEN, stranger, { sites: [SHELTER] }))).body.code, "wrong_device");
+  assert.equal((await bare("POST", "/seats", await request(room, KITCHEN, donor, { sites: [KITCHEN] }))).body.code, "bad_sites", "a site that's in gets no new seat");
+  assert.equal((await bare("POST", "/seats", await request(room, KITCHEN, donor, { sites: ["https://taker.example"] }))).body.code, "bad_sites", "nor a site the room never invited");
+  const fresher = await bare("POST", "/seats", await request(room, KITCHEN, donor, { sites: [SHELTER] }));
+  assert.equal(fresher.status, 200);
+  const phone = await Custody.newDeviceKey();
+  const card = async (seat) => (await bare("PUT", "/cards", { ...(await Relay.sign({ room, from: SHELTER, to: KITCHEN, at: new Date(clock).toISOString(), until: new Date(clock + 3600000).toISOString(), card: { takes: ["hot"] } }, phone)), seat })).body.code;
+  assert.equal(await card(seats[SHELTER]), "no_seat", "the first link stopped working");
+  assert.equal(await card(fresher.body.seats[SHELTER]), undefined);
+  assert.deepEqual((await call("GET", "")).body.waiting, [BAKERY]);
+});

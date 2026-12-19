@@ -9,7 +9,10 @@
 //
 // Opening a room also gets one seat per site: a one-time token in that site's join link
 // (&seat=...). A site's first device key in the room must bring it, so a stranger who
-// knows the room can't sign for the kitchen before the kitchen does.
+// knows the room can't sign for the kitchen before the kitchen does. That first write also
+// leaves the hash of this site's recovery code: written down, it lets a new phone take the
+// site over when this one is lost. A write the relay didn't get waits here (the outbox) and
+// goes when the relay answers again.
 //
 // Shared byte for byte by every food-rescue site. No DOM code.
 import { Custody } from "./custody.js";
@@ -19,6 +22,10 @@ const RULES = {
   base: "https://relay.agentlibrary.example",
   room_key: "rescue-room:v1",
   seats_key: "rescue-room-seats:v1",
+  recovery_key: "rescue-recovery:v1",
+  outbox_key: "rescue-outbox:v1",
+  // Recovery codes: 12 of these (60 bits), shown as XXXX-XXXX-XXXX. No I, O, 0 or 1.
+  code_letters: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
   timeout_ms: 8000,
 };
 // --- END RELAY LINK RULES --------------------------------------------------------------
@@ -111,6 +118,84 @@ export class RelayLink {
   }
 
   static heldSeats = null;
+
+  /**
+   * Read and write one JSON value in this browser's storage; null when storage is blocked.
+   */
+  static load(key) {
+    try {
+      return JSON.parse(globalThis.localStorage?.getItem(key) ?? "null");
+    } catch {
+      return null;
+    }
+  }
+
+  static save(key, value) {
+    try {
+      globalThis.localStorage?.setItem(key, JSON.stringify(value));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * This site's recovery code for this room, made the first time it's asked for while this
+   * page holds the site's seat, or kept from then. Null when there is none.
+   *
+   * :return: The code as typed, XXXX-XXXX-XXXX, or null.
+   */
+  static recoveryCode() {
+    const room = RelayLink.room();
+    const origin = globalThis.location?.origin;
+    const kept = RelayLink.load(RULES.recovery_key) ?? RelayLink.heldRecovery;
+    if (kept?.room === room && kept.origin === origin) {
+      return kept.code;
+    }
+    if (!room || !RelayLink.seat()) {
+      return null;
+    }
+    return RelayLink.keepRecovery(room, RelayLink.newCode());
+  }
+
+  static heldRecovery = null;
+
+  static keepRecovery(room, code) {
+    RelayLink.heldRecovery = { room: room, origin: globalThis.location?.origin, code: code };
+    RelayLink.save(RULES.recovery_key, RelayLink.heldRecovery);
+    return code;
+  }
+
+  static newCode() {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    const plain = Array.from(bytes, (b) => RULES.code_letters[b % 32]).join("");
+    return `${plain.slice(0, 4)}-${plain.slice(4, 8)}-${plain.slice(8)}`;
+  }
+
+  /**
+   * The hash the relay keeps of a seat or a recovery code (relay.js Relay.seatHash, with the
+   * code as Relay.plainCode reads it).
+   */
+  static async hashOf(text) {
+    return Custody.toBase64Url(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
+  }
+
+  static plainCode(code) {
+    return String(code).toUpperCase().replace(/[\s-]/g, "");
+  }
+
+  /**
+   * What a write carries besides its record: this site's seat, while it has one, and the
+   * hash of its recovery code for the relay to keep when the seat binds.
+   */
+  static async extras() {
+    const seat = RelayLink.seat();
+    if (!seat) {
+      return {};
+    }
+    const code = RelayLink.recoveryCode();
+    return { seat: seat, recovery_hash: await RelayLink.hashOf(RelayLink.plainCode(code)) };
+  }
 
   static keepSeats(room, seats) {
     RelayLink.heldSeats = { room: room, seats: seats };
@@ -231,7 +316,95 @@ export class RelayLink {
    * :return: A promise of the relay's answer.
    */
   static async push(chain) {
-    return RelayLink.inRoom("PUT", `/chains/${await Custody.hash(chain[0])}`, { chain: chain, seat: RelayLink.seat() });
+    const id = await Custody.hash(chain[0]);
+    const answer = await RelayLink.inRoom("PUT", `/chains/${id}`, { chain: chain, ...(await RelayLink.extras()) });
+    if (answer.code === "offline") {
+      RelayLink.queue({ kind: "chain", id: id, chain: chain });
+      return { ...answer, queued: true, reason: "The relay didn't answer. This record waits on this phone and goes to the room when the relay answers." };
+    }
+    RelayLink.unqueue((item) => item.kind === "chain" && item.id === id && item.chain.length <= chain.length);
+    return answer;
+  }
+
+  /**
+   * The writes waiting on this phone for this room's relay.
+   *
+   * :return: A list of {kind: "chain", id, chain} or {kind: "cards" | "marks", body}.
+   */
+  static outbox() {
+    const kept = RelayLink.load(RULES.outbox_key) ?? RelayLink.heldOutbox;
+    return kept?.room === RelayLink.room() && Array.isArray(kept.items) ? kept.items : [];
+  }
+
+  static heldOutbox = null;
+
+  // What the room turned down when the outbox sent it: [{what, reason}], for the page to say.
+  static refused = [];
+
+  static keepOutbox(items) {
+    RelayLink.heldOutbox = { room: RelayLink.room(), items: items };
+    RelayLink.save(RULES.outbox_key, RelayLink.heldOutbox);
+  }
+
+  /**
+   * Put a write in the outbox. A longer record of the same run replaces a shorter one.
+   */
+  static queue(item) {
+    const same = (other) => item.kind === "chain" ? other.kind === "chain" && other.id === item.id : Custody.canonical(other) === Custody.canonical(item);
+    RelayLink.keepOutbox([...RelayLink.outbox().filter((other) => !same(other)), item]);
+  }
+
+  static unqueue(drop) {
+    const items = RelayLink.outbox();
+    const left = items.filter((item) => !drop(item));
+    if (left.length !== items.length) {
+      RelayLink.keepOutbox(left);
+    }
+  }
+
+  static flushing = false;
+
+  /**
+   * Send what waits in the outbox, oldest first, stopping when the relay doesn't answer. A
+   * write the room refuses (another phone moved the run on, a card that ran out) leaves the
+   * outbox and is said in RelayLink.refused. Cards and marks are signed again when sent,
+   * with this site's key (RelayLink.keyStore), since a signature carries its time.
+   *
+   * :return: A promise of the number still waiting.
+   */
+  static async flush() {
+    if (RelayLink.flushing || !RelayLink.room()) {
+      return RelayLink.outbox().length;
+    }
+    RelayLink.flushing = true;
+    try {
+      for (const item of RelayLink.outbox()) {
+        if (item.kind !== "chain" && !RelayLink.keyStore) {
+          continue;
+        }
+        const answer = item.kind === "chain"
+          ? await RelayLink.inRoom("PUT", `/chains/${item.id}`, { chain: item.chain, ...(await RelayLink.extras()) })
+          : await RelayLink.sendSigned(item.kind, item.body, RelayLink.keyStore);
+        if (answer.code === "offline") {
+          break;
+        }
+        RelayLink.unqueue((other) => Custody.canonical(other) === Custody.canonical(item));
+        if (!answer.ok) {
+          const what = item.kind === "chain" ? `the record of ${item.chain[0]?.item_id ?? "a run"}` : item.kind === "cards" ? "a request card" : "a mark";
+          RelayLink.refused.push({ what: what, reason: answer.code === "conflict" ? "another phone moved that run on first" : answer.reason });
+        }
+      }
+    } finally {
+      RelayLink.flushing = false;
+    }
+    return RelayLink.outbox().length;
+  }
+
+  /**
+   * Send everything waiting whenever this browser says it's back online.
+   */
+  static listen() {
+    globalThis.addEventListener?.("online", () => RelayLink.flush());
   }
 
   /**
@@ -253,6 +426,7 @@ export class RelayLink {
    * :return: A promise of a list of {id, chain, state, lapsed}.
    */
   static async runs(site) {
+    await RelayLink.flush();
     const answer = await RelayLink.inRoom("GET", `/chains${site ? `?site=${encodeURIComponent(site)}` : ""}`);
     const out = [];
     for (const run of answer.ok ? answer.chains : []) {
@@ -284,14 +458,95 @@ export class RelayLink {
    * :return: A promise of the relay's answer.
    */
   static async putSigned(kind, body, keyStore) {
+    RelayLink.keyStore = keyStore;
+    const answer = await RelayLink.sendSigned(kind, body, keyStore);
+    if (answer.code === "offline") {
+      RelayLink.queue({ kind: kind, body: body });
+      return { ...answer, queued: true, reason: "the relay didn't answer; it waits on this phone and goes when the relay answers" };
+    }
+    return answer;
+  }
+
+  // This site's device key store, for signing what the outbox sends. Pages set it at start.
+  static keyStore = null;
+
+  /**
+   * Sign a body for this room, now, with the site's device key.
+   *
+   * :return: A promise of {body, key, sig}, or null when the page isn't in a room.
+   */
+  static async signFor(body, keyStore) {
     const room = RelayLink.room();
     if (!room) {
-      return { ok: false, code: "no_room", reason: "This page isn't in a room." };
+      return null;
     }
     const full = { ...body, room: room, at: new Date(Custody.now()).toISOString() };
     const key = await Custody.deviceKey(keyStore);
     const signature = await globalThis.crypto.subtle.sign({ name: "Ed25519" }, key.privateKey, new TextEncoder().encode(Custody.canonical(full)));
-    return RelayLink.inRoom("PUT", `/${kind}`, { body: full, key: key.public_x, sig: Custody.toBase64Url(signature), seat: RelayLink.seat() });
+    return { body: full, key: key.public_x, sig: Custody.toBase64Url(signature) };
+  }
+
+  static async sendSigned(kind, body, keyStore) {
+    const signed = await RelayLink.signFor(body, keyStore);
+    if (!signed) {
+      return { ok: false, code: "no_room", reason: "This page isn't in a room." };
+    }
+    return RelayLink.inRoom("PUT", `/${kind}`, { ...signed, ...(await RelayLink.extras()) });
+  }
+
+  /**
+   * Who is in this room: the sites signed in, the invited ones not yet in, and when a site
+   * changed phones.
+   *
+   * :return: A promise of {ok, keys, waiting, handovers} or the failure.
+   */
+  static async who() {
+    const answer = await RelayLink.inRoom("GET", "");
+    return answer.ok ? { ok: true, keys: answer.keys ?? {}, waiting: answer.waiting ?? [], handovers: answer.handovers ?? [] } : answer;
+  }
+
+  /**
+   * This phone takes this site over from a lost one, with the site's recovery code. This
+   * phone then has a new code of its own; the old one stops working.
+   *
+   * :param code: The old phone's code, as written down.
+   * :param keyStore: This site's device key store.
+   * :return: A promise of {ok: true, code} (the new code) or the refusal.
+   */
+  static async takeOver(code, keyStore) {
+    const room = RelayLink.room();
+    const fresh = RelayLink.newCode();
+    const signed = await RelayLink.signFor({ site: globalThis.location?.origin, recovery_hash: await RelayLink.hashOf(RelayLink.plainCode(fresh)) }, keyStore);
+    if (!signed) {
+      return { ok: false, code: "no_room", reason: "This page isn't in a room." };
+    }
+    const answer = await RelayLink.inRoom("POST", "/recover", { ...signed, code: String(code ?? "") });
+    if (answer.ok) {
+      RelayLink.keepRecovery(room, fresh);
+      return { ok: true, code: fresh };
+    }
+    return answer;
+  }
+
+  /**
+   * New links for invited sites that aren't in the room yet, made by this site's phone. Their
+   * old links stop working.
+   *
+   * :param sites: Their origins.
+   * :param keyStore: This site's device key store.
+   * :return: A promise of {ok: true, seats} or the refusal.
+   */
+  static async reissue(sites, keyStore) {
+    const room = RelayLink.room();
+    const signed = await RelayLink.signFor({ site: globalThis.location?.origin, sites: sites }, keyStore);
+    if (!signed) {
+      return { ok: false, code: "no_room", reason: "This page isn't in a room." };
+    }
+    const answer = await RelayLink.inRoom("POST", "/seats", signed);
+    if (answer.ok) {
+      RelayLink.keepSeats(room, { ...RelayLink.seats(room), ...answer.seats });
+    }
+    return answer;
   }
 
   /**
@@ -335,6 +590,13 @@ export class RelayLink {
    * A line for the page: where its records go.
    */
   static line() {
+    const waiting = RelayLink.outbox().length;
+    const queued = waiting ? ` ${waiting} ${waiting === 1 ? "record waits" : "records wait"} on this phone and go to the room when the relay answers.` : "";
+    const refused = RelayLink.refused.map((r) => ` The room didn't take ${r.what}: ${r.reason}.`).join("");
+    return RelayLink.roomLine() + queued + refused;
+  }
+
+  static roomLine() {
     const kept = `The relay at ${new URL(RULES.base).host} keeps the room's signed records (lots, times, request cards and device keys, never names) and deletes them when the room ends after 7 days.`;
     if (RelayLink.status === "shared") {
       return `Room ${RelayLink.room()}: kitchen, shelter and driver phones in this room see the same runs. ${kept}`;
@@ -345,3 +607,5 @@ export class RelayLink {
     return `No room: this page works on this browser alone. Open a room to share runs with other phones. ${kept}`;
   }
 }
+
+RelayLink.listen();

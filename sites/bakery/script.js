@@ -187,8 +187,9 @@ class ShelfPage {
     if (result.ok && result.custody) {
       const sent = await RelayLink.push(result.custody);
       result.shared = sent.ok;
+      result.queued = Boolean(sent.queued);
     }
-    this.changed(result, `Offered ${Library.CATALOG.items[args.item_id]?.title ?? ""} to ${args.from}. Its site collects the ticket when it next asks.`);
+    this.changed(result, `Offered ${Library.CATALOG.items[args.item_id]?.title ?? ""} to ${args.from}. ${result.queued ? "The relay didn't answer: the offer waits on this tablet and goes to the room when it does." : "Its site collects the ticket when it next asks."}`);
     return result;
   }
 
@@ -285,7 +286,7 @@ export class App {
     App.showLoans();
     App.showRequests();
     App.startDoor();
-    RoomBar.start(() => App.sync());
+    RoomBar.start(() => App.sync(), Requests.keyStore);
     App.sync();
     setInterval(App.sync, 15000);
     setInterval(App.showLoans, 30000);

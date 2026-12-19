@@ -106,7 +106,7 @@ export class App {
     document.getElementById("refuse-button")?.addEventListener("click", () => App.signArrival("refused"));
     document.getElementById("arrive-copy")?.addEventListener("click", () => navigator.clipboard?.writeText(document.getElementById("arrive-signed").value).catch(() => {}));
     App.startAsk();
-    RoomBar.start(() => App.sync());
+    RoomBar.start(() => App.sync(), Intake.keyStore);
     App.sync();
     setInterval(App.sync, 15000);
   }
@@ -159,11 +159,13 @@ export class App {
     }
     const until = new Date(Intake.now() + hours * 3600000).toISOString();
     const answers = [];
+    let refused = false;
     for (const to of kitchens) {
       const sent = await RelayLink.putSigned("cards", { from: Intake.origin, to: to, until: until, card: card }, Intake.keyStore);
+      refused ||= !sent.ok && !sent.queued;
       answers.push(`${Intake.KITCHENS.find((k) => k.origin === to)?.label ?? to}: ${sent.ok ? "left" : sent.reason}`);
     }
-    App.show(box, `${answers.join(". ")}. It ends at ${until}.`, answers.some((a) => !a.endsWith("left")));
+    App.show(box, `${answers.join(". ")}. It ends at ${until}.`, refused);
   }
 
   /**
@@ -268,7 +270,7 @@ export class App {
       return;
     }
     const sent = await RelayLink.push(done.chain);
-    App.show(box, `Reported: ${reason.replaceAll("_", " ")}. ${sent.ok ? "The kitchen sees it on the run's record." : "The room didn't take it; try again when the relay answers."}`, !sent.ok);
+    App.show(box, `Reported: ${reason.replaceAll("_", " ")}. ${sent.ok ? "The kitchen sees it on the run's record." : sent.queued ? "It waits on this phone and goes to the room when the relay answers." : `The room didn't take it: ${sent.reason}`}`, !sent.ok && !sent.queued);
     await App.sync();
   }
 
@@ -389,7 +391,7 @@ export class App {
     App.enableArrival(false, false);
     App.page.version += 1;
     App.showExpected();
-    App.show(box, event === "received" ? `Signed received${done.portions ? `: ${done.portions} portions` : ""}${done.short_by ? `, ${done.short_by} fewer than sent` : ""}. ${sent.ok ? "The kitchen and the driver see it in the room." : "Copy the signed record for the driver."}` : `Signed refused: ${reason.replaceAll("_", " ")}. The run ends here, and the record says why.`, false);
+    App.show(box, event === "received" ? `Signed received${done.portions ? `: ${done.portions} portions` : ""}${done.short_by ? `, ${done.short_by} fewer than sent` : ""}. ${sent.ok ? "The kitchen and the driver see it in the room." : sent.queued ? "It waits on this phone and goes to the room when the relay answers; the driver can also copy the signed record now." : "Copy the signed record for the driver."}` : `Signed refused: ${reason.replaceAll("_", " ")}. The run ends here, and the record says why.`, false);
   }
 
   /**
