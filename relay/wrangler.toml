@@ -1,9 +1,10 @@
-# The hosted relay. Not deployed from here: whoever deploys adds the route (for example
-# relay.altruist.work) and sets RELAY_ISSUERS to the build's relay-issuers.json text.
+# The hosted relay at relay.altruist.work (founder OK, 2026-12-19). Not deployed from here:
+# whoever deploys sets RELAY_ISSUERS to the build's relay-issuers.json text.
 # SQLite-backed Durable Objects run on the Workers free plan.
 name = "ijustus-relay"
 main = "worker.js"
 compatibility_date = "2026-11-01"
+routes = [{ pattern = "relay.altruist.work", custom_domain = true }]
 
 [vars]
 RELAY_ISSUERS = "{}"
