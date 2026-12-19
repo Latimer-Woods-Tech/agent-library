@@ -45,19 +45,20 @@ async function fresh() {
   Kitchen.SHARDS = new Map();
   Kitchen.loadShard = async (day) => JSON.parse(await readFile(new URL(`../../sites/kitchen/slips/${day}.json`, import.meta.url), "utf8"));
   const relay = new Relay(new MemoryRelayStore(), { issuers: { [KITCHEN]: META }, now: () => clock });
-  const net = { up: true };
+  // The relay's clock runs net.skew ms ahead of this phone's.
+  const net = { up: true, skew: 0 };
   RelayLink.fetch = async (url, init) => {
     if (!net.up) {
       throw new TypeError("fetch failed");
     }
     const answer = await relay.handle(init.method, new URL(url).pathname + new URL(url).search, init.body ?? "");
-    return { json: async () => answer.body };
+    return { json: async () => answer.body, headers: { get: (name) => name === "date" ? new Date(clock + net.skew).toUTCString() : null } };
   };
   // Be a page: this origin, this link, this browser's storage. Static state is the page's.
   const be = (origin, search = "", storage = new Storage()) => {
     globalThis.location = { origin: origin, search: search, href: `${origin}/${search}` };
     globalThis.localStorage = storage;
-    Object.assign(RelayLink, { stored: null, heldSeats: null, heldRecovery: null, heldOutbox: null, refused: [], keyStore: null, status: "alone" });
+    Object.assign(RelayLink, { stored: null, held: {}, refused: [], keyStore: null, status: "alone" });
     return storage;
   };
   return { relay, net, be };
@@ -151,4 +152,39 @@ test("the kitchen's tablet is lost: a new one takes over with the code, and the 
   assert.notEqual(new URL(RelayLink.joinLink(SHELTER)).searchParams.get("seat"), first.searchParams.get("seat"));
   be("https://other.example", `?room=${opened.room}`);
   assert.equal((await RelayLink.takeOver(code, Custody.memoryKeyStore())).code, "no_recovery");
+});
+
+test("a link to another room keeps this one's seats, code and waiting records, and offers the way back", async () => {
+  const { net, be } = await fresh();
+  const storage = be(KITCHEN);
+  const first = await RelayLink.open([SHELTER]);
+  const store = Custody.memoryKeyStore();
+  const chain = await Custody.append([await claimed()], "offered", { to: SHELTER, kind: ["hot"], portions: 40 }, await Custody.deviceKey(store));
+  net.up = false;
+  await RelayLink.push(chain);
+  const code = RelayLink.recoveryCode();
+  net.up = true;
+  const second = await RelayLink.open([SHELTER]);
+  // The same tablet opens the first room's plain link again.
+  be(KITCHEN, `?room=${first.room}`, storage);
+  assert.equal(RelayLink.previous(), second.room);
+  assert.equal(RelayLink.recoveryCode(), code);
+  assert.ok(RelayLink.seat(), "the first room's seat is still here");
+  assert.equal(RelayLink.outbox().length, 1, "its waiting record waited for its own room");
+  await RelayLink.flush();
+  assert.equal(RelayLink.outbox().length, 0);
+  be(KITCHEN, `?room=${second.room}`, storage);
+  assert.equal(RelayLink.outbox().length, 0, "nothing of the first room goes to the second");
+  assert.equal(RelayLink.previous(), first.room);
+});
+
+test("a phone whose clock is off the relay's is told", async () => {
+  const { net, be } = await fresh();
+  be(KITCHEN);
+  await RelayLink.open([SHELTER]);
+  await RelayLink.runs(null);
+  assert.doesNotMatch(RelayLink.line(), /clock/);
+  net.skew = 5 * 60000;
+  await RelayLink.runs(null);
+  assert.match(RelayLink.line(), /This phone's clock is 5 min behind the relay's/);
 });

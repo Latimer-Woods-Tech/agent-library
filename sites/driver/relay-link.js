@@ -21,9 +21,12 @@ import { Custody } from "./custody.js";
 const RULES = {
   base: "https://relay.agentlibrary.example",
   room_key: "rescue-room:v1",
-  seats_key: "rescue-room-seats:v1",
-  recovery_key: "rescue-recovery:v1",
-  outbox_key: "rescue-outbox:v1",
+  seats_key: "rescue-room-seats:v2",
+  recovery_key: "rescue-recovery:v2",
+  outbox_key: "rescue-outbox:v2",
+  previous_key: "rescue-room-previous:v1",
+  // Seats, codes and waiting records are kept per room, for this many rooms.
+  rooms_kept: 8,
   // Recovery codes: 12 of these (60 bits), shown as XXXX-XXXX-XXXX. No I, O, 0 or 1.
   code_letters: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
   timeout_ms: 8000,
@@ -107,17 +110,32 @@ export class RelayLink {
    * The seat tokens this page holds for a room, by origin.
    */
   static seats(room) {
-    let kept = RelayLink.heldSeats;
-    try {
-      const stored = globalThis.localStorage?.getItem(RULES.seats_key);
-      kept = stored ? JSON.parse(stored) : kept;
-    } catch {
-      // Storage blocked or garbled: the seats this page held, if any.
-    }
-    return kept?.room === room && kept.seats && typeof kept.seats === "object" ? kept.seats : {};
+    const seats = RelayLink.inRooms(RULES.seats_key)[room];
+    return seats && typeof seats === "object" ? seats : {};
   }
 
-  static heldSeats = null;
+  // What this page keeps when storage is blocked: {storage key: {room: value}}.
+  static held = {};
+
+  /**
+   * One kind of thing this phone keeps per room (seats, codes, waiting records), by room, so
+   * a link to another room doesn't lose this one's.
+   */
+  static inRooms(key) {
+    const kept = RelayLink.load(key) ?? RelayLink.held[key];
+    return kept && typeof kept === "object" && !Array.isArray(kept) ? kept : {};
+  }
+
+  static keepInRoom(key, room, value) {
+    const rooms = { ...RelayLink.inRooms(key) };
+    delete rooms[room];
+    if (value !== null) {
+      rooms[room] = value;
+    }
+    const kept = Object.fromEntries(Object.entries(rooms).slice(-RULES.rooms_kept));
+    RelayLink.held[key] = kept;
+    RelayLink.save(key, kept);
+  }
 
   /**
    * Read and write one JSON value in this browser's storage; null when storage is blocked.
@@ -148,8 +166,8 @@ export class RelayLink {
   static recoveryCode() {
     const room = RelayLink.room();
     const origin = globalThis.location?.origin;
-    const kept = RelayLink.load(RULES.recovery_key) ?? RelayLink.heldRecovery;
-    if (kept?.room === room && kept.origin === origin) {
+    const kept = RelayLink.inRooms(RULES.recovery_key)[room];
+    if (kept?.origin === origin) {
       return kept.code;
     }
     if (!room || !RelayLink.seat()) {
@@ -158,11 +176,8 @@ export class RelayLink {
     return RelayLink.keepRecovery(room, RelayLink.newCode());
   }
 
-  static heldRecovery = null;
-
   static keepRecovery(room, code) {
-    RelayLink.heldRecovery = { room: room, origin: globalThis.location?.origin, code: code };
-    RelayLink.save(RULES.recovery_key, RelayLink.heldRecovery);
+    RelayLink.keepInRoom(RULES.recovery_key, room, { origin: globalThis.location?.origin, code: code });
     return code;
   }
 
@@ -198,12 +213,7 @@ export class RelayLink {
   }
 
   static keepSeats(room, seats) {
-    RelayLink.heldSeats = { room: room, seats: seats };
-    try {
-      globalThis.localStorage?.setItem(RULES.seats_key, JSON.stringify(RelayLink.heldSeats));
-    } catch {
-      // Storage blocked: the seats last until the page closes.
-    }
+    RelayLink.keepInRoom(RULES.seats_key, room, seats);
   }
 
   /**
@@ -220,6 +230,11 @@ export class RelayLink {
   static keep(room) {
     RelayLink.stored = room ?? "";
     try {
+      // Another room: keep where this phone was, so the bar can offer the way back.
+      const before = globalThis.localStorage?.getItem(RULES.room_key);
+      if (room && before && before !== room) {
+        RelayLink.save(RULES.previous_key, before);
+      }
       if (room) {
         globalThis.localStorage?.setItem(RULES.room_key, room);
       } else {
@@ -283,6 +298,7 @@ export class RelayLink {
       });
       const answer = await response.json();
       RelayLink.status = "shared";
+      RelayLink.clock(response.headers?.get?.("date"));
       return answer && typeof answer === "object" ? answer : { ok: false, code: "bad_answer", reason: "The relay sent something that isn't a record." };
     } catch {
       RelayLink.status = "offline";
@@ -332,18 +348,15 @@ export class RelayLink {
    * :return: A list of {kind: "chain", id, chain} or {kind: "cards" | "marks", body}.
    */
   static outbox() {
-    const kept = RelayLink.load(RULES.outbox_key) ?? RelayLink.heldOutbox;
-    return kept?.room === RelayLink.room() && Array.isArray(kept.items) ? kept.items : [];
+    const items = RelayLink.inRooms(RULES.outbox_key)[RelayLink.room()];
+    return Array.isArray(items) ? items : [];
   }
-
-  static heldOutbox = null;
 
   // What the room turned down when the outbox sent it: [{what, reason}], for the page to say.
   static refused = [];
 
   static keepOutbox(items) {
-    RelayLink.heldOutbox = { room: RelayLink.room(), items: items };
-    RelayLink.save(RULES.outbox_key, RelayLink.heldOutbox);
+    RelayLink.keepInRoom(RULES.outbox_key, RelayLink.room(), items.length ? items : null);
   }
 
   /**
@@ -589,11 +602,39 @@ export class RelayLink {
   /**
    * A line for the page: where its records go.
    */
+  // How far the relay's clock is ahead of this phone's, in ms, from its last answer.
+  static skew = 0;
+
+  static clock(date) {
+    const at = Date.parse(date ?? "");
+    if (Number.isFinite(at)) {
+      RelayLink.skew = at - Custody.now();
+    }
+  }
+
+  /**
+   * What to say when this phone's clock is more than a minute off the relay's: the relay
+   * refuses records signed at a time it doesn't believe.
+   */
+  static clockLine() {
+    const minutes = Math.round(Math.abs(RelayLink.skew) / 60000);
+    return Math.abs(RelayLink.skew) > 60000 ? ` This phone's clock is ${minutes} min ${RelayLink.skew > 0 ? "behind" : "ahead of"} the relay's: set it to the network time, or the room may refuse what it signs.` : "";
+  }
+
+  /**
+   * The room this phone was in before it opened a link to this one, or null.
+   */
+  static previous() {
+    const room = RelayLink.room();
+    const before = RelayLink.load(RULES.previous_key);
+    return typeof before === "string" && /^[a-z0-9]{8,32}$/.test(before) && before !== room ? before : null;
+  }
+
   static line() {
     const waiting = RelayLink.outbox().length;
     const queued = waiting ? ` ${waiting} ${waiting === 1 ? "record waits" : "records wait"} on this phone and go to the room when the relay answers.` : "";
     const refused = RelayLink.refused.map((r) => ` The room didn't take ${r.what}: ${r.reason}.`).join("");
-    return RelayLink.roomLine() + queued + refused;
+    return RelayLink.roomLine() + RelayLink.clockLine() + queued + refused;
   }
 
   static roomLine() {

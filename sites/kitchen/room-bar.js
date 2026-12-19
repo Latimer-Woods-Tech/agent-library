@@ -241,6 +241,16 @@ export class RoomBar {
       li.append(a);
       links.append(li);
     }
+    const before = RelayLink.previous();
+    if (before) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.id = "room-back";
+      a.href = `${here}/?room=${before}`;
+      a.textContent = `Back to room ${before}`;
+      li.append("This phone was in another room before this link. Its records there are kept: ", a);
+      links.append(li);
+    }
     if (Object.keys(RelayLink.seats(RelayLink.room())).some((origin) => origin !== here)) {
       const note = document.createElement("li");
       note.className = "note";

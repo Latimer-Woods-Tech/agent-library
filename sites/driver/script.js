@@ -16,6 +16,8 @@ import { RoomBar } from "./room-bar.js";
  */
 export class DriverRun {
   static KEY = "rescue-driver-run:v1";
+  // The relay's lapse_minutes: a run accepted and not picked up in this time opens to others.
+  static LAPSE_MINUTES = 30;
 
   /**
    * The words a driver can pick for a reroute, a loss or a short delivery. Fixed words, so no
@@ -94,6 +96,7 @@ export class DriverRun {
       state: result.state,
       portions_left: result.portions_left,
       ended: result.ended,
+      last_at: result.last_at,
       mine: result.driver_key === key.public_x,
     };
   }
@@ -254,8 +257,13 @@ export class DriverRun {
     if (!chain) {
       return { ok: false, code: "no_run", reason: "Take a run first." };
     }
-    if (String(tempC).trim() === "" || !Number.isFinite(t) || t < -30 || t > 100) {
+    if (String(tempC).trim() === "" || !Number.isFinite(t)) {
       return { ok: false, code: "bad_reading", reason: "Type the temperature in °C, for example 4 or 63." };
+    }
+    if (t < -30 || t > 100) {
+      // Most often a missed decimal point: 400 for 4.0 or 40.0.
+      const guesses = [t / 10, t / 100].filter((g) => g >= -30 && g <= 100 && Math.abs(g) >= 0.5).map((g) => String(Math.round(g * 10) / 10));
+      return { ok: false, code: "bad_reading", reason: `${t} °C can't be right.${guesses.length ? ` Did you mean ${guesses.join(" or ")}?` : ""} Type the temperature in °C, for example 4 or 63.` };
     }
     return DriverRun.sign(chain, "checkpoint", { temp_c: t, source: "manual" });
   }
@@ -480,6 +488,16 @@ class App {
       }
     });
     App.on("clear-button", async () => {
+      // Ending a run the phone holds is hard to undo: the record then stays only where it was
+      // copied. So once the run is accepted, End asks to be pressed again.
+      const chain = DriverRun.current();
+      const run = chain ? await DriverRun.describe(chain) : null;
+      const holding = run?.ok && ["accepted", "picked_up", "checkpoint", "rerouted", "short"].includes(run.state);
+      if (holding && Date.now() - App.endAsked > 10000) {
+        App.endAsked = Date.now();
+        return { ok: false, code: "press_again", reason: run.state === "accepted" ? "This phone holds this run until pickup. Press End again within 10 seconds to drop it here; the record then stays only where it was copied." : "This phone carries food on this run. Press End again within 10 seconds to end it here; the record then stays only where it was copied." };
+      }
+      App.endAsked = 0;
       DriverRun.clear();
       return { ok: true, cleared: true };
     });
@@ -550,6 +568,9 @@ class App {
     return { ok: true };
   }
 
+  // When End was first pressed on a run this phone holds.
+  static endAsked = 0;
+
   static value(id) {
     return document.getElementById(id)?.value ?? "";
   }
@@ -581,7 +602,12 @@ class App {
       const left = run.portions_left ? ` ${run.portions_left} portions left.` : "";
       const why = run.ended?.reason ? ` (${run.ended.reason.replace(/_/g, " ")})` : "";
       const sent = RelayLink.room() ? (RelayLink.status === "shared" ? " The doors see each step." : " Not sent yet: copy the record for the door.") : "";
-      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}${sent}`;
+      let due = "";
+      if (run.state === "accepted" && RelayLink.room() && run.last_at) {
+        const by = Date.parse(run.last_at) + DriverRun.LAPSE_MINUTES * 60000;
+        due = by > Date.now() ? ` Pick up by ${new Date(by).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, or the run opens to other drivers.` : " The pickup time has passed: another driver may take this run.";
+      }
+      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}${due}${sent}`;
     }
     document.getElementById("record").value = chain ? JSON.stringify(chain) : "";
     // The status sits at the top; the buttons are far below it on a phone. Screen readers

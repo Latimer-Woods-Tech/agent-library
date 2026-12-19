@@ -24,7 +24,7 @@ const RULES = {
 };
 // --- END WORKER RULES ------------------------------------------------------------------
 
-const HEADERS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, POST, OPTIONS", "access-control-allow-headers": "content-type", "content-type": "application/json", "cache-control": "no-store" };
+const HEADERS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, POST, OPTIONS", "access-control-allow-headers": "content-type", "access-control-expose-headers": "date", "content-type": "application/json", "cache-control": "no-store" };
 
 const answer = (status, body) => new Response(body === null ? null : JSON.stringify(body), { status: status, headers: HEADERS });
 

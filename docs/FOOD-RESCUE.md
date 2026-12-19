@@ -72,6 +72,14 @@ Food turns up during the night, and some of it never does. Each donor's lots arr
 | Part of a lot is spoiled or spilled on the way | The driver records "short" with the portions still good. |
 | All of it is lost | The driver records "lost". The run ends and the receiver knows before anyone waits. |
 | The receiver is full or closed | The driver reroutes to another listed receiver, with a fixed reason. The new receiver checks the whole record. |
+| A phone or tablet is lost | Its site's recovery code moves the site to a new phone; the room shows the change. |
+| A join link is lost or sent to the wrong phone before it's opened | A site that's in makes new links; the old ones stop working. |
+| The relay doesn't answer | Records wait on the phone and go when it answers. Without a room, the record travels by copy and paste. |
+| A thumb presses End on a run with food on it | End asks to be pressed again within 10 seconds. |
+| A reading is typed without its decimal point (630 for 63) | Nothing is signed; the page asks "Did you mean 63 or 6.3?" |
+| A phone's clock is wrong | The bar says by how much once it's over a minute, before the relay refuses its records. |
+| A driver forgets the run after accepting | The page says when to pick up by; after 30 minutes the run opens to other drivers. |
+| A phone opens another room's link | Its seats, code and waiting records for the first room are kept, and the bar links back. |
 
 ## Rooms: phones that never met, with no dispatcher
 A kitchen tablet, a shelter phone and a volunteer's phone usually share no app and no account. A **room** lets them see the same runs without pasting records: one link (`?room=...`) opened on each device. The relay at relay.altruist.work (`relay/`, a Cloudflare Worker with one SQLite Durable Object that handles requests one at a time) keeps the room's signed records. It can't change them.

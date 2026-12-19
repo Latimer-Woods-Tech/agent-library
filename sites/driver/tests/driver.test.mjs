@@ -91,6 +91,8 @@ test("readings and reroutes are checked, and steps need a run", async () => {
   for (const bad of ["", "warm", "500"]) {
     assert.equal((await DriverRun.reading(bad)).code, "bad_reading");
   }
+  assert.match((await DriverRun.reading("400")).reason, /Did you mean 40 or 4\?/, "a missed decimal point is guessed, never signed");
+  assert.match((await DriverRun.reading("-180")).reason, /Did you mean -18 or -1.8\?/);
   await DriverRun.reading("4,5");
   assert.equal(DriverRun.current().at(-1).data.temp_c, 4.5, "a comma decimal is a decimal");
   await DriverRun.reading("\u221218");

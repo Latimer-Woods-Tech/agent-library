@@ -126,6 +126,7 @@ async function main() {
     await driver.click("Take roast-veg");
     await driver.until(`/Step: accepted/.test(document.querySelector("#run-status").textContent)`);
     check(/doors see each step/.test(await driver.text("#run-status")), "the first driver takes the run and the room has it", await driver.text("#run-status"));
+    check(/Pick up by \d{1,2}:\d{2}.*, or the run opens to other drivers/.test(await driver.text("#run-status")), "the driver is told when to pick up by", await driver.text("#run-status"));
     await second.eval(`document.querySelector("#run-status").textContent = ""`);
     await second.click("Take roast-veg");
     await second.until(`document.querySelector("#run-status").textContent !== ""`);
@@ -139,6 +140,15 @@ async function main() {
     await driver.eval(`document.querySelector("#run-status").textContent = ""; document.querySelector("#pickup-code").value = ${JSON.stringify(code)}`);
     await driver.click("Sign the pickup");
     await driver.until(`/Step: picked up/.test(document.querySelector("#run-status").textContent)`);
+
+    // Mistakes on the way: a reading with no decimal point, and End pressed by a thumb.
+    await driver.eval(`document.querySelector("#reading-temp").value = "630"`);
+    await driver.click("Add the reading");
+    await driver.until(`/can't be right/.test(document.querySelector("#run-status").textContent)`);
+    check(/Did you mean 63 or 6.3\?/.test(await driver.text("#run-status")), "a reading of 630 °C asks what was meant and signs nothing", await driver.text("#run-status"));
+    await driver.click("End this run on this phone");
+    await driver.until(`/Press End again/.test(document.querySelector("#run-status").textContent)`);
+    check(Boolean(await driver.eval(`document.querySelector("#record").value`)), "End pressed once on a run with food on it keeps the run", await driver.text("#run-status"));
     await kitchen.eval(`document.querySelector("#door-chain").value = ""; document.querySelector("#door-result").textContent = ""`);
     await kitchen.click("Check and hand over");
     await kitchen.until(`document.querySelector("#door-result").textContent !== ""`);
@@ -219,6 +229,9 @@ async function main() {
     const stranger = await browser.open(`${ORIGIN.driver}/?room=${other}`, await browser.context());
     await stranger.until(`document.querySelector("#runs-list")?.textContent.includes("No open runs")`);
     check(true, "a phone in another room sees no runs");
+    await shelter.eval(`location.href = ${JSON.stringify(`${ORIGIN.shelter}/?room=${other}`)}`);
+    await shelter.until(`document.querySelector("#room-back")?.href.endsWith(${JSON.stringify(`?room=${room}`)})`);
+    check(true, "a phone that opens another room's link is offered the way back to its room");
 
     // The relay goes away: the pages say so and keep working alone. (Not on the live relay.)
     if (relay) {
