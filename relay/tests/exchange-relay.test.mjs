@@ -1,5 +1,6 @@
 // Neighbour exchanges through the relay: offers beside the post, the poster's pick holds, the
-// first claim on a sale holds, a lapsed ride reopens, and each phone lists its own exchanges.
+// first claim on a sale holds, a lapsed ride reopens, each phone lists its own exchanges, and a
+// post's words are kept sealed: the relay checks who wrote them but can't read them.
 // Run from the repo: node --test "relay/tests/*.test.mjs"
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -111,4 +112,34 @@ test("shifts and rings: every slot taker and every ring member finds the chain, 
   const ringId = await Custody.hash(ring[0]);
   assert.equal((await call("PUT", `/exchanges/${ringId}`, { chain: ring })).status, 201);
   assert.equal((await call("GET", `/exchanges?key=${ben.public_x}`)).body.exchanges.length, 2, "ben is in the ring before joining");
+});
+
+test("words: the poster's sealed note is kept beside the post, and the relay holds no plain words", async () => {
+  const store = new MemoryRelayStore();
+  clock = START;
+  Custody.now = () => clock;
+  const relay = new Relay(store, { issuers: {}, now: () => clock });
+  const room = (await relay.handle("POST", "/v1/rooms")).body.id;
+  const call = async (method, path, body) => relay.handle(method, `/v1/rooms/${room}${path}`, body === undefined ? "" : JSON.stringify(body));
+  const [poster, ana] = await keys();
+  const text = "Ladder by the shed, blue door.";
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const chain = await Exchange.post("lend", { item: "tool", days: 2, text_hash: hash }, until(), poster);
+  const id = await Custody.hash(chain[0]);
+  const roomKey = crypto.getRandomValues(new Uint8Array(32));
+  const note = await Exchange.words(chain[0], text, roomKey, poster);
+  assert.equal((await call("PUT", `/words?post=${id}`, note)).body.code, "no_exchange", "words wait for their post");
+  await call("PUT", `/exchanges/${id}`, { chain });
+  assert.equal((await call("GET", `/words?post=${id}`)).status, 404);
+  assert.equal((await call("PUT", `/words?post=${id}`, await Exchange.words(chain[0], text, roomKey, ana))).body.code, "bad_words", "only the poster");
+  assert.equal((await call("PUT", `/words?post=${id}`, note)).status, 201);
+  const read = await call("GET", `/words?post=${id}`);
+  assert.equal(await Exchange.openWords(read.body.note, chain[0], roomKey), text);
+  const plain = await Exchange.post("sale", { item: "furniture", free: true }, until(), poster);
+  const plainId = await Custody.hash(plain[0]);
+  assert.equal((await call("PUT", `/exchanges/${plainId}`, { chain: plain })).status, 201);
+  assert.equal((await call("PUT", `/words?post=${plainId}`, { ...note, words: plainId })).body.code, "bad_words", "a post without words takes none");
+  const held = JSON.stringify([...store.values]);
+  assert.ok(held.includes(note.env.ct), "the sealed note is what's kept");
+  assert.ok(!held.includes("Ladder") && !held.includes("blue door"), "the relay never holds the words");
 });

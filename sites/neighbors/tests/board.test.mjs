@@ -1,6 +1,7 @@
 // The neighbourhood board (board.js) against a real relay in this process, with several phones:
 // a whole pet-care exchange with hours, shift slots two neighbours want at once, a claim that
-// lapses and reopens, the outbox when the relay is down, and a post's words staying on the phone.
+// lapses and reopens, the outbox when the relay is down, and a post's words: read by phones with
+// the room key, sealed to the relay and to a phone without it.
 // Run from the repo: node --test "sites/neighbors/tests/*.test.mjs"
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -54,19 +55,22 @@ async function fresh() {
     const answer = await relay.handle(init.method, path, init.body ?? "");
     return { json: async () => answer.body, headers: { get: (name) => name === "date" ? new Date(clock).toUTCString() : null } };
   };
-  const phone = () => ({ storage: new Storage(), keys: Custody.memoryKeyStore(), search: "" });
+  const phone = () => ({ storage: new Storage(), keys: Custody.memoryKeyStore(), search: "", hash: "" });
   const be = (p) => {
-    globalThis.location = { origin: ORIGIN, search: p.search, href: `${ORIGIN}/${p.search}` };
+    globalThis.location = { origin: ORIGIN, search: p.search, hash: p.hash, href: `${ORIGIN}/${p.search}${p.hash}` };
     globalThis.localStorage = p.storage;
     Object.assign(RelayLink, { stored: null, held: {}, refused: [], outboxStored: {}, keyStore: null, status: "alone" });
-    Object.assign(Board, { keyStore: p.keys, held: {}, refused: [], seen: new Map() });
+    Object.assign(Board, { keyStore: p.keys, held: {}, refused: [], seen: new Map(), unopened: new Set() });
   };
   const room = async (...phones) => {
     be(phones[0]);
     const opened = await RelayLink.open([]);
     assert.equal(opened.ok, true, opened.reason);
+    // The room link, key and all, as the page shares it.
+    const hash = `#k=${Board.newRoomKey(opened.room)}`;
     for (const p of phones) {
       p.search = `?room=${opened.room}`;
+      p.hash = hash;
     }
     return opened.room;
   };
@@ -90,7 +94,7 @@ test("pet care: a neighbour offers, the poster picks them, it's done and confirm
     be(p);
     const seen = await Board.get(id);
     assert.ok(events(seen).includes("offer"));
-    assert.equal(seen.text, null, "other phones never see the post's words");
+    assert.equal(seen.text, "Walks for an old dog, mornings.", "a phone with the room link reads the words");
     assert.equal((await Board.act(id, "offer")).ok, true);
   }
   be(ben);
@@ -168,7 +172,7 @@ test("the relay is down: a post waits on the phone, shows on the board, and goes
   await room(ana, ben);
   be(ana);
   net.up = false;
-  const posted = await Board.post("help", { task: "groceries" }, "", 2);
+  const posted = await Board.post("help", { task: "groceries" }, "Milk and bread, Thursday.", 2);
   assert.equal(posted.ok, true);
   assert.equal(posted.queued, true);
   assert.equal((await Board.list()).length, 1, "the waiting post is on this phone's board");
@@ -176,13 +180,16 @@ test("the relay is down: a post waits on the phone, shows on the board, and goes
   assert.equal((await Board.list()).length, 1);
   assert.deepEqual(Board.outbox(), []);
   be(ben);
-  assert.equal((await Board.list()).length, 1, "and in the room");
+  const seen = await Board.list();
+  assert.equal(seen.length, 1, "and in the room");
+  assert.equal(seen[0].text, "Milk and bread, Thursday.", "its sealed words went with it");
 });
 
 test("posts are checked before they are signed, and their words never reach the relay", async () => {
   const { store, phone, be, room } = await fresh();
-  const [ana] = [phone()];
+  const [ana, dee] = [phone(), phone()];
   await room(ana);
+  dee.search = ana.search;
   be(ana);
   assert.equal((await Board.post("help", {}, "", 2)).code, "missing_field");
   assert.equal((await Board.post("help", { task: "babysitting" }, "", 2)).code, "bad_field");
@@ -193,7 +200,12 @@ test("posts are checked before they are signed, and their words never reach the 
   const posted = await Board.post("help", { task: "yard" }, words, 2);
   assert.equal(posted.ok, true);
   assert.equal(posted.exchange.text, words, "the poster's phone keeps the words");
-  assert.ok(!JSON.stringify([...store.values.entries()]).includes("Example Lane"), "the relay holds only the words' hash");
+  assert.ok(!JSON.stringify([...store.values.entries()]).includes("Example Lane"), "the relay holds only the hash and the sealed note");
+  be(dee);
+  const seen = await Board.get(posted.id);
+  assert.equal(seen.text, null, "a phone given the room without its key can't read the words");
+  assert.equal(seen.sealed, true);
+  assert.ok(events(seen).includes("offer"), "but it can still offer on the post's fixed fields");
 });
 
 test("with no room the board works on this browser alone, and says offers need a room", async () => {

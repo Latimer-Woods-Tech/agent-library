@@ -144,3 +144,26 @@ test("care log: one item across loans, counted from signed hand-overs and return
   const changed = { ...drill, item: "books" };
   assert.equal((await Exchange.careLog(changed, [first])).code, "bad_item");
 });
+
+test("words: sealed with the room key, opened only with it, and only as the post's own", async () => {
+  clock = START;
+  const { poster, stranger } = await people();
+  const text = "Two cats, evenings. Back door.";
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const chain = await Exchange.post("pet_care", { care: "feed", pets: 2, days: 3, text_hash: hash }, until(), poster);
+  const roomKey = crypto.getRandomValues(new Uint8Array(32));
+  const note = await Exchange.words(chain[0], text, roomKey, poster);
+  assert.equal(await Exchange.wordsOk(note, chain[0]), true);
+  assert.ok(!JSON.stringify(note).includes("cats"), "the note carries no plain words");
+  assert.equal(await Exchange.openWords(note, chain[0], roomKey), text);
+  assert.equal(await Exchange.openWords(note, chain[0], crypto.getRandomValues(new Uint8Array(32))), null, "another room's key opens nothing");
+  assert.equal(await Exchange.unseal(roomKey, note.env, "another-label"), null, "the label is bound in");
+
+  const other = await Exchange.post("pet_care", { care: "walk", pets: 1, days: 1, text_hash: hash }, until(), poster);
+  assert.equal(await Exchange.wordsOk(note, other[0]), false, "a note is for one post");
+  assert.equal(await Exchange.wordsOk(await Exchange.words(chain[0], text, roomKey, stranger), chain[0]), false, "only the poster writes a post's words");
+  const swapped = await Exchange.words(chain[0], "Front door, key under the mat.", roomKey, poster);
+  assert.equal(await Exchange.wordsOk(swapped, chain[0]), true);
+  assert.equal(await Exchange.openWords(swapped, chain[0], roomKey), null, "words that aren't the hashed ones are refused");
+  assert.equal(await Exchange.wordsOk({ ...note, extra: 1 }, chain[0]), false);
+});

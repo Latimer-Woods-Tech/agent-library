@@ -41,6 +41,8 @@ const RULES = {
   // Neighbour exchanges (protocol/exchange.js), and offers on each post.
   max_exchanges: 500,
   max_offers: 50,
+  // A post's sealed words (see Exchange.words): one note per post, at most this many bytes.
+  max_words_bytes: 4096,
   // The whole relay: rooms open at once, and the bytes one room may hold.
   max_open_rooms: 300,
   max_seats: 12,
@@ -155,6 +157,16 @@ export class Relay {
       }
       if (method === "PUT") {
         return this.putOffer(room.id, post, body);
+      }
+    }
+    if (what[0] === "words" && what.length === 1 && CHAIN_ID.test(url.searchParams.get("post") ?? "")) {
+      const post = url.searchParams.get("post");
+      if (method === "GET") {
+        const note = await this.store.get(`${room.id}/words/${post}`);
+        return note ? { status: 200, body: { ok: true, note: note } } : fail(404, "no_words", "This post has no sealed words here.");
+      }
+      if (method === "PUT") {
+        return this.putWords(room.id, post, body);
       }
     }
     if (what[0] === "recover" && what.length === 1 && method === "POST") {
@@ -467,6 +479,29 @@ export class Relay {
       return full;
     }
     return { status: held ? 200 : 201, body: { ok: true, ...(await this.describeExchange(chain)) } };
+  }
+
+  /**
+   * Store a post's sealed words: signed by its poster, one note per post (a newer one replaces
+   * it). The relay can't open them; readers check them against the post's text_hash.
+   */
+  async putWords(roomId, postId, note) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    const chain = await this.store.get(`${roomId}/exchange/${postId}`);
+    if (!chain) {
+      return fail(404, "no_exchange", "This room holds no such post.");
+    }
+    if (!chain[0].fields?.text_hash || !(await Exchange.wordsOk(note, chain[0])) || encoder.encode(JSON.stringify(note)).length > RULES.max_words_bytes) {
+      return fail(400, "bad_words", `Words are {words, key, at, env, sig}, signed by the post's poster, on a post with text_hash, at most ${RULES.max_words_bytes} bytes.`);
+    }
+    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+      return fail(400, "bad_time", "A note's time is the time it was signed.");
+    }
+    const full = await this.keep(roomId, `${roomId}/words/${postId}`, note);
+    if (full) {
+      return full;
+    }
+    return { status: 201, body: { ok: true } };
   }
 
   /**

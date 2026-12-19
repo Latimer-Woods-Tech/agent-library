@@ -75,12 +75,19 @@ export class App {
   }
 
   static startRoom() {
+    if (Board.roomKey() && globalThis.location.hash) {
+      // The room key is kept on this phone now: out of the address bar, so it isn't in a
+      // screenshot or a bookmark. The share link below still carries it.
+      globalThis.history?.replaceState(null, "", globalThis.location.pathname + globalThis.location.search);
+    }
     document.getElementById("room-open")?.addEventListener("click", async () => {
       const opened = await RelayLink.open([]);
       if (opened.ok) {
         const url = new URL(globalThis.location.href);
         url.searchParams.set("room", opened.room);
+        url.hash = "";
         globalThis.history?.replaceState(null, "", url);
+        Board.newRoomKey(opened.room);
       }
       App.drawRoom(opened.ok ? null : opened.reason);
       App.refresh();
@@ -90,7 +97,8 @@ export class App {
 
   static drawRoom(problem = null) {
     const room = RelayLink.room();
-    App.set("room-line", problem ?? (room ? `In room ${room}. Everyone with the link below sees the same board.` : "This page works on this browser alone until it joins a room. Open one to share the board with your neighbours."));
+    const sealed = room && !Board.roomKey() ? " This phone came in without the room key, so the words in posts stay sealed: ask a neighbour for the whole link." : "";
+    App.set("room-line", problem ?? (room ? `In room ${room}. Everyone with the link below sees the same board, and only they can read the words in posts.${sealed}` : "This page works on this browser alone until it joins a room. Open one to share the board with your neighbours."));
     const share = document.getElementById("room-share");
     if (share) {
       share.hidden = !room;
@@ -100,7 +108,7 @@ export class App {
       url.search = "";
       url.hash = "";
       url.searchParams.set("room", room);
-      App.set("room-link", url.toString());
+      App.set("room-link", url.toString() + Board.linkKey());
     }
   }
 
@@ -189,6 +197,8 @@ export class App {
     li.append(el("strong", { textContent: view.summary }), " ", el("span", { className: "state", textContent: state }));
     if (view.text) {
       li.append(el("p", { className: "words", textContent: view.text }));
+    } else if (view.sealed) {
+      li.append(el("p", { className: "note", textContent: "(Words sealed: this phone has no room key.)" }));
     }
     if (view.strands) {
       const taken = Object.entries(view.strands).map(([name, strand]) => `${name.replace(":", " ")}: ${strand.taker ?? "open"}`);

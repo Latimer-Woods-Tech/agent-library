@@ -1,6 +1,7 @@
 // Browser end-to-end check of the neighbours' board with its assistant off: two phones, each in
 // its own browser context (its own storage and keys), that have never met. One opens a room and
-// asks for pet care; the other joins from the link and offers; the first picks them; it's done,
+// asks for pet care; the other joins from the link, reads the post's words (sealed with the room
+// key in the link, so the relay can't), and offers; the first picks them; it's done,
 // confirmed and rated, and both phones show the hours. It also tries what must fail: a step the
 // other side must take, a second neighbour taking a slot already taken, and the relay going away.
 //
@@ -73,11 +74,12 @@ async function main() {
     await ana.click("Open a new room");
     await ana.until(`new URLSearchParams(location.search).get("room")`);
     const link = await ana.text("#room-link");
-    check(/\?room=[a-z0-9]{8,32}$/.test(link), "the page opens a room and shows the link to send", link);
+    check(/\?room=[a-z0-9]{8,32}#k=[A-Za-z0-9_-]{43}$/.test(link), "the page opens a room and shows the link to send, room key after the #", link);
+    const roomId = new URL(link).searchParams.get("room");
     const kinds = await ana.eval(`[...document.querySelectorAll("#post-kind option")].map((o) => o.value)`);
     check(!kinds.includes("ring") && kinds.includes("pet_care") && !kinds.some((k) => /child|elder/.test(k)), "the post form offers the board's kinds, and no paid care", kinds);
 
-    // Ana asks for pet care, with words that stay on her phone.
+    // Ana asks for pet care, with words sealed to the room.
     await set(ana, "#post-kind", "pet_care");
     await ana.until(`Boolean(document.querySelector("[name=care]"))`);
     await set(ana, "[name=care]", "walk");
@@ -89,10 +91,22 @@ async function main() {
     await ana.until(`document.querySelector("#mine-list").textContent.includes("Morning walks")`);
     check(true, "the poster's own phone shows the post's words");
 
-    // Ben joins from the link: he sees the post's fields, never its words, and offers.
+    // What the relay holds for the post: a sealed note, never the words.
+    const postId = await ana.eval(`document.querySelector("#mine-list li[data-id]").dataset.id`);
+    const held = await fetch(`${RELAY}/v1/rooms/${roomId}/words?post=${postId}`, { headers: { origin: ORIGIN } }).then((r) => r.text());
+    check(/"ct":/.test(held) && !held.includes("Morning") && !held.includes("dog"), "the relay holds the words sealed, and can't read them", held.slice(0, 120));
+
+    // Ben joins from the link: he reads the post's words with the room key, and offers.
     const ben = await browser.open(link, await browser.context());
-    await ben.until(`document.querySelector("#board-list").textContent.includes("Pet care: walk")`, 15000);
-    check(!(await ben.text("#board-list")).includes("Morning walks"), "another phone sees the post, never its words", await ben.text("#board-list"));
+    await ben.until(`document.querySelector("#board-list").textContent.includes("Morning walks")`, 15000);
+    check(true, "a neighbour with the link reads the post's words");
+    check(!(await ben.eval("location.href")).includes("#k="), "the room key leaves the address bar once the phone keeps it", await ben.eval("location.href"));
+
+    // Dee has the room but not the key: the post's fields, its words sealed.
+    const dee = await browser.open(link.split("#")[0], await browser.context());
+    await dee.until(`document.querySelector("#board-list").textContent.includes("Pet care: walk")`, 15000);
+    const deeSees = await dee.text("#board-list");
+    check(!deeSees.includes("Morning walks") && deeSees.includes("Words sealed"), "a phone without the room key sees the fields, never the words", deeSees);
     before = await said(ben);
     await ben.click("Offer to help");
     check(/Offer to help: done/.test(await answer(ben, before)), "a neighbour offers", await said(ben));

@@ -22,6 +22,14 @@
 // Time bank: a "done" step may carry minutes. Minutes count only once the other side signs
 // "confirmed", so hours come from exchanges both people signed and can't be bought or moved.
 //
+// Sealed words: a room's members share a 32-byte room key (in the room link, after the #, so the
+// relay never sees it). A post's own words travel beside the chain in a "words" note, signed by
+// the poster and sealed with AES-256-GCM in the envelope staging.ijustus.com uses for its drops
+// ({v: 1, alg: "A256GCM", kdf: "none", iv, ct}, with "ijustus-env-v1:<label>" as the additional
+// data). A reader opens it and checks it against the post's text_hash, so the relay can neither
+// read the words nor swap them. Anyone with the room link can read them: it is a neighbourhood's
+// notice board, not a private message.
+//
 // What it proves: these steps happened in this order, signed by these two devices, unchanged.
 // What it doesn't prove: who owns a device key. The app that issues membership vouches for that.
 //
@@ -544,6 +552,89 @@ export class Exchange {
       }
     }
     return ok;
+  }
+
+  static WORDS_LABEL = "ijustus-words-v1";
+
+  /**
+   * Seal bytes with a 32-byte key: the staging envelope, kdf "none".
+   *
+   * :param key: The raw key, 32 bytes.
+   * :param bytes: What to seal.
+   * :param label: What it is, bound in as additional data, so an envelope can't be reused as another kind.
+   * :return: A promise of {v: 1, alg: "A256GCM", kdf: "none", iv, ct}.
+   */
+  static async seal(key, bytes, label) {
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    const aes = await globalThis.crypto.subtle.importKey("raw", key, "AES-GCM", false, ["encrypt"]);
+    const ct = await globalThis.crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: encoder.encode(`ijustus-env-v1:${label}`) }, aes, bytes);
+    return { v: 1, alg: "A256GCM", kdf: "none", iv: Custody.toBase64Url(iv), ct: Custody.toBase64Url(ct) };
+  }
+
+  /**
+   * Open an envelope from seal().
+   *
+   * :return: A promise of the bytes, or null when the key, the label or the envelope is wrong.
+   */
+  static async unseal(key, envelope, label) {
+    try {
+      if (envelope?.v !== 1 || envelope.alg !== "A256GCM" || envelope.kdf !== "none") {
+        return null;
+      }
+      const aes = await globalThis.crypto.subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"]);
+      const iv = Custody.fromBase64Url(envelope.iv);
+      if (iv.length !== 12) {
+        return null;
+      }
+      return new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: "AES-GCM", iv: iv, additionalData: encoder.encode(`ijustus-env-v1:${label}`) }, aes, Custody.fromBase64Url(envelope.ct)));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * A post's own words, sealed with the room key and signed by the poster.
+   *
+   * :param post: Link 0 of the chain, whose fields carry text_hash.
+   * :param text: The words.
+   * :param roomKey: The room key, 32 bytes.
+   * :param key: The poster's device key.
+   * :return: A promise of the note {words, key, at, env, sig}.
+   */
+  static async words(post, text, roomKey, key) {
+    const env = await Exchange.seal(roomKey, encoder.encode(text), Exchange.WORDS_LABEL);
+    return Exchange.signed({ words: await Custody.hash(post), key: key.public_x, at: new Date(Custody.now()).toISOString(), env: env }, key);
+  }
+
+  /**
+   * Check a words note's shape and signature: on this post, by its poster. Needs no room key,
+   * so the relay checks it too.
+   */
+  static async wordsOk(note, post) {
+    try {
+      return note.key === post.key && note.words === (await Custody.hash(post)) && typeof note.env?.ct === "string"
+        && Object.keys(note).sort().join() === "at,env,key,sig,words" && (await Custody.signatureOk(note));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Open a words note with the room key and check it against the post's text_hash.
+   *
+   * :return: A promise of the words, or null when they can't be opened or aren't the post's.
+   */
+  static async openWords(note, post, roomKey) {
+    if (!post.fields?.text_hash || !(await Exchange.wordsOk(note, post))) {
+      return null;
+    }
+    const bytes = await Exchange.unseal(roomKey, note.env, Exchange.WORDS_LABEL);
+    if (!bytes) {
+      return null;
+    }
+    const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
+    const hex = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+    return hex === post.fields.text_hash ? new TextDecoder().decode(bytes) : null;
   }
 
   /**

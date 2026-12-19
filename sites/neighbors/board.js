@@ -8,9 +8,10 @@
 // waits here (the outbox) and goes when the relay answers. With no room, the board works on this
 // browser alone.
 //
-// A post's own words stay on the phone that wrote them; the record carries only their hash. So
-// other neighbours see a post by its fixed fields ("Pet care: walk, 1 pet, 2 days"), never a
-// name, an address or a price.
+// A post's own words never go in the record: it carries only their hash, and its fixed fields
+// ("Pet care: walk, 1 pet, 2 days") hold no name, address or price. In a room, the words travel
+// beside it sealed with the room key (Exchange.words), which is in the room link after the #, so
+// the relay never sees it: neighbours with the link read the words, the relay can't.
 //
 // No DOM code.
 import { Custody } from "./custody.js";
@@ -22,6 +23,7 @@ const RULES = {
   chains_key: "neighbors-chains:v1",
   texts_key: "neighbors-texts:v1",
   outbox_key: "neighbors-outbox:v1",
+  room_keys_key: "neighbors-room-keys:v1",
   outbox_max: 50,
   text_max: 280,
   // A post stays open for 1 to 30 days (the protocol's limit).
@@ -220,7 +222,8 @@ export class Board {
    *
    * :param profile: A kind from kinds().
    * :param fields: Its fields, as postFields() lists them.
-   * :param text: Its own words, kept on this phone (only their hash is sent). May be empty.
+   * :param text: Its own words, kept on this phone; the record carries their hash, and in a room
+   *   they go sealed with the room key. May be empty.
    * :param days: How many days it stays open.
    * :return: A promise of {ok: true, id, exchange} or a refusal.
    */
@@ -237,7 +240,8 @@ export class Board {
     const until = new Date(Custody.now() + days * 86400000).toISOString();
     const chain = await Exchange.post(profile, all, until, await Custody.deviceKey(Board.keyStore));
     const id = await Custody.hash(chain[0]);
-    const sent = await Board.send(id, chain);
+    const words = text && Board.roomKey() ? await Exchange.words(chain[0], text, Board.roomKey(), await Custody.deviceKey(Board.keyStore)) : null;
+    const sent = await Board.send(id, chain, words);
     return sent.ok ? { ok: true, id: id, queued: sent.queued === true, exchange: await Board.view(id, chain) } : sent;
   }
 
@@ -317,14 +321,17 @@ export class Board {
       state: strand.state,
       taker: strand.taker === me ? "you" : strand.taker ? "a neighbour" : null,
     }]));
+    const text = await Board.wordsOf(id, chain[0]);
     return {
       ok: true,
       id: id,
       profile: chain[0].profile,
       kind: WORDS.profiles[chain[0].profile] ?? chain[0].profile,
       summary: Board.describe(chain[0]),
-      // The post's own words, only on the phone that wrote them.
-      text: chain[0].fields.text_hash ? Board.texts()[chain[0].fields.text_hash] ?? null : null,
+      // The post's own words: on the phone that wrote them, and on phones holding the room key.
+      text: text,
+      // Words this phone couldn't open: no room key, or none sent yet.
+      sealed: Boolean(chain[0].fields.text_hash) && text === null && Board.unopened.has(id),
       state: verified.state,
       open: verified.open,
       closed: verified.closed,
@@ -336,6 +343,73 @@ export class Board {
       minutes: verified.minutes.filter((m) => m.from === me || m.to === me).map((m) => ({ minutes: m.minutes, you: m.from === me ? "gave" : "got" })),
       moves: await Board.moves(chain),
     };
+  }
+
+  /**
+   * A post's own words: kept here if this phone wrote or already opened them, else read from
+   * the room and opened with the room key. Null when there are none or they can't be opened.
+   */
+  static async wordsOf(id, post) {
+    const hash = post.fields?.text_hash;
+    if (!hash) {
+      return null;
+    }
+    const kept = Board.texts()[hash];
+    if (kept || !RelayLink.room() || Board.unopened.has(id)) {
+      return kept ?? null;
+    }
+    const answer = await RelayLink.inRoom("GET", `/words?post=${id}`);
+    if (answer.code === "offline") {
+      return null;
+    }
+    const text = answer.ok && Board.roomKey() ? await Exchange.openWords(answer.note, post, Board.roomKey()) : null;
+    if (text === null) {
+      // No note yet, no room key, or a note that isn't the post's: not asked again this visit.
+      Board.unopened.add(id);
+      return null;
+    }
+    Board.keepText(hash, text);
+    return text;
+  }
+
+  // Posts whose words this visit couldn't open, by id.
+  static unopened = new Set();
+
+  /**
+   * This room's key, 32 bytes, or null. A room link carries it after the # as k=; this phone
+   * keeps it per room, so it stays once the address bar drops it.
+   */
+  static roomKey() {
+    const room = RelayLink.room();
+    if (!room) {
+      return null;
+    }
+    const keys = Board.load(RULES.room_keys_key) ?? {};
+    const given = new URLSearchParams(String(globalThis.location?.hash ?? "").slice(1)).get("k");
+    if (given && /^[A-Za-z0-9_-]{43}$/.test(given) && keys[room] !== given) {
+      keys[room] = given;
+      Board.save(RULES.room_keys_key, keys);
+    }
+    return keys[room] ? Custody.fromBase64Url(keys[room]) : null;
+  }
+
+  /**
+   * A new key for a room this phone just opened.
+   *
+   * :return: The key as base64url, for the room link's #k=.
+   */
+  static newRoomKey(room) {
+    const key = Custody.toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(32)));
+    Board.save(RULES.room_keys_key, { ...(Board.load(RULES.room_keys_key) ?? {}), [room]: key });
+    return key;
+  }
+
+  /**
+   * The # part of this room's link: the room key, or "" when this phone has none.
+   */
+  static linkKey() {
+    const key = Board.roomKey();
+    return key ? `#k=${Custody.toBase64Url(key)}` : "";
   }
 
   /**
@@ -561,14 +635,15 @@ export class Board {
    * :return: A promise of {ok: true, queued?} or the relay's refusal (code "conflict" when
    *     another phone moved the record on first).
    */
-  static async send(id, chain) {
+  static async send(id, chain, words = null) {
     if (!RelayLink.room()) {
       Board.keepLocal(id, chain);
       return { ok: true };
     }
     const answer = await RelayLink.inRoom("PUT", `/exchanges/${id}`, { chain: chain });
-    if (answer.code === "offline") {
-      Board.queue({ id: id, chain: chain });
+    const sealed = answer.ok && words ? await RelayLink.inRoom("PUT", `/words?post=${id}`, words) : null;
+    if (answer.code === "offline" || sealed?.code === "offline") {
+      Board.queue({ id: id, chain: chain, ...(words ? { words: words } : {}) });
       return { ok: true, queued: true };
     }
     if (answer.ok) {
@@ -591,7 +666,8 @@ export class Board {
     try {
       for (const item of Board.outbox()) {
         const answer = await RelayLink.inRoom("PUT", `/exchanges/${item.id}`, { chain: item.chain });
-        if (answer.code === "offline") {
+        const sealed = answer.ok && item.words ? await RelayLink.inRoom("PUT", `/words?post=${item.id}`, item.words) : null;
+        if (answer.code === "offline" || sealed?.code === "offline") {
           break;
         }
         Board.unqueue(item.id);
