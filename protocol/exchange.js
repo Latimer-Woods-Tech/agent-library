@@ -47,6 +47,9 @@
 // No DOM code. Needs WebCrypto Ed25519, ECDH P-256, HKDF and AES-GCM.
 import { Custody } from "../sites/kitchen/custody.js";
 
+// A record's id: the SHA-256 of its first link, in hex.
+const CHAIN_ID = /^[0-9a-f]{64}$/;
+
 // --- EXCHANGE PROFILES -----------------------------------------------------------------
 const STARS = { stars: { int: [1, 5] } };
 const RATED = { by: "either", after: "closed", data: STARS };
@@ -798,6 +801,104 @@ export class Exchange {
       return bytes?.length === 32 ? bytes : null;
     } catch {
       return null;
+    }
+  }
+
+  static REPORT_LABEL = "ijustus-report-v1";
+  static REPORT_REASONS = ["unsafe", "scam", "abuse", "spam", "other"];
+  static REPORT_NOTE_MAX = 280;
+
+  /**
+   * A report for the room's steward. Inside, signed by the reporter: the post, a reason and a
+   * note, and for a message, the signed message with the one key that opens that conversation,
+   * so the steward can check it is what the sender sent. Outside, the relay sees only a one-off
+   * key, a time and the sealed part: not who reported, nor what.
+   *
+   * :param post: Link 0 of the chain reported.
+   * :param reason: One of REPORT_REASONS.
+   * :param note: The reporter's words, at most REPORT_NOTE_MAX characters; may be empty.
+   * :param steward: The steward's member card (its key checked against the room link).
+   * :param key: The reporter's device key.
+   * :param message: {talk, pair} for a message: the talk note, and the 32-byte key of that conversation.
+   * :return: A promise of the note {member, at, env}.
+   */
+  static async report(post, reason, note, steward, key, message = null) {
+    const at = new Date(Custody.now()).toISOString();
+    const inner = { report: await Custody.hash(post), reason: reason, note: note, key: key.public_x, at: at };
+    if (message) {
+      Object.assign(inner, { talk: message.talk, pair: Custody.toBase64Url(message.pair) });
+    }
+    const signed = await Exchange.signed(inner, key);
+    const once = await Exchange.newMemberKey();
+    const pair = await Exchange.pairKey(once, steward.member, at, Exchange.REPORT_LABEL);
+    return { member: once.public_x, at: at, env: await Exchange.seal(pair, encoder.encode(JSON.stringify(signed)), `${Exchange.REPORT_LABEL}:${steward.key}`) };
+  }
+
+  /**
+   * Check a report's outside: the shape only, since nothing in it says who sent it.
+   */
+  static reportOk(note) {
+    return /^[A-Za-z0-9_-]{87}$/.test(note?.member ?? "") && typeof note.env?.ct === "string" && typeof note.at === "string"
+      && Object.keys(note).sort().join() === "at,env,member";
+  }
+
+  /**
+   * Open a report on the steward's phone and check what's inside.
+   *
+   * :param memberKey: The steward's key-agreement key.
+   * :param stewardKey: The steward's device key's public_x.
+   * :return: A promise of {post, reason, note, by, at, message: {talk, from, to, text} or null},
+   *     or null when it isn't a report this steward can open and check. The caller still checks
+   *     that the message's two sides are in the exchange (talkOk).
+   */
+  static async openReport(note, memberKey, stewardKey) {
+    try {
+      if (!Exchange.reportOk(note)) {
+        return null;
+      }
+      const pair = await Exchange.pairKey(memberKey, note.member, note.at, Exchange.REPORT_LABEL);
+      const bytes = await Exchange.unseal(pair, note.env, `${Exchange.REPORT_LABEL}:${stewardKey}`);
+      const inner = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null;
+      const fields = inner?.talk ? "at,key,note,pair,reason,report,sig,talk" : "at,key,note,reason,report,sig";
+      if (!inner || Object.keys(inner).sort().join() !== fields || inner.at !== note.at || !CHAIN_ID.test(inner.report)
+        || !Exchange.REPORT_REASONS.includes(inner.reason) || typeof inner.note !== "string" || inner.note.length > Exchange.REPORT_NOTE_MAX
+        || !Custody.isKey(inner.key) || !(await Custody.signatureOk(inner))) {
+        return null;
+      }
+      let message = null;
+      if (inner.talk) {
+        const talk = inner.talk;
+        // Only a side of the conversation can report it, and the words must be what the sender signed.
+        if (talk.talk !== inner.report || (talk.key !== inner.key && talk.to !== inner.key) || !(await Custody.signatureOk(talk))) {
+          return null;
+        }
+        const text = await Exchange.unseal(Custody.fromBase64Url(inner.pair), talk.env, `${Exchange.TALK_LABEL}:${talk.key}>${talk.to}`);
+        if (!text) {
+          return null;
+        }
+        message = { talk: talk, from: talk.key, to: talk.to, text: new TextDecoder().decode(text) };
+      }
+      return { post: inner.report, reason: inner.reason, note: inner.note, by: inner.key, at: inner.at, message: message };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The steward's note hiding a post from the board.
+   *
+   * :return: A promise of {hide, key, at, sig}.
+   */
+  static async hide(postId, key) {
+    return Exchange.signed({ hide: postId, key: key.public_x, at: new Date(Custody.now()).toISOString() }, key);
+  }
+
+  static async hideOk(note) {
+    try {
+      return CHAIN_ID.test(note.hide) && Custody.isKey(note.key) && Object.keys(note).sort().join() === "at,hide,key,sig"
+        && (await Custody.signatureOk(note));
+    } catch {
+      return false;
     }
   }
 

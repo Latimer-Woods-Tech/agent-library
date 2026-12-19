@@ -278,3 +278,52 @@ test("private messages after a pick, and a new room key that leaves one phone ou
   assert.equal(seen.sealed, true);
   assert.equal((await Board.get(id)).text, "Rake and bags in the shed.", "words it read before stay read");
 });
+
+test("reports go sealed to the steward, who reads a reported message as sent and can hide the post", async () => {
+  const { store, phone, be, room } = await fresh();
+  const [ana, ben, cy, dee] = [phone(), phone(), phone(), phone()];
+  await room(ana, ben, cy, dee);
+  for (const p of [ana, ben, cy, dee]) {
+    be(p);
+    await Board.list();
+  }
+  be(cy);
+  const id = (await Board.post("help", { task: "yard" }, "Big hedge out front.", 3)).id;
+  const cyKey = await Board.me();
+  be(ben);
+  await Board.act(id, "offer");
+  const benKey = await Board.me();
+  be(cy);
+  assert.equal((await Board.act(id, "accepted", { taker_key: benKey })).ok, true);
+  assert.equal((await Board.say(id, benKey, "Bring cash or don't bother coming.")).ok, true);
+
+  be(ben);
+  assert.equal((await Board.report(id, "rude")).code, "bad_reason");
+  assert.equal((await Board.report(id, "scam", "", cyKey + "x")).code, "not_in_it");
+  const sent = await Board.report(id, "scam", "Asked me for cash.", cyKey);
+  assert.equal(sent.ok, true, sent.reason);
+  be(dee);
+  const deeKey = await Board.me();
+  assert.equal((await Board.report(id, "spam")).ok, true, "anyone in the room can report a post");
+  assert.equal((await Board.reports()).code, "not_steward");
+  const held = JSON.stringify([...store.values]);
+  assert.ok(!held.includes("Asked me for cash") && !held.includes("Bring cash"), "the relay holds no report it can read");
+  assert.ok(!held.includes(`"key":"${benKey}","note"`), "nor who reported");
+
+  be(ana);
+  assert.equal((await Board.report(id, "spam")).code, "steward_self");
+  const reports = await Board.reports();
+  assert.deepEqual(reports.map((r) => [r.reason, r.note, r.by, r.message?.text ?? null]), [
+    ["scam", "Asked me for cash.", Board.neighbour(benKey), "Bring cash or don't bother coming."],
+    ["spam", "", Board.neighbour(deeKey), null],
+  ]);
+  assert.equal(reports[0].message.from, Board.neighbour(cyKey), "the message is cy's, as cy signed it");
+  assert.equal((await Board.hide(id)).ok, true);
+  assert.equal((await Board.reports())[0].hidden, true);
+
+  be(dee);
+  assert.equal((await Board.hide(id)).code, "not_steward");
+  assert.ok(!(await Board.list()).some((v) => v.id === id), "a hidden post leaves the board");
+  be(cy);
+  assert.equal((await Board.list()).find((v) => v.id === id)?.hidden, true, "its poster still sees it, marked hidden");
+});

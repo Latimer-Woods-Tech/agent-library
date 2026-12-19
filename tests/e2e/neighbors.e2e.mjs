@@ -209,6 +209,31 @@ async function main() {
     const eveLater = await eve.text("#board-list");
     check(!eveLater.includes("Small oak table") && eveLater.includes("Words sealed"), "the phone left out can't", eveLater);
 
+    // Cy reports the table to the steward: sealed to Ana's phone, so the relay can't read it or
+    // tell who sent it. Ana reads it and hides the post; it leaves Cy's board.
+    await cy.eval(`(() => {
+      const li = [...document.querySelectorAll("#board-list li[data-id]")].find((l) => l.textContent.includes("Small oak table"));
+      const box = li.querySelector("details.report");
+      box.open = true;
+      box.querySelector("select").value = "scam";
+      box.querySelector("textarea").value = "Asked me to pay first by gift card.";
+      [...box.querySelectorAll("button")].find((b) => b.textContent === "Send report").click();
+    })()`, { gesture: true });
+    await cy.until(`[...document.querySelectorAll("details.report p[role=status]")].some((p) => !p.hidden)`, 15000);
+    const reported = await cy.eval(`[...document.querySelectorAll("details.report p[role=status]")].find((p) => !p.hidden).textContent`);
+    check(/^Sent, sealed to the steward/.test(reported), "a neighbour reports a post to the steward", reported);
+    const reportsHeld = await fetch(`${RELAY}/v1/rooms/${roomId}/reports`, { headers: { origin: ORIGIN } }).then((r) => r.text());
+    check(/"ct":/.test(reportsHeld) && !reportsHeld.includes("gift") && !reportsHeld.includes("scam") && !reportsHeld.includes(await cy.eval(`import("./board.js").then((m) => m.Board.me())`)),
+      "the relay holds the report sealed, and not who sent it", reportsHeld.slice(0, 120));
+    await ana.click("Look again");
+    await ana.until(`document.querySelector("#report-list").textContent.includes("gift card")`, 15000);
+    check(/It looks like a scam/.test(await ana.text("#report-list")), "the steward reads the report, with its reason", await ana.text("#report-list"));
+    await ana.click("Hide this post");
+    await ana.until(`!document.querySelector("#rekey-result").hidden && document.querySelector("#rekey-result").textContent.startsWith("Hidden")`, 15000);
+    await cy.click("Look again");
+    await cy.until(`!document.querySelector("#board-list").textContent.includes("Small oak table")`, 15000);
+    check(true, "the steward hides the post, and it leaves the neighbours' board");
+
     // The relay goes away: a post waits on the phone and the page keeps working.
     relay.kill();
     await new Promise((resolve) => relay.once("exit", resolve));

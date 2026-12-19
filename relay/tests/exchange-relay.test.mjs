@@ -189,3 +189,30 @@ test("members, talk and room keys: the relay checks who may write, and holds not
   const held = JSON.stringify([...store.values]);
   assert.ok(!held.includes("Gate code") && !held.includes("Thanks!"), "the relay never holds a message it can read");
 });
+
+test("reports and hidden posts: the relay keeps reports it can't read, and takes a hide only from the steward", async () => {
+  clock = START;
+  Custody.now = () => clock;
+  const store = new MemoryRelayStore();
+  const relay = new Relay(store, { issuers: {}, now: () => clock });
+  const [steward, poster, other] = await keys();
+  const stewardM = await Exchange.newMemberKey();
+  const room = (await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [], steward: steward.public_x }))).body.id;
+  const call = async (method, path, body) => relay.handle(method, `/v1/rooms/${room}${path}`, body === undefined ? "" : JSON.stringify(body));
+  const chain = await Exchange.post("help", { task: "yard" }, until(), poster);
+  const id = await Custody.hash(chain[0]);
+  await call("PUT", `/exchanges/${id}`, { chain });
+
+  const report = await Exchange.report(chain[0], "spam", "Same post every day.", await Exchange.member(stewardM, steward), other);
+  assert.equal((await call("PUT", "/reports", report)).status, 201);
+  assert.equal((await call("PUT", "/reports", { ...report, by: other.public_x })).body.code, "bad_report", "a report carries nothing more");
+  assert.equal((await call("PUT", "/reports", { ...report, at: new Date(clock - 3600000).toISOString() })).body.code, "bad_time");
+  const kept = (await call("GET", "/reports")).body.reports;
+  assert.equal(kept.length, 1);
+  assert.equal((await Exchange.openReport(kept[0], stewardM, steward.public_x)).note, "Same post every day.");
+  assert.ok(!JSON.stringify([...store.values]).includes("Same post"), "the relay can't read it");
+
+  assert.equal((await call("PUT", "/hidden", await Exchange.hide(id, other))).body.code, "not_steward");
+  assert.equal((await call("PUT", "/hidden", await Exchange.hide(id, steward))).status, 201);
+  assert.deepEqual((await call("GET", "/hidden")).body.hidden.map((n) => n.hide), [id]);
+});

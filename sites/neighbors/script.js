@@ -4,6 +4,7 @@
 // and the assistant can't disagree. It exports App so that site-actions.js and site.js can
 // refresh the page after an action.
 import { Custody } from "./custody.js";
+import { Exchange } from "./exchange.js";
 import { RelayLink } from "./relay-link.js";
 import { Board } from "./board.js";
 
@@ -12,6 +13,15 @@ const el = (tag, props = {}, ...children) => {
   Object.assign(node, props);
   node.append(...children);
   return node;
+};
+
+// A report's reasons, in plain words (the keys are Exchange.REPORT_REASONS).
+const REASONS = {
+  unsafe: "It feels unsafe",
+  scam: "It looks like a scam, or asks for money",
+  abuse: "It's abusive or threatening",
+  spam: "It's spam or posted over and over",
+  other: "Something else",
 };
 
 /**
@@ -134,6 +144,36 @@ export class App {
       const tick = el("input", { type: "checkbox", id: id, value: member.key, disabled: member.you });
       return el("li", {}, tick, " ", el("label", { htmlFor: id, textContent: member.you ? `${member.label} (this phone)` : member.label }));
     }));
+    await App.drawReports();
+  }
+
+  /**
+   * For the room's steward: the reports sealed to this phone, each with a button to hide its post.
+   */
+  static async drawReports() {
+    const list = document.getElementById("report-list");
+    const reports = list ? await Board.reports() : [];
+    if (!list || !Array.isArray(reports)) {
+      return;
+    }
+    list.replaceChildren(...(reports.length ? reports.map((report) => {
+      const li = el("li", {}, el("strong", { textContent: report.summary }), ` — ${REASONS[report.reason]}, from ${report.by}`);
+      if (report.note) {
+        li.append(el("p", { className: "words", textContent: report.note }));
+      }
+      if (report.message) {
+        li.append(el("p", { className: "note", textContent: `Message from ${report.message.from}, as they signed it:` }), el("p", { className: "words", textContent: report.message.text }));
+      }
+      const button = el("button", { type: "button", textContent: report.hidden ? "Hidden" : "Hide this post", disabled: report.hidden });
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        const done = await Board.hide(report.post);
+        App.say("rekey-result", done.ok ? `Hidden: "${report.summary}" is off the board.` : done.reason, !done.ok);
+        await App.refresh();
+      });
+      li.append(button);
+      return li;
+    }) : [el("li", { className: "note", textContent: "No reports." })]));
   }
 
   static startMembers() {
@@ -212,7 +252,11 @@ export class App {
     return App.refreshing;
   }
 
+  // Whether this phone is the room's steward, as of the last draw: a steward hides, not reports.
+  static stewarding = false;
+
   static async draw() {
+    App.stewarding = await Board.steward();
     const views = await Board.list();
     App.drawList("board-list", views.filter((view) => view.open && !view.role), "Nothing open from other neighbours yet.");
     App.drawList("mine-list", views.filter((view) => view.role), "Nothing of yours yet. Post something, or offer on a post above.");
@@ -245,6 +289,9 @@ export class App {
     } else if (view.sealed) {
       li.append(el("p", { className: "note", textContent: "(Words sealed: this phone has no room key.)" }));
     }
+    if (view.hidden) {
+      li.append(el("p", { className: "note", textContent: "(The room's steward hid this post: it's off the board for everyone but the phones in it.)" }));
+    }
     if (view.strands) {
       const taken = Object.entries(view.strands).map(([name, strand]) => `${name.replace(":", " ")}: ${strand.taker ?? "open"}`);
       li.append(el("p", { className: "note", textContent: taken.join(" · ") }));
@@ -254,6 +301,9 @@ export class App {
     }
     for (const other of view.talk_with ?? []) {
       li.append(App.thread(view, other));
+    }
+    if (RelayLink.room() && !App.stewarding && view.role !== "poster") {
+      li.append(App.report(view, null, "Report this post to the room's steward"));
     }
     const result = el("p", { role: "status", hidden: true });
     li.append(result);
@@ -327,6 +377,33 @@ export class App {
       button.disabled = false;
     });
     box.append(el("summary", { textContent: `Messages with ${other.label} (only your two phones can read them)` }), list, input, button, said);
+    if (!App.stewarding) {
+      box.append(App.report(view, other.key, `Report ${other.label}'s latest message to the steward`));
+    }
+    return box;
+  }
+
+  /**
+   * A report to the room's steward: on a post, or with about, on that neighbour's latest message.
+   */
+  static report(view, about, label) {
+    const box = el("details", { className: "report" });
+    const id = `report-${view.id.slice(0, 12)}-${about?.slice(0, 8) ?? "post"}`;
+    const reason = el("select", { id: id }, ...Object.entries(REASONS).map(([value, words]) => el("option", { value: value, textContent: words })));
+    const note = el("textarea", { maxLength: Exchange.REPORT_NOTE_MAX, rows: 2 });
+    note.setAttribute("aria-label", "What the steward should know (optional)");
+    const button = el("button", { type: "button", textContent: "Send report" });
+    const said = el("p", { role: "status", hidden: true });
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const done = await Board.report(view.id, reason.value, note.value, about);
+      said.hidden = false;
+      said.className = done.ok ? "" : "bad";
+      said.textContent = done.ok ? "Sent, sealed to the steward. Nobody else can see that you reported it." : done.reason;
+      note.value = done.ok ? "" : note.value;
+      button.disabled = false;
+    });
+    box.append(el("summary", { textContent: label }), el("label", { htmlFor: id, textContent: "Why" }), reason, note, button, said);
     return box;
   }
 

@@ -48,6 +48,10 @@ const RULES = {
   max_talk: 200,
   max_talk_bytes: 4096,
   max_room_keys: 100,
+  // Reports sealed to the steward (see Exchange.report), and the posts the steward hid.
+  max_reports: 200,
+  max_report_bytes: 12 * 1024,
+  max_hidden: 500,
   // The whole relay: rooms open at once, and the bytes one room may hold.
   max_open_rooms: 300,
   max_seats: 12,
@@ -199,6 +203,23 @@ export class Relay {
       }
       if (method === "PUT") {
         return this.putRoomKey(room.id, body);
+      }
+    }
+    if (what[0] === "reports" && what.length === 1) {
+      if (method === "GET") {
+        const notes = await this.store.list(`${room.id}/report|`);
+        return { status: 200, body: { ok: true, reports: notes.sort((a, b) => a.at.localeCompare(b.at)) } };
+      }
+      if (method === "PUT") {
+        return this.putReport(room.id, body);
+      }
+    }
+    if (what[0] === "hidden" && what.length === 1) {
+      if (method === "GET") {
+        return { status: 200, body: { ok: true, hidden: await this.store.list(`${room.id}/hide|`) } };
+      }
+      if (method === "PUT") {
+        return this.putHide(room.id, body);
       }
     }
     if (what[0] === "recover" && what.length === 1 && method === "POST") {
@@ -631,7 +652,7 @@ export class Relay {
       return fail(400, "bad_time", "A note's time is the time it was signed.");
     }
     const held = (await this.store.list(`${roomId}/roomkey|`)).sort((a, b) => a.epoch - b.epoch);
-    const steward = (await this.store.get(`${roomId}/steward`))?.key ?? held[0]?.key;
+    const steward = await this.stewardOf(roomId);
     if (steward && steward !== note.key) {
       return fail(403, "not_steward", "Only the room's steward makes a new room key.");
     }
@@ -639,6 +660,55 @@ export class Relay {
       return fail(409, "wrong_epoch", `The next room key is epoch ${held.length + 1}.`);
     }
     const full = await this.keep(roomId, `${roomId}/roomkey|${String(note.epoch).padStart(4, "0")}`, note);
+    return full ?? { status: 201, body: { ok: true } };
+  }
+
+  /**
+   * Keep a report for the steward. It is sealed and names nobody, so the relay checks only its
+   * shape, its size and its time.
+   */
+  async putReport(roomId, note) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    if (!Exchange.reportOk(note) || encoder.encode(JSON.stringify(note)).length > RULES.max_report_bytes) {
+      return fail(400, "bad_report", `A report is {member, at, env}, at most ${RULES.max_report_bytes} bytes.`);
+    }
+    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+      return fail(400, "bad_time", "A report's time is the time it was sealed.");
+    }
+    if ((await this.store.list(`${roomId}/report|`)).length >= RULES.max_reports) {
+      return fail(429, "full", `A room takes at most ${RULES.max_reports} reports.`);
+    }
+    const full = await this.keep(roomId, `${roomId}/report|${note.at}|${note.member.slice(0, 22)}`, note);
+    return full ?? { status: 201, body: { ok: true } };
+  }
+
+  /**
+   * The room's steward: the one named when it opened, or else the first room key's signer.
+   */
+  async stewardOf(roomId) {
+    const named = (await this.store.get(`${roomId}/steward`))?.key;
+    return named ?? (await this.store.list(`${roomId}/roomkey|`)).sort((a, b) => a.epoch - b.epoch)[0]?.key ?? null;
+  }
+
+  /**
+   * Keep the steward's note hiding a post. Only the steward (phones check that too).
+   */
+  async putHide(roomId, note) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    if (!(await Exchange.hideOk(note))) {
+      return fail(400, "bad_hide", "A hide note is {hide, key, at, sig}.");
+    }
+    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+      return fail(400, "bad_time", "A note's time is the time it was signed.");
+    }
+    const steward = await this.stewardOf(roomId);
+    if (!steward || steward !== note.key) {
+      return fail(403, "not_steward", "Only the room's steward hides a post.");
+    }
+    if ((await this.store.list(`${roomId}/hide|`)).length >= RULES.max_hidden) {
+      return fail(429, "full", `A room hides at most ${RULES.max_hidden} posts.`);
+    }
+    const full = await this.keep(roomId, `${roomId}/hide|${note.hide}`, note);
     return full ?? { status: 201, body: { ok: true } };
   }
 

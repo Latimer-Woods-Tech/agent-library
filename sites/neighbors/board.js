@@ -293,12 +293,14 @@ export class Board {
       chains = Object.values(Board.local());
     }
     const views = [];
+    const hidden = RelayLink.room() ? await Board.hidden() : new Set();
     for (const chain of chains) {
       const id = await Custody.hash(chain[0]);
       Board.seen.set(id, chain);
       const view = await Board.view(id, chain);
-      if (view.ok && (!options.mine || view.role)) {
-        views.push(view);
+      // A post the steward hid leaves the board; the phones in it still see it, marked.
+      if (view.ok && (!options.mine || view.role) && (!hidden.has(id) || view.role)) {
+        views.push(hidden.has(id) ? { ...view, hidden: true } : view);
       }
     }
     return views.sort((a, b) => Number(b.open) - Number(a.open) || b.posted_at.localeCompare(a.posted_at));
@@ -691,6 +693,133 @@ export class Board {
     const note = await Exchange.talk(chain[0], card, words, await Board.memberKey(), await Custody.deviceKey(Board.keyStore));
     const answer = await RelayLink.inRoom("PUT", `/talk?post=${id}`, note);
     return answer.ok ? { ok: true } : answer.code === "offline" ? refuse("offline", "The relay isn't answering. Your message wasn't sent; try again.") : answer;
+  }
+
+  /**
+   * Report a post, or a message on it, to the room's steward. The report is sealed to the
+   * steward's phone: the relay and the rest of the room can't see who reported, or what. A
+   * message report carries that message and the key of that one conversation, so the steward
+   * can check the words are what the sender sent.
+   *
+   * :param reason: One of Exchange.REPORT_REASONS.
+   * :param note: What to tell the steward, at most Exchange.REPORT_NOTE_MAX characters.
+   * :param about: For a message, the other side's device key (from talk()): their latest message
+   *     to this phone is the one reported.
+   * :return: A promise of {ok: true} or a refusal.
+   */
+  static async report(id, reason, note = "", about = null) {
+    const steward = Board.roomHeld()?.steward;
+    if (!steward) {
+      return refuse("no_room", "Reports go to the room's steward, so they need a shared room.");
+    }
+    const me = await Board.me();
+    if (steward === me) {
+      return refuse("steward_self", "You're this room's steward: you can hide a post yourself.");
+    }
+    if (!Exchange.REPORT_REASONS.includes(reason)) {
+      return refuse("bad_reason", `A report's reason is one of: ${Exchange.REPORT_REASONS.join(", ")}.`);
+    }
+    const words = String(note ?? "").trim();
+    if (words.length > Exchange.REPORT_NOTE_MAX) {
+      return refuse("bad_text", `A report's note is at most ${Exchange.REPORT_NOTE_MAX} characters.`);
+    }
+    const chain = await Board.chainOf(id);
+    if (!chain) {
+      return refuse("no_exchange", "There's no such post on this board.");
+    }
+    const cards = await Board.members();
+    if (!cards[steward]) {
+      return refuse("no_steward_card", "The steward's phone hasn't come back to the room yet. Try again later.");
+    }
+    const key = await Custody.deviceKey(Board.keyStore);
+    let message = null;
+    if (about) {
+      const verified = await Exchange.verify(chain);
+      if (!Board.talkKeys(chain[0], verified, me).includes(about) || !cards[about]) {
+        return refuse("not_in_it", "You can report a message someone sent you on an exchange you're in.");
+      }
+      const answer = await RelayLink.inRoom("GET", `/talk?post=${id}`);
+      const all = Exchange.keysIn(chain[0], verified);
+      let talk = null;
+      for (const n of answer.ok ? answer.talk : []) {
+        if (n.key === about && n.to === me && (await Exchange.talkOk(n, chain[0], all))) {
+          talk = n;
+        }
+      }
+      if (!talk) {
+        return refuse("no_message", "There's no message from them to report yet.");
+      }
+      message = { talk: talk, pair: await Exchange.pairKey(await Board.memberKey(), cards[about].member, id, Exchange.TALK_LABEL) };
+    }
+    const sealed = await Exchange.report(chain[0], reason, words, cards[steward], key, message);
+    const answer = await RelayLink.inRoom("PUT", "/reports", sealed);
+    return answer.ok ? { ok: true } : answer.code === "offline" ? refuse("offline", "The relay isn't answering. Your report wasn't sent; try again.") : answer;
+  }
+
+  /**
+   * The reports sealed to this phone, opened and checked. Only the steward.
+   *
+   * :return: A promise of a list of {post, summary, reason, note, by, at, message: {from, text} or
+   *     null, hidden}, oldest first, or a refusal.
+   */
+  static async reports() {
+    if (!(await Board.steward())) {
+      return refuse("not_steward", "Only the room's steward reads reports.");
+    }
+    const [answer, memberKey, me, hidden] = [await RelayLink.inRoom("GET", "/reports"), await Board.memberKey(), await Board.me(), await Board.hidden()];
+    const out = [];
+    for (const note of answer.ok ? answer.reports : []) {
+      const opened = await Exchange.openReport(note, memberKey, me);
+      // The board just read most posts: use those, so a long list of reports isn't a long list of reads.
+      const chain = opened && (Board.seen.get(opened.post) ?? (await Board.chainOf(opened.post)));
+      if (!chain || (await Custody.hash(chain[0])) !== opened.post) {
+        continue;
+      }
+      const verified = await Exchange.verify(chain);
+      if (opened.message && !(await Exchange.talkOk(opened.message.talk, chain[0], Exchange.keysIn(chain[0], verified)))) {
+        continue;
+      }
+      const view = await Board.view(opened.post, chain);
+      out.push({
+        post: opened.post, summary: view.ok ? view.summary : "a post", reason: opened.reason, note: opened.note,
+        by: Board.neighbour(opened.by), at: opened.at, hidden: hidden.has(opened.post),
+        message: opened.message ? { from: Board.neighbour(opened.message.from), text: opened.message.text } : null,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Hide a post from the room's board. Only the steward; every phone checks the note's signer
+   * against the steward in its room link.
+   *
+   * :return: A promise of {ok: true} or a refusal.
+   */
+  static async hide(id) {
+    if (!(await Board.steward())) {
+      return refuse("not_steward", "Only the room's steward hides a post.");
+    }
+    const note = await Exchange.hide(id, await Custody.deviceKey(Board.keyStore));
+    const answer = await RelayLink.inRoom("PUT", "/hidden", note);
+    return answer.ok ? { ok: true } : answer;
+  }
+
+  /**
+   * The ids of the posts the steward hid, each note checked here.
+   */
+  static async hidden() {
+    const steward = Board.roomHeld()?.steward;
+    if (!steward) {
+      return new Set();
+    }
+    const answer = await RelayLink.inRoom("GET", "/hidden");
+    const out = new Set();
+    for (const note of answer.ok ? answer.hidden : []) {
+      if (note.key === steward && (await Exchange.hideOk(note))) {
+        out.add(note.hide);
+      }
+    }
+    return out;
   }
 
   /**

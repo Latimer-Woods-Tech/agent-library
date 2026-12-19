@@ -217,3 +217,39 @@ test("a new room key: sealed to the members kept, not to one left out", async ()
   assert.equal(words.epoch, 1);
   assert.equal(await Exchange.unseal(key, words.env, `${Exchange.WORDS_LABEL}:0`), null, "the epoch is bound in");
 });
+
+test("reports: sealed to the steward, naming nobody outside; a reported message is checked as its sender signed it", async () => {
+  clock = START;
+  const { poster, taker, stranger } = await people();
+  const steward = await Custody.newDeviceKey();
+  const [posterM, takerM, stewardM] = await Promise.all([0, 1, 2].map(() => Exchange.newMemberKey()));
+  const cards = { poster: await Exchange.member(posterM, poster), taker: await Exchange.member(takerM, taker), steward: await Exchange.member(stewardM, steward) };
+  let chain = await Exchange.post("help", { task: "yard" }, until(), poster);
+  chain = await Exchange.append(chain, "accepted", { taker_key: taker.public_x }, poster);
+  const id = await Custody.hash(chain[0]);
+  const talk = await Exchange.talk(chain[0], cards.taker, "Pay me first.", posterM, poster);
+  const pair = await Exchange.pairKey(takerM, cards.poster.member, id, Exchange.TALK_LABEL);
+
+  const report = await Exchange.report(chain[0], "scam", "Wanted money.", cards.steward, taker, { talk: talk, pair: pair });
+  assert.equal(Exchange.reportOk(report), true);
+  const outside = JSON.stringify(report);
+  assert.ok(!outside.includes(taker.public_x) && !outside.includes(id) && !outside.includes("money"), "the outside names nobody and no post");
+  const opened = await Exchange.openReport(report, stewardM, steward.public_x);
+  assert.deepEqual([opened.post, opened.reason, opened.note, opened.by, opened.message.from, opened.message.text],
+    [id, "scam", "Wanted money.", taker.public_x, poster.public_x, "Pay me first."]);
+  assert.equal(await Exchange.openReport(report, posterM, poster.public_x), null, "only the steward opens it");
+
+  const plain = await Exchange.report(chain[0], "spam", "", cards.steward, stranger);
+  assert.equal((await Exchange.openReport(plain, stewardM, steward.public_x)).message, null, "a post report carries no message");
+  assert.equal(await Exchange.openReport(await Exchange.report(chain[0], "rude", "", cards.steward, taker), stewardM, steward.public_x), null, "a reason off the list");
+
+  // Words the sender never sent: a changed envelope breaks the sender's signature; a wrong key opens nothing.
+  const forged = await Exchange.seal(pair, new TextEncoder().encode("I will hurt you."), `${Exchange.TALK_LABEL}:${talk.key}>${talk.to}`);
+  assert.equal(await Exchange.openReport(await Exchange.report(chain[0], "abuse", "", cards.steward, taker, { talk: { ...talk, env: forged }, pair: pair }), stewardM, steward.public_x), null);
+  assert.equal(await Exchange.openReport(await Exchange.report(chain[0], "abuse", "", cards.steward, taker, { talk: talk, pair: new Uint8Array(32) }), stewardM, steward.public_x), null);
+  assert.equal(await Exchange.openReport(await Exchange.report(chain[0], "abuse", "", cards.steward, stranger, { talk: talk, pair: pair }), stewardM, steward.public_x), null, "only a side of the conversation reports it");
+
+  const hide = await Exchange.hide(id, steward);
+  assert.equal(await Exchange.hideOk(hide), true);
+  assert.equal(await Exchange.hideOk({ ...hide, hide: "b".repeat(64) }), false);
+});
