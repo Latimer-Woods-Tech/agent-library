@@ -1,0 +1,85 @@
+{
+  "brand": "Juniper Row Neighbours Assistant",
+  "networks": [
+    {
+      "name": "neighbors_board",
+      "front_man": "front_man",
+      "hocon": "./neighbors_board.network.json",
+      "description": "A fictional neighbourhood board's assistant: reads the board, fills in posts (help, lending, rides, pet care, shifts, for sale or free) and the next step on an exchange, each confirmed by the person and checked by the board's own rules.",
+      "tags": [
+        "agentified-website",
+        "agent-library",
+        "neighbours"
+      ],
+      "sample_queries": [
+        "Can someone walk my dog tomorrow morning?",
+        "I can lend a ladder for a few days.",
+        "What's open on the board that I could help with?",
+        "My neighbour did the groceries for me. Confirm it."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Page-local actions only. The board calls no partner sites."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "neighbors_board",
+    "front_man": "front_man",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#2f6b3a"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "neighbors_board",
+        "front_man": "front_man",
+        "aliases": [
+          "neighbors_board",
+          "front_man"
+        ],
+        "url": "neighbors_board"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_board",
+      "post_help",
+      "post_lend",
+      "post_ride",
+      "post_pet_care",
+      "post_shifts",
+      "post_sale",
+      "take_step",
+      "get_hours"
+    ]
+  }
+}

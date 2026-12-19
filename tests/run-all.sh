@@ -40,9 +40,15 @@ for s in kitchen bakery shelter pantry desk; do
     cmp "sites/driver/$f" "sites/$s/$f" || { echo "sites/driver/$f and sites/$s/$f differ"; exit 1; }
   done
 done
+# The neighbours' board carries the food-rescue sites' custody, relay link and Ed25519 code, and
+# the exchange protocol with only its import path changed.
+for f in custody.js relay-link.js ed25519.js noble-ed25519.js noble-ed25519.LICENSE; do
+  cmp "sites/kitchen/$f" "sites/neighbors/$f" || { echo "sites/kitchen/$f and sites/neighbors/$f differ"; exit 1; }
+done
+sed 's#"../sites/kitchen/custody.js"#"./custody.js"#' protocol/exchange.js | cmp - sites/neighbors/exchange.js || { echo "sites/neighbors/exchange.js isn't protocol/exchange.js"; exit 1; }
 cmp sites/desk/slips.js sites/shelter/slips.js || { echo "sites/desk/slips.js and sites/shelter/slips.js differ"; exit 1; }
 echo "== shared shelf files identical"
-for s in desk mimir reference kitchen bakery shelter pantry driver; do
+for s in desk mimir reference kitchen bakery shelter pantry driver neighbors; do
   echo "== $s"
   node --test "sites/$s/tests/*.test.mjs"
 done

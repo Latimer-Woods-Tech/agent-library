@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "neighbors_board"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

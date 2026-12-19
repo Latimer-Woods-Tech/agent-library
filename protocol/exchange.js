@@ -521,8 +521,29 @@ export class Exchange {
     return nowMs - Date.parse(last.at) > profile.lapse_minutes * 60000 ? chain.length - 2 : -1;
   }
 
+  // Links whose signature checked out, by their whole canonical text (signature included), so a
+  // chain read again (each list, each move tried) checks only its new links. Oldest dropped first.
+  static checked = new Map();
+  static CHECKED_MAX = 5000;
+
   static async signatureOk(link) {
-    return Custody.signatureOk(link);
+    let text;
+    try {
+      text = Custody.canonical(link);
+    } catch {
+      return false;
+    }
+    if (Exchange.checked.has(text)) {
+      return true;
+    }
+    const ok = await Custody.signatureOk(link);
+    if (ok) {
+      Exchange.checked.set(text, true);
+      if (Exchange.checked.size > Exchange.CHECKED_MAX) {
+        Exchange.checked.delete(Exchange.checked.keys().next().value);
+      }
+    }
+    return ok;
   }
 
   /**

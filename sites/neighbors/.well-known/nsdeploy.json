@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "neighbors_board",
+      "front_man": "front_man",
+      "aliases": [
+        "neighbors_board",
+        "front_man"
+      ],
+      "url": "neighbors_board"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

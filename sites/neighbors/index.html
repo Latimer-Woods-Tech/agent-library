@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Juniper Row Neighbours: help, lend, share (fictional demo)</title>
+  <meta name="description" content="A fictional neighbourhood board in the Agent Library demo. Neighbours ask for a hand, lend things, share rides, cover pet care and fill shifts, on signed records that carry no names, addresses or prices.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <div class="banner" role="note">Demo: Juniper Row is a fictional neighbourhood. Nothing here is real, and nothing is ever charged.</div>
+  <header class="top">
+    <h1>Juniper Row Neighbours</h1>
+    <p class="tag">Ask for a hand, lend something, share a ride, cover pet care or fill shifts. Every step is signed on your phone, and the records carry no names, addresses or prices.</p>
+  </header>
+  <main>
+    <section id="room-bar" class="room" aria-labelledby="room-h">
+      <h2 id="room-h">Room</h2>
+      <p id="room-line" role="status">This page works on this browser alone until it joins a room.</p>
+      <button type="button" id="room-open">Open a new room</button>
+      <p id="room-share" hidden>Send this link to your neighbours: <span id="room-link" class="mono"></span></p>
+    </section>
+
+    <section aria-labelledby="post-h">
+      <h2 id="post-h">Post</h2>
+      <form id="post-form">
+        <label for="post-kind">What kind of post</label>
+        <select id="post-kind"></select>
+        <div id="post-fields"></div>
+        <label for="post-text">In your own words (optional; stays on this phone)</label>
+        <textarea id="post-text" rows="2" maxlength="280"></textarea>
+        <label for="post-days">Open for how many days</label>
+        <input id="post-days" type="number" min="1" max="30" value="7">
+        <button type="submit">Post it</button>
+      </form>
+      <p id="post-result" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section aria-labelledby="board-h">
+      <h2 id="board-h">Open on the board</h2>
+      <p class="note">Posts from everyone in this room. Offer on one, or take a slot or a free thing: the first to claim holds it, and a claim nobody follows up lapses so the next neighbour can.</p>
+      <button type="button" id="board-refresh">Look again</button>
+      <ul id="board-list" class="posts"></ul>
+    </section>
+
+    <section aria-labelledby="mine-h">
+      <h2 id="mine-h">Yours</h2>
+      <p class="note">Exchanges you posted or were picked for, with the next step each of you can take.</p>
+      <ul id="mine-list" class="posts"></ul>
+      <p class="hours">Hours: you gave <span id="hours-given">0</span> min and got <span id="hours-got">0</span> min. They count only once the other side confirms, so they can't be bought or moved.</p>
+    </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask the Juniper Row board</h2>
+      <p>This assistant works for you on this board. Tell it what you need or can give in your own words: it fills in the post or the step, and you confirm before anything is signed. Everything it does, the page above does too.</p>
+      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+  <footer><p>Part of the Agent Library demo by Latimer + Woods Tech, LLC. MIT licensed. The neighbourhood and everyone in it are fictional.</p></footer>
+</body>
+</html>

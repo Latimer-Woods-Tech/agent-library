@@ -1,10 +1,10 @@
-// Builds the nine Agent Library sites (library desk, two shelves, and the food-rescue landing page,
-// kitchen, bakery, shelter, pantry and driver) for their public HTTPS origins, in a new folder,
+// Builds the ten Agent Library sites (library desk, two shelves, the food-rescue landing page,
+// kitchen, bakery, shelter, pantry and driver, and the neighbours' board) for their public HTTPS origins, in a new folder,
 // without touching sites/. Modelled on the agentic-web repo's examples/build_marrow_point_deployment.mjs.
 // Run from the repo root (Node.js 22 or newer):
 //   node scripts/build-deployment.mjs <new-output-directory> --skill <agentify-website skill dir>
 //        --home <host> --desk <host> --mimir <host> --reference <host> --kitchen <host> --bakery <host>
-//        --shelter <host> --pantry <host> --driver <host> --relay <host> [--from YYYY-MM-DD] [--days N] [--scheme http]
+//        --shelter <host> --pantry <host> --driver <host> --neighbors <host> --relay <host> [--from YYYY-MM-DD] [--days N] [--scheme http]
 //
 // --scheme http builds for http://127.0.0.1:<port> hosts, so the conformance check and the
 // browser end-to-end test can run every site on its own local origin before a deploy.
@@ -33,6 +33,8 @@ const sites = [
   { id: "pantry", network: "pantry_intake", placeholder: "https://pantry.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "pantry_intake.hocon", "links.json", "intake-config.js", "relay-link.js", "room-bar.js"] },
   // The driver's phone page: plain HTML and the custody record, no agent.
   { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html", "relay-link.js", "room-bar.js"] },
+  // The neighbours' board: posts and steps on the exchange protocol, with its assistant.
+  { id: "neighbors", network: "neighbors_board", placeholder: "https://neighbors.agentlibrary.example", rewrite: ["relay-link.js"] },
   // The relay (relay/): not a static site. Only its host is swapped into the pages; the build
   // writes relay-issuers.json, the kitchens whose tickets it carries, for its deploy.
   { id: "relay", network: null, placeholder: "https://relay.agentlibrary.example", rewrite: [], hostOnly: true },

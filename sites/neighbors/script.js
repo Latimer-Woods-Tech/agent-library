@@ -1,0 +1,262 @@
+// Page script for the Juniper Row board. Everything goes through Board (board.js), which checks
+// each step against the exchange protocol: this file only draws forms and lists from what Board
+// says and hands back what the person picked. site-actions.js uses the same Board, so the page
+// and the assistant can't disagree. It exports App so that site-actions.js and site.js can
+// refresh the page after an action.
+import { Custody } from "./custody.js";
+import { RelayLink } from "./relay-link.js";
+import { Board } from "./board.js";
+
+const el = (tag, props = {}, ...children) => {
+  const node = document.createElement(tag);
+  Object.assign(node, props);
+  node.append(...children);
+  return node;
+};
+
+/**
+ * One field's input, from its rule: a list, a number in range, or a checkbox.
+ */
+function fieldInput(field, id) {
+  if (field.rule.one) {
+    const select = el("select", { id: id, name: field.name });
+    if (!field.required) {
+      select.append(el("option", { value: "", textContent: "(leave out)" }));
+    }
+    for (const value of field.rule.one) {
+      select.append(el("option", { value: value, textContent: value.replaceAll("_", " ") }));
+    }
+    return select;
+  }
+  if (field.rule.int) {
+    return el("input", { id: id, name: field.name, type: "number", min: field.rule.int[0], max: field.rule.int[1], value: field.required ? field.rule.int[0] : "" });
+  }
+  if (field.rule.bool) {
+    return el("input", { id: id, name: field.name, type: "checkbox" });
+  }
+  return null;
+}
+
+/**
+ * What the person filled in, typed by each field's rule. An optional field left empty is left out.
+ */
+function readFields(fields, box) {
+  const out = {};
+  for (const field of fields) {
+    const input = box.querySelector(`[name="${field.name}"]`);
+    if (!input) {
+      continue;
+    }
+    if (field.rule.bool) {
+      out[field.name] = input.checked;
+    } else if (input.value !== "") {
+      out[field.name] = field.rule.int ? Number(input.value) : input.value;
+    }
+  }
+  return out;
+}
+
+export class App {
+  // What the assistant's actions call: the same board the page uses.
+  static page = Board;
+
+  static start() {
+    Board.keyStore = Custody.browserKeyStore("neighbors");
+    RelayLink.keyStore = Board.keyStore;
+    App.startRoom();
+    App.startPost();
+    document.getElementById("board-refresh")?.addEventListener("click", () => App.refresh());
+    App.refresh();
+    setInterval(() => App.refresh(), 20000);
+    if (globalThis.navigator?.storage?.persist) {
+      // Ask the browser not to clear this phone's key and posts when space runs low.
+      globalThis.navigator.storage.persist().catch(() => {});
+    }
+  }
+
+  static startRoom() {
+    document.getElementById("room-open")?.addEventListener("click", async () => {
+      const opened = await RelayLink.open([]);
+      if (opened.ok) {
+        const url = new URL(globalThis.location.href);
+        url.searchParams.set("room", opened.room);
+        globalThis.history?.replaceState(null, "", url);
+      }
+      App.drawRoom(opened.ok ? null : opened.reason);
+      App.refresh();
+    });
+    App.drawRoom();
+  }
+
+  static drawRoom(problem = null) {
+    const room = RelayLink.room();
+    App.set("room-line", problem ?? (room ? `In room ${room}. Everyone with the link below sees the same board.` : "This page works on this browser alone until it joins a room. Open one to share the board with your neighbours."));
+    const share = document.getElementById("room-share");
+    if (share) {
+      share.hidden = !room;
+    }
+    if (room) {
+      const url = new URL(globalThis.location.href);
+      url.search = "";
+      url.hash = "";
+      url.searchParams.set("room", room);
+      App.set("room-link", url.toString());
+    }
+  }
+
+  static startPost() {
+    const kind = document.getElementById("post-kind");
+    const form = document.getElementById("post-form");
+    if (!kind || !form) {
+      return;
+    }
+    for (const profile of Board.kinds()) {
+      kind.append(el("option", { value: profile, textContent: Board.WORDS.profiles[profile] ?? profile }));
+    }
+    kind.addEventListener("change", () => App.drawPostFields());
+    App.drawPostFields();
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const fields = readFields(Board.postFields(kind.value), document.getElementById("post-fields"));
+      const text = document.getElementById("post-text")?.value.trim() ?? "";
+      const days = Number(document.getElementById("post-days")?.value);
+      const posted = await Board.post(kind.value, fields, text, days);
+      App.say("post-result", posted.ok ? (posted.queued ? "Posted on this phone. It goes to the room when the relay answers." : `Posted: ${posted.exchange.summary}.`) : posted.reason, !posted.ok);
+      if (posted.ok) {
+        document.getElementById("post-text").value = "";
+        App.refresh();
+      }
+    });
+  }
+
+  static drawPostFields() {
+    const box = document.getElementById("post-fields");
+    const profile = document.getElementById("post-kind")?.value;
+    if (!box || !profile) {
+      return;
+    }
+    box.replaceChildren();
+    for (const field of Board.postFields(profile)) {
+      const id = `post-field-${field.name}`;
+      const input = fieldInput(field, id);
+      if (input) {
+        box.append(el("label", { htmlFor: id, textContent: field.label }), input);
+      }
+    }
+  }
+
+  static refreshing = null;
+
+  /**
+   * Read the board again and draw both lists and the hours. Calls made while one runs share it.
+   */
+  static refresh() {
+    if (typeof document === "undefined") {
+      return Promise.resolve();
+    }
+    App.refreshing ??= App.draw().finally(() => {
+      App.refreshing = null;
+    });
+    return App.refreshing;
+  }
+
+  static async draw() {
+    const views = await Board.list();
+    App.drawList("board-list", views.filter((view) => view.open && !view.role), "Nothing open from other neighbours yet.");
+    App.drawList("mine-list", views.filter((view) => view.role), "Nothing of yours yet. Post something, or offer on a post above.");
+    const hours = await Board.hours();
+    App.set("hours-given", String(hours.given));
+    App.set("hours-got", String(hours.received));
+    for (const refused of Board.refused.splice(0)) {
+      App.say("post-result", `The room turned down "${refused.summary}": ${refused.reason}.`, true);
+    }
+  }
+
+  static drawList(id, views, empty) {
+    const list = document.getElementById(id);
+    if (!list) {
+      return;
+    }
+    list.replaceChildren(...(views.length ? views.map((view) => App.item(view)) : [el("li", { textContent: empty })]));
+  }
+
+  /**
+   * One exchange: what it is, where it stands, and a button for each step this phone may take.
+   */
+  static item(view) {
+    const li = el("li");
+    const state = `${view.state.replaceAll("_", " ")}${view.lapsed ? " (the last claim lapsed)" : ""}`;
+    li.append(el("strong", { textContent: view.summary }), " ", el("span", { className: "state", textContent: state }));
+    if (view.text) {
+      li.append(el("p", { className: "words", textContent: view.text }));
+    }
+    if (view.strands) {
+      const taken = Object.entries(view.strands).map(([name, strand]) => `${name.replace(":", " ")}: ${strand.taker ?? "open"}`);
+      li.append(el("p", { className: "note", textContent: taken.join(" · ") }));
+    }
+    for (const move of view.moves) {
+      li.append(App.move(view, move));
+    }
+    const result = el("p", { role: "status", hidden: true });
+    li.append(result);
+    li.dataset.id = view.id;
+    return li;
+  }
+
+  static move(view, move) {
+    const box = el("div", { className: "move" });
+    const label = [move.label];
+    if ("slot" in move) {
+      label.push(`slot ${move.slot}`);
+    }
+    if ("leg" in move) {
+      label.push(`hand-off ${move.leg + 1}`);
+    }
+    if ("taker_key" in move) {
+      label.push(`neighbour ${move.taker_key.slice(0, 8)}`);
+    }
+    for (const need of move.needs) {
+      const id = `move-${view.id.slice(0, 12)}-${move.event}-${move.slot ?? move.leg ?? move.taker_key?.slice(0, 8) ?? ""}-${need.name}`;
+      const input = fieldInput(need, id);
+      if (input) {
+        box.append(el("label", { htmlFor: id, textContent: need.label }), input);
+      }
+    }
+    const button = el("button", { type: "button", textContent: label.join(": ") });
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const data = { ...readFields(move.needs, box) };
+      for (const name of ["slot", "leg", "taker_key"]) {
+        if (name in move) {
+          data[name] = move[name];
+        }
+      }
+      const done = await Board.act(view.id, move.event, data);
+      App.say("post-result", done.ok ? `${move.label}: done.${done.queued ? " It goes to the room when the relay answers." : ""}` : done.reason, !done.ok);
+      await App.refresh();
+      button.disabled = false;
+    });
+    box.append(button);
+    return box;
+  }
+
+  static set(id, text) {
+    const node = document.getElementById(id);
+    if (node) {
+      node.textContent = text;
+    }
+  }
+
+  static say(id, text, bad) {
+    const node = document.getElementById(id);
+    if (node) {
+      node.hidden = false;
+      node.className = bad ? "bad" : "";
+      node.textContent = text;
+    }
+  }
+}
+
+if (typeof window !== "undefined") {
+  App.start();
+}
