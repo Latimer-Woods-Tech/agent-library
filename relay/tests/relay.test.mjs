@@ -173,7 +173,7 @@ test("a room ends after a week, and the relay keeps no record that isn't signed"
 });
 
 test("the relay holds at most so many rooms, and a room at most so many bytes", async () => {
-  const { relay, call } = await fresh();
+  const { relay, room, call } = await fresh();
   const max = Relay.RULES.max_open_rooms;
   Relay.RULES.max_open_rooms = 3;
   try {
@@ -191,6 +191,7 @@ test("the relay holds at most so many rooms, and a room at most so many bytes", 
   Relay.RULES.max_room_bytes = 300;
   try {
     assert.equal((await call("PUT", `/chains/${id}`, { chain })).body.code, "room_full");
+    assert.ok(await relay.store.get(`${room}/seat/${KITCHEN}`), "a write the room had no space for keeps its seat");
   } finally {
     Relay.RULES.max_room_bytes = bytes;
   }
