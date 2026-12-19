@@ -413,6 +413,15 @@ export class Exchange {
   }
 
   /**
+   * Everyone in an exchange: the poster, every strand's taker and every ring member. A chain
+   * that doesn't verify is listed under its poster only.
+   */
+  static keysIn(post, verified) {
+    const takers = verified.ok ? [...Object.values(verified.strands).map((strand) => strand.taker), ...verified.members] : [];
+    return [...new Set([post?.key, ...takers].filter(Boolean))];
+  }
+
+  /**
    * Hours given and received per key, from chains that verify: only "done" steps the other side
    * confirmed count. Hours can't be moved: there is no step that gives them to anyone else.
    *

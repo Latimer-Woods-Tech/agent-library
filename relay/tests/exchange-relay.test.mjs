@@ -84,3 +84,31 @@ test("the relay refuses a post with a field it doesn't list, and a record under 
   const fine = await Exchange.post("ride", { purpose: "work" }, until(), rider);
   assert.equal((await call("PUT", `/exchanges/${"0".repeat(64)}`, { chain: fine })).body.code, "wrong_id");
 });
+
+test("shifts and rings: every slot taker and every ring member finds the chain, and a slot race rebases", async () => {
+  const { call } = await fresh();
+  const [poster, ana, ben] = await keys();
+  let chain = await Exchange.post("shifts", { task: "meal", slots: 3 }, until(), poster);
+  const id = await Custody.hash(chain[0]);
+  await call("PUT", `/exchanges/${id}`, { chain });
+  const anaTook = await Exchange.append(chain, "took", { slot: 1 }, ana);
+  const benTook = await Exchange.append(chain, "took", { slot: 1 }, ben);
+  assert.equal((await call("PUT", `/exchanges/${id}`, { chain: anaTook })).status, 200);
+  const lost = await call("PUT", `/exchanges/${id}`, { chain: benTook });
+  assert.equal(lost.status, 409, "slot 1 went to the first taker");
+  assert.equal((await Exchange.verify(await Exchange.append(lost.body.chain, "took", { slot: 1 }, ben))).code, "out_of_order");
+  chain = await Exchange.append(lost.body.chain, "took", { slot: 2 }, ben);
+  assert.equal((await call("PUT", `/exchanges/${id}`, { chain })).status, 200, "ben takes the next slot on the winning chain");
+  for (const person of [poster, ana, ben]) {
+    assert.deepEqual((await call("GET", `/exchanges?key=${person.public_x}`)).body.exchanges.map((e) => e.id), [id]);
+  }
+  const legs = [
+    { from: poster.public_x, to: ana.public_x, item: "tool" },
+    { from: ana.public_x, to: ben.public_x, item: "books" },
+    { from: ben.public_x, to: poster.public_x, item: "kitchen" },
+  ];
+  const ring = await Exchange.post("ring", { legs }, until(), poster);
+  const ringId = await Custody.hash(ring[0]);
+  assert.equal((await call("PUT", `/exchanges/${ringId}`, { chain: ring })).status, 201);
+  assert.equal((await call("GET", `/exchanges?key=${ben.public_x}`)).body.exchanges.length, 2, "ben is in the ring before joining");
+});

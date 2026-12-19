@@ -301,7 +301,7 @@ export class Relay {
    */
   async describeExchange(chain) {
     const verified = await Exchange.verify(chain, { nowMs: this.now() });
-    return { id: await Custody.hash(chain[0]), profile: chain[0]?.profile ?? null, state: verified.ok ? verified.state : "bad", open: verified.ok && verified.open, keys: [chain[0]?.key, verified.taker_key].filter(Boolean), lapsed: Exchange.lapsedAt(chain, this.now()) !== -1 };
+    return { id: await Custody.hash(chain[0]), profile: chain[0]?.profile ?? null, state: verified.ok ? verified.state : "bad", open: verified.ok && verified.open, keys: Exchange.keysIn(chain[0], verified), lapsed: Exchange.lapsedAt(chain, this.now()) !== -1 };
   }
 
   /**
