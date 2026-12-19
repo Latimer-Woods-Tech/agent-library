@@ -9,6 +9,9 @@
 // The shelf's PUBLIC key is published in its agent-manifest.json under "slips".
 // See docs/SLIPS.md for the trust model (read it: this is a demo of the format).
 
+// Checks Ed25519 where this browser's WebCrypto can't (see ed25519.js).
+import "./ed25519.js";
+
 /**
  * Builds the signed payload of a slip and checks a slip against a shelf's published key
  * and current terms.

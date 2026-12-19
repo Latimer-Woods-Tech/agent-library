@@ -11,6 +11,8 @@
 // Or against the live sites and relay, the production receipt (opens two rooms there):
 //   node tests/e2e/room.e2e.mjs --live --chrome <chromium path> [--proxy <http proxy>]
 // It skips only the last step, which stops the relay.
+// Chromium runs as a phone would, without experimental features (see rescue.e2e.mjs and
+// --native-ed25519).
 import { spawn } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -59,7 +61,7 @@ async function main() {
   }
 
   const profile = await mkdtemp(path.join(tmpdir(), "room-e2e-"));
-  children.push(spawn(option("--chrome"), ["--headless=new", "--no-sandbox", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--enable-experimental-web-platform-features", ...(LIVE && rest.includes("--proxy") ? [`--proxy-server=${option("--proxy")}`] : []), "about:blank"], { env, stdio: "ignore" }));
+  children.push(spawn(option("--chrome"), ["--headless=new", "--no-sandbox", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", ...(rest.includes("--native-ed25519") ? ["--enable-experimental-web-platform-features"] : []), ...(LIVE && rest.includes("--proxy") ? [`--proxy-server=${option("--proxy")}`] : []), "about:blank"], { env, stdio: "ignore" }));
   await waitFor(`http://127.0.0.1:${CDP_PORT}/json/version`);
   const browser = await Browser.connect(CDP_PORT);
 
@@ -98,6 +100,9 @@ async function main() {
     await driver.until(`document.querySelector("#runs-list")?.textContent.includes("Take roast-veg")`, 20000);
     await second.until(`document.querySelector("#runs-list")?.textContent.includes("Take roast-veg")`, 20000);
     check(true, "both driver phones see the open run");
+    // Without Ed25519 in the browser, the page says it signs with its own code; with it, nothing.
+    const signing = await driver.eval(`document.querySelector("#sign-line")?.textContent ?? ""`);
+    check(rest.includes("--native-ed25519") ? signing === "" : /its own code/.test(signing), "the page says how this browser signs", signing);
 
     // The first phone takes it; the second, a moment late, is told and signs nothing.
     await driver.click("Take roast-veg");

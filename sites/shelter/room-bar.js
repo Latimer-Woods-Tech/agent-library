@@ -1,6 +1,7 @@
 // The room bar every food-rescue page shows: which room it is in, a button to open a new one,
 // and a link that opens each other site in the same room, to send to the other phones.
 // Shared byte for byte by every food-rescue site.
+import { Ed25519 } from "./ed25519.js";
 import { RelayLink } from "./relay-link.js";
 
 const SITES = [
@@ -36,6 +37,25 @@ export class RoomBar {
       changed();
     });
     RoomBar.draw();
+    RoomBar.signing(bar);
+  }
+
+  /**
+   * Say under the bar when this browser signs with the page's own code, or can't sign at all.
+   *
+   * :param bar: The #room-bar element.
+   */
+  static async signing(bar) {
+    const status = await Ed25519.status();
+    if (!status.line) {
+      return;
+    }
+    const note = document.createElement("p");
+    note.id = "sign-line";
+    note.className = status.ok ? "note" : "bad";
+    note.setAttribute("role", "status");
+    note.textContent = status.line;
+    bar.append(note);
   }
 
   /**

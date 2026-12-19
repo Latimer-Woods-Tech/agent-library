@@ -34,6 +34,12 @@ done
 for s in mimir reference; do
   cmp sites/kitchen/library.js "sites/$s/library.js" || { echo "sites/kitchen/library.js and sites/$s/library.js differ"; exit 1; }
 done
+# Every site that signs or checks Ed25519 carries the same fallback for browsers without it.
+for s in kitchen bakery shelter pantry desk; do
+  for f in ed25519.js noble-ed25519.js; do
+    cmp "sites/driver/$f" "sites/$s/$f" || { echo "sites/driver/$f and sites/$s/$f differ"; exit 1; }
+  done
+done
 cmp sites/desk/slips.js sites/shelter/slips.js || { echo "sites/desk/slips.js and sites/shelter/slips.js differ"; exit 1; }
 echo "== shared shelf files identical"
 for s in desk mimir reference kitchen bakery shelter pantry driver; do

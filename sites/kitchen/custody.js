@@ -45,6 +45,9 @@ const RULES = {
 };
 // --- END CUSTODY RULES -----------------------------------------------------------------
 
+// Signs Ed25519 where this browser's WebCrypto can't (see ed25519.js).
+import "./ed25519.js";
+
 const encoder = new TextEncoder();
 
 /**

@@ -10,8 +10,9 @@
 // Then (Node.js 22 or newer):
 //   node tests/e2e/rescue.e2e.mjs <dir> --skill <skill dir> --chrome <chromium path>
 // Chromium runs headless without its sandbox: this is a test of our pages, on our own machine.
-// It also turns on experimental web platform features, because Chromium before Ed25519
-// shipped in WebCrypto (131 here) can't check a ticket's signature without them.
+// It runs Chromium as a phone would: on a Chromium without Ed25519 in WebCrypto (before 137,
+// 131 here) the pages sign and check with their fallback (ed25519.js). --native-ed25519 turns
+// on experimental web platform features, which gives 131 its own Ed25519 instead.
 import { spawn } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -84,7 +85,7 @@ async function main() {
   await Promise.all(Object.values(ORIGIN).map((origin) => waitFor(`${origin}/`)));
 
   const profile = await mkdtemp(path.join(tmpdir(), "rescue-e2e-"));
-  children.push(spawn(option("--chrome"), ["--headless=new", "--no-sandbox", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--enable-experimental-web-platform-features", "about:blank"], { env, stdio: "ignore" }));
+  children.push(spawn(option("--chrome"), ["--headless=new", "--no-sandbox", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", ...(rest.includes("--native-ed25519") ? ["--enable-experimental-web-platform-features"] : []), "about:blank"], { env, stdio: "ignore" }));
   await waitFor(`http://127.0.0.1:${CDP_PORT}/json/version`);
   const browser = await Browser.connect(CDP_PORT);
 
