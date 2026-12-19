@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const { Custody } = await import("../custody.js");
-const { DriverRun } = await import("../script.js");
+const { DriverRun, RunAlert } = await import("../script.js");
 const START = Date.parse("2026-12-20T17:00:00Z");
 let clock = START;
 Custody.now = () => clock;
@@ -130,4 +130,25 @@ test("a short delivery and a loss on the way go on the record, and a withdrawn r
   fresh();
   const withdrawn = await Custody.append(await offered(), "withdrawn", { reason: "dropped" }, donor);
   assert.equal((await DriverRun.accept(JSON.stringify(withdrawn))).code, "withdrawn");
+});
+
+test("a new run is told once, a lapsed one again, and nothing while this phone carries a run", async () => {
+  fresh();
+  RunAlert.seen = new Set();
+  RunAlert.started = false;
+  const run = (id, lapsed = false) => ({ id: id, lot: "roast-veg", from: "https://kitchen.example", to: shelter, portions: 40, lapsed: lapsed });
+  await RunAlert.set(true);
+  assert.deepEqual(await RunAlert.tell([run("a")]), [], "what is open at the first look is not news");
+  const told = await RunAlert.tell([run("a"), run("b")]);
+  assert.deepEqual(told.map((r) => r.id), ["b"]);
+  assert.equal(told[0].text, `New run: roast-veg, 40 portions, from https://kitchen.example to ${shelter}.`);
+  assert.deepEqual(await RunAlert.tell([run("a"), run("b")]), []);
+  assert.deepEqual((await RunAlert.tell([run("a", true), run("b")])).map((r) => r.id), ["a"]);
+
+  await DriverRun.accept(JSON.stringify(await offered()));
+  assert.deepEqual(await RunAlert.tell([run("c")]), [], "a driver on a run isn't called to another");
+  DriverRun.clear();
+  await RunAlert.set(false);
+  assert.deepEqual(await RunAlert.tell([run("d")]), []);
+  assert.match((await RunAlert.set(true)).line, /while this page is open\. Close it, and nothing tells you/);
 });

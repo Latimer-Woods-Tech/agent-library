@@ -78,6 +78,11 @@ async function main() {
     const driver = await browser.open(`${ORIGIN.driver}/?room=${room}`, await browser.context());
     const second = await browser.open(`${ORIGIN.driver}/?room=${room}`, await browser.context());
 
+    // The second driver asks to be told of new runs, and leaves the page open.
+    await second.until(`Boolean(document.querySelector("#run-alerts"))`);
+    await second.eval(`(() => { const box = document.querySelector("#run-alerts"); box.checked = true; box.dispatchEvent(new Event("change")); })()`, { gesture: true });
+    await second.until(`/while this page is open/.test(document.querySelector("#alert-line").textContent)`);
+
     // The shelter asks; the kitchen's page shows the card with no window or paste between them.
     await shelter.until(`document.querySelectorAll("#ask-kitchens input").length > 0`);
     await shelter.click("Leave the request");
@@ -98,9 +103,10 @@ async function main() {
     await shelter.until(`document.querySelector("#runs-list")?.textContent.includes("waiting for a driver")`, 20000);
     check(/Now expected/.test(await shelter.text("#runs-list")), "the shelter's phone sees the offer and expects it", await shelter.text("#runs-list"));
     await driver.reload();
-    await second.reload();
     await driver.until(`document.querySelector("#runs-list")?.textContent.includes("Take roast-veg")`, 20000);
-    await second.until(`document.querySelector("#runs-list")?.textContent.includes("Take roast-veg")`, 20000);
+    // No reload: the open page finds the run itself and says so.
+    await second.until(`document.title.startsWith("(1) ") && /^New run: roast-veg, 40 portions/.test(document.querySelector("#step-toast").textContent)`, 40000);
+    check(await second.text("#runs-list").then((t) => t.includes("Take roast-veg")), "a driver who asked is told of the new run without reloading", await second.text("#step-toast"));
     check(true, "both driver phones see the open run");
     // Without Ed25519 in the browser, the page says it signs with its own code; with it, nothing.
     const signing = await driver.eval(`document.querySelector("#sign-line")?.textContent ?? ""`);

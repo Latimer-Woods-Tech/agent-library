@@ -334,6 +334,130 @@ export class DriverRun {
 }
 
 /**
+ * Tell the driver when a new run opens in the room, while this page is open on the phone. No
+ * push server: the page looks every 15 seconds, and a new run shows as a notification (where
+ * the phone allows one), a buzz, a short tone, the tab's title and the bar at the bottom.
+ * Closed, the page can't tell anyone, and it says so.
+ */
+export class RunAlert {
+  static KEY = "rescue-driver-alerts:v1";
+
+  // Runs already seen, so each is told once. A lapsed run is a new chance, so it's told again.
+  static seen = new Set();
+  static started = false;
+  static audio = null;
+
+  static mark(run) {
+    return `${run.id}:${run.lapsed ? "lapsed" : "open"}`;
+  }
+
+  static on() {
+    try {
+      return DriverRun.store().getItem(RunAlert.KEY) === "on";
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Turn alerts on or off. Turning on asks the phone for notifications; a no still leaves the
+   * buzz, tone and title.
+   *
+   * :param on: True to tell.
+   * :return: A promise of {ok: true, alerts, line}.
+   */
+  static async set(on) {
+    try {
+      on ? DriverRun.store().setItem(RunAlert.KEY, "on") : DriverRun.store().removeItem(RunAlert.KEY);
+    } catch {
+      // Storage blocked: on until the page closes.
+    }
+    let allowed = false;
+    if (on && globalThis.Notification) {
+      try {
+        allowed = (await Notification.requestPermission()) === "granted";
+      } catch {
+        allowed = false;
+      }
+      try {
+        // The tone needs a tap to start; this is the tap.
+        RunAlert.audio ??= new AudioContext();
+      } catch {
+        RunAlert.audio = null;
+      }
+    }
+    return { ok: true, alerts: on, line: RunAlert.line(on, allowed) };
+  }
+
+  static line(on, allowed) {
+    if (!on) {
+      return "New runs aren't announced. Look again to see them.";
+    }
+    const how = allowed ? "a notification, a buzz and a tone" : "a buzz, a tone and the tab's title (this phone said no to notifications)";
+    return `New runs in this room are announced with ${how}, while this page is open. Close it, and nothing tells you.`;
+  }
+
+  /**
+   * The runs not told yet. The first look only learns what is already open.
+   *
+   * :param runs: openRuns()'s list.
+   * :return: The new runs.
+   */
+  static fresh(runs) {
+    const fresh = RunAlert.started ? runs.filter((run) => !RunAlert.seen.has(RunAlert.mark(run))) : [];
+    RunAlert.started = true;
+    for (const run of runs) {
+      RunAlert.seen.add(RunAlert.mark(run));
+    }
+    return fresh;
+  }
+
+  /**
+   * Tell the driver about new runs, unless alerts are off or this phone is already on a run.
+   *
+   * :param runs: openRuns()'s list.
+   * :return: The runs told.
+   */
+  static async tell(runs) {
+    const fresh = RunAlert.fresh(runs);
+    const busy = DriverRun.current() && !["received", "refused", "lost", "withdrawn"].includes((await Custody.verify(DriverRun.current())).state);
+    if (!fresh.length || !RunAlert.on() || busy) {
+      return [];
+    }
+    const text = fresh.length === 1 ? `New run: ${fresh[0].lot}${fresh[0].portions ? `, ${fresh[0].portions} portions` : ""}, from ${fresh[0].from} to ${fresh[0].to}.` : `${fresh.length} new runs in this room.`;
+    globalThis.document && (document.title = `(${fresh.length}) ${document.title.replace(/^\(\d+\) /, "")}`);
+    globalThis.navigator?.vibrate?.([200, 100, 200]);
+    RunAlert.tone();
+    if (globalThis.Notification?.permission === "granted") {
+      try {
+        // Android only shows one through the page's service worker.
+        const worker = await globalThis.navigator?.serviceWorker?.getRegistration?.();
+        worker ? await worker.showNotification("A run is open", { body: text, tag: "rescue-run" }) : new Notification("A run is open", { body: text, tag: "rescue-run" });
+      } catch {
+        // The buzz, tone and title still tell.
+      }
+    }
+    return fresh.map((run) => ({ ...run, text: text }));
+  }
+
+  static tone() {
+    const audio = RunAlert.audio;
+    if (!audio) {
+      return;
+    }
+    try {
+      const beep = audio.createOscillator();
+      beep.frequency.value = 880;
+      beep.connect(audio.destination);
+      beep.start();
+      beep.stop(audio.currentTime + 0.25);
+    } catch {
+      // No tone.
+    }
+  }
+}
+
+/**
  * The page: buttons for each step, and the record to show at each door.
  */
 class App {
@@ -360,6 +484,16 @@ class App {
       return { ok: true, cleared: true };
     });
     App.on("runs-button", () => App.showRuns());
+    const alerts = document.getElementById("run-alerts");
+    if (alerts) {
+      alerts.checked = RunAlert.on();
+      document.getElementById("alert-line").textContent = RunAlert.line(alerts.checked, globalThis.Notification?.permission === "granted");
+      alerts.addEventListener("change", async () => {
+        document.getElementById("alert-line").textContent = (await RunAlert.set(alerts.checked)).line;
+      });
+    }
+    globalThis.navigator?.serviceWorker?.register?.("sw.js").catch(() => {});
+    globalThis.addEventListener?.("focus", () => (document.title = document.title.replace(/^\(\d+\) /, "")));
     RoomBar.start(() => App.showRuns());
     App.show({ ok: true });
     App.showRuns();
@@ -367,6 +501,9 @@ class App {
       const fresh = await DriverRun.refresh();
       if (fresh.changed || !fresh.ok) {
         App.show(fresh);
+      }
+      if (RunAlert.on() && RelayLink.room()) {
+        await App.showRuns();
       }
       RoomBar.draw();
     }, 15000);
@@ -383,6 +520,13 @@ class App {
       return { ok: true };
     }
     const runs = await DriverRun.openRuns();
+    const told = await RunAlert.tell(runs);
+    if (told.length) {
+      const toast = document.getElementById("step-toast");
+      toast.textContent = told[0].text;
+      toast.classList.remove("bad");
+      toast.hidden = false;
+    }
     RoomBar.draw();
     list.replaceChildren();
     if (!runs.length) {
