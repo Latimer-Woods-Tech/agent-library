@@ -164,7 +164,9 @@ export class RoomBar {
       if (shown) {
         shown.remove();
       } else {
-        box.append(RoomBar.para(`Recovery code: ${code}. Write it down and keep it off this phone. If this phone is lost, the site's next phone takes over with it.`, "recovery-code", "door-code"));
+        const para = RoomBar.para(`Recovery code: ${code}. Write it down and keep it off this phone. If this phone is lost, the site's next phone takes over with it.`, "recovery-code", "door-code");
+        box.append(para);
+        setTimeout(() => para.remove(), 60000);
       }
     }));
     return box;

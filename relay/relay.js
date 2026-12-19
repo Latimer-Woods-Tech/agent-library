@@ -47,8 +47,11 @@ const RULES = {
   max_recovery_misses: 10,
   // Ten wrong codes lock a site's recovery for this long; then ten more tries.
   recovery_lock_minutes: 15,
-  // Takeovers a room keeps a note of, per site.
+  // Takeovers a room keeps a note of, per site: past that the oldest note goes.
   max_handovers: 20,
+  // Takeover and new-links requests one room takes per route in max_skew_ms * 2. Only a
+  // request that would be done counts, so a stranger's refused ones don't.
+  max_nonces: 200,
   max_room_bytes: 2 * 1024 * 1024,
 };
 // --- END RELAY RULES -------------------------------------------------------------------
@@ -587,8 +590,9 @@ export class Relay {
 
   /**
    * Check a signed request to the room: {body: {op, nonce, room, site, at, ...}, key, sig}.
-   * The op names the route, so a body signed for one can't be sent to another. The nonce is
-   * kept while the request's time is good, so a copy of the request is refused.
+   * The op names the route, so a body signed for one can't be sent to another. A nonce the
+   * room already spent is refused here; the route spends it (spend) once the request is
+   * one it will do, so a stranger's refused requests leave nothing in the room.
    *
    * @return A promise of null when it's good, else a failure.
    */
@@ -610,15 +614,35 @@ export class Relay {
     if (body.op !== op || typeof body.nonce !== "string" || !/^[A-Za-z0-9_-]{16,43}$/.test(body.nonce)) {
       return fail(400, "bad_record", `Sign {op: "${op}", nonce} with the request.`);
     }
-    // One record of the nonces still in their time window, pruned as it's written.
-    const held = (await this.store.get(`${roomId}/nonces`)) ?? { nonces: {} };
-    const now = this.now();
-    const nonces = Object.fromEntries(Object.entries(held.nonces ?? {}).filter(([, until]) => until > now));
-    if (nonces[body.nonce]) {
+    if ((await this.nonces(roomId, op))[body.nonce]) {
       return fail(409, "replayed", "This request was already sent.");
     }
-    nonces[body.nonce] = now + 2 * RULES.max_skew_ms;
-    return this.keep(roomId, `${roomId}/nonces`, { nonces: nonces });
+    return null;
+  }
+
+  /**
+   * The nonces a room spent on one route that are still in their time window.
+   */
+  async nonces(roomId, op) {
+    const now = this.now();
+    const held = (await this.store.get(`${roomId}/nonces/${op}`))?.nonces ?? {};
+    return Object.fromEntries(Object.entries(held).filter(([, until]) => until > now));
+  }
+
+  /**
+   * Spend a request's nonce, just before the route does it. Kept outside the room's bytes,
+   * at most max_nonces per route: a room asked more often than that waits a few minutes.
+   *
+   * @return A promise of null, or a failure.
+   */
+  async spend(roomId, op, nonce) {
+    const nonces = await this.nonces(roomId, op);
+    if (Object.keys(nonces).length >= RULES.max_nonces) {
+      return { status: 429, body: { ok: false, code: "busy", reason: "This room took many of these requests just now. Try again in ten minutes." } };
+    }
+    nonces[nonce] = this.now() + 2 * RULES.max_skew_ms;
+    await this.store.put(`${roomId}/nonces/${op}`, { nonces: nonces });
+    return null;
   }
 
   /**
@@ -643,21 +667,32 @@ export class Relay {
     if (!kept) {
       return fail(404, "no_recovery", `Nobody signs for ${site} in this room with a recovery code. Open a new room instead.`);
     }
-    // Locked for a while, not for good: anyone in the room can send wrong codes.
-    const lockedUntil = Date.parse(kept.locked_until ?? "");
-    if (lockedUntil > this.now()) {
-      return fail(429, "recovery_locked", `Too many wrong codes for ${site} in this room. Try again after ${kept.locked_until}.`);
+    // The answer to this phone's own takeover was lost: it's done, say so again.
+    const bound = await this.store.get(`${roomId}/key/${site}`);
+    if (bound?.key === envelope.key && kept.hash === envelope.body.recovery_hash) {
+      return { status: 200, body: { ok: true, site: site, at: bound.at } };
     }
-    const misses = Number.isFinite(lockedUntil) ? 0 : kept.misses;
+    // Wrong codes lock for a while, not for good, and the right code works even then: anyone
+    // in the room can send wrong ones, and 12 characters are too many to guess.
+    const lockedUntil = Date.parse(kept.locked_until ?? "");
+    const locked = lockedUntil > this.now();
+    const misses = Number.isFinite(lockedUntil) && !locked ? 0 : kept.misses;
     if (typeof envelope.code !== "string" || (await Relay.seatHash(Relay.plainCode(envelope.code))) !== kept.hash) {
+      if (locked) {
+        return fail(429, "recovery_locked", `Too many wrong codes for ${site} in this room. Try again after ${kept.locked_until}.`);
+      }
       const missed = misses + 1;
       const lock = missed >= RULES.max_recovery_misses ? { locked_until: new Date(this.now() + RULES.recovery_lock_minutes * 60000).toISOString() } : {};
       await this.keep(roomId, `${roomId}/recover/${site}`, { origin: site, hash: kept.hash, misses: missed, ...lock });
       return fail(403, "wrong_code", `That isn't the recovery code for ${site} in this room.`);
     }
-    const handovers = (await this.store.list(`${roomId}/handover/${encodeURIComponent(site)}|`)).length;
-    if (handovers >= RULES.max_handovers) {
-      return fail(429, "room_full", `${site} has changed phones ${handovers} times in this room. Open a new room.`);
+    const spent = await this.spend(roomId, "recover", envelope.body.nonce);
+    if (spent) {
+      return spent;
+    }
+    const notes = (await this.store.list(`${roomId}/handover/${encodeURIComponent(site)}|`)).sort((a, b) => a.at.localeCompare(b.at));
+    for (const old of notes.slice(0, Math.max(0, notes.length - RULES.max_handovers + 1))) {
+      await this.drop(roomId, `${roomId}/handover/${encodeURIComponent(site)}|${old.at}`, old);
     }
     // The note, then the new code, then the key: binding the new key commits the takeover. A
     // room too full for any of them takes none of them, and the old phone still signs.
@@ -700,6 +735,10 @@ export class Relay {
     const asked = Array.isArray(envelope.body.sites) ? envelope.body.sites : [];
     if (!asked.length || asked.some((site) => !invited.includes(site) || keys[site])) {
       return fail(400, "bad_sites", "Ask for sites this room invited that aren't in yet.");
+    }
+    const spent = await this.spend(roomId, "seats", envelope.body.nonce);
+    if (spent) {
+      return spent;
     }
     return { status: 200, body: { ok: true, seats: await this.seat(roomId, [...new Set(asked)]) } };
   }

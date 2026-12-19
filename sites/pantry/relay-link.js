@@ -23,6 +23,9 @@ const RULES = {
   room_key: "rescue-room:v1",
   seats_key: "rescue-room-seats:v2",
   recovery_key: "rescue-recovery:v2",
+  // The new code a takeover sends, until the relay says it's done: sent again if the answer
+  // was lost, so the code the relay keeps is one this phone knows.
+  pending_key: "rescue-recovery-pending:v2",
   outbox_key: "rescue-outbox:v2",
   previous_key: "rescue-room-previous:v1",
   // Seats, codes and waiting records are kept per room, for this many rooms.
@@ -364,11 +367,12 @@ export class RelayLink {
     RelayLink.refused = [...RelayLink.refused, { what: what, reason: reason }].slice(-3);
   }
 
-  // False when this browser wouldn't store the outbox: what waits is lost if the page closes.
-  static outboxStored = true;
+  // Per room, false when this browser wouldn't store its outbox: what waits is lost if the
+  // page closes.
+  static outboxStored = {};
 
   static keepOutbox(items, room = RelayLink.room()) {
-    RelayLink.outboxStored = RelayLink.keepInRoom(RULES.outbox_key, room, items.length ? items : null);
+    RelayLink.outboxStored[room] = RelayLink.keepInRoom(RULES.outbox_key, room, items.length ? items : null);
   }
 
   /**
@@ -378,7 +382,11 @@ export class RelayLink {
    */
   static queue(item, room = RelayLink.room()) {
     const slot = (one) => one.kind === "chain" ? `chain ${one.id}` : one.kind === "cards" ? `card ${one.body.from} ${one.body.to}` : `mark ${one.body.site} ${one.body.lot_key} ${one.body.mark}`;
-    const items = [...RelayLink.outbox(room).filter((other) => slot(other) !== slot(item)), item];
+    const waiting = RelayLink.outbox(room);
+    if (item.kind === "chain" && waiting.some((other) => slot(other) === slot(item) && other.chain.length > item.chain.length)) {
+      return;
+    }
+    const items = [...waiting.filter((other) => slot(other) !== slot(item)), item];
     for (const dropped of items.splice(0, Math.max(0, items.length - RULES.outbox_max))) {
       RelayLink.refuse(RelayLink.what(dropped), "too many records waited on this phone, so the oldest was dropped");
     }
@@ -555,10 +563,13 @@ export class RelayLink {
    */
   static async takeOver(code, keyStore) {
     const room = RelayLink.room();
-    const fresh = RelayLink.newCode();
     if (!/^[A-HJ-NP-Z2-9]{12}$/.test(RelayLink.plainCode(code ?? ""))) {
       return { ok: false, code: "bad_code", reason: "A recovery code is 12 letters and digits, like ABCD-EFGH-JK23." };
     }
+    const origin = globalThis.location?.origin;
+    const pending = RelayLink.inRooms(RULES.pending_key)[room];
+    const fresh = pending?.origin === origin ? pending.code : RelayLink.newCode();
+    RelayLink.keepInRoom(RULES.pending_key, room, { origin: origin, code: fresh });
     const signed = await RelayLink.signFor({ op: "recover", nonce: RelayLink.nonce(), site: globalThis.location?.origin, recovery_hash: await RelayLink.hashOf(RelayLink.plainCode(fresh)) }, keyStore, room);
     if (!signed) {
       return { ok: false, code: "no_room", reason: "This page isn't in a room." };
@@ -566,6 +577,7 @@ export class RelayLink {
     const answer = await RelayLink.inRoom("POST", "/recover", { ...signed, code: String(code) }, room);
     if (answer.ok) {
       RelayLink.keepRecovery(room, fresh);
+      RelayLink.keepInRoom(RULES.pending_key, room, null);
       return { ok: true, code: fresh };
     }
     return answer;
@@ -677,7 +689,7 @@ export class RelayLink {
 
   static line() {
     const waiting = RelayLink.outbox().length;
-    const queued = waiting ? ` ${waiting} ${waiting === 1 ? "record waits" : "records wait"} on this phone and go to the room when the relay answers.${RelayLink.outboxStored ? "" : " This browser won't store them, so keep this page open until they go."}` : "";
+    const queued = waiting ? ` ${waiting} ${waiting === 1 ? "record waits" : "records wait"} on this phone and go to the room when the relay answers.${RelayLink.outboxStored[RelayLink.room()] !== false ? "" : " This browser won't store them, so keep this page open until they go."}` : "";
     const refused = RelayLink.refused.map((r) => ` The room didn't take ${r.what}: ${r.reason}.`).join("");
     return RelayLink.roomLine() + RelayLink.clockLine() + queued + refused;
   }

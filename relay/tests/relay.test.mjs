@@ -292,7 +292,7 @@ test("a lost kitchen tablet: a new one takes the site over with the recovery cod
   assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, donor, { recovery_hash: next }, { code }))).body.code, "wrong_code");
 });
 
-test("recovery locks after ten wrong codes, and a request signed for another room or time is refused", async () => {
+test("ten wrong codes lock out wrong codes for a while, not the right one; a request signed for another room or time is refused", async () => {
   const { room, call, bare } = await fresh();
   const { chain, id } = await offered();
   await call("PUT", `/chains/${id}`, { chain, recovery_hash: await Relay.seatHash("RIGHTCODE234") });
@@ -301,16 +301,73 @@ test("recovery locks after ten wrong codes, and a request signed for another roo
   for (let i = 0; i < 10; i += 1) {
     assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: `GUESS${i}` }))).body.code, "wrong_code");
   }
-  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: "RIGHTCODE234" }))).body.code, "recovery_locked");
+  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: "GUESS10" }))).body.code, "recovery_locked");
   assert.equal((await bare("POST", "/recover", await request("otherroom1", KITCHEN, guesser, { recovery_hash: hash }, { code: "x" }))).body.code, "wrong_room");
   clock += 10 * 60000;
   const stale = await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: "x" });
   clock -= 10 * 60000;
   assert.equal((await bare("POST", "/recover", stale)).body.code, "bad_time");
-  // The lock wears off: a stranger can't end a site's recovery for good.
+  // The lock wears off, and the count starts again.
   clock += 16 * 60000;
+  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: "GUESS11" }))).body.code, "wrong_code");
+  for (let i = 0; i < 9; i += 1) {
+    await bare("POST", "/recover", await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: `GUESS${i}` }));
+  }
+  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: "GUESS99" }))).body.code, "recovery_locked");
+  // A stranger who keeps it locked can't keep the kitchen out: its right code still works.
   const back = await bare("POST", "/recover", await request(room, KITCHEN, await Custody.newDeviceKey(), { recovery_hash: hash }, { code: "RIGHTCODE234" }));
   assert.equal(back.status, 200, JSON.stringify(back.body));
+});
+
+test("a stranger's refused requests leave nothing in the room, so they can't fill it", async () => {
+  const { room, relay, call, bare } = await fresh();
+  const { chain, id, donor } = await offered();
+  await call("PUT", `/chains/${id}`, { chain, recovery_hash: await Relay.seatHash("RIGHTCODE234") });
+  const before = (await relay.store.get(`room/${room}`)).bytes;
+  const hash = await Relay.seatHash("ANYTHING2345");
+  for (let i = 0; i < 300; i += 1) {
+    const stranger = await Custody.newDeviceKey();
+    assert.equal((await bare("POST", "/recover", await request(room, "https://x.example", stranger, { recovery_hash: hash }, { code: "RIGHTCODE234" }))).body.code, "no_recovery");
+    assert.equal((await bare("POST", "/seats", await request(room, KITCHEN, stranger, { sites: [SHELTER] }))).body.code, "wrong_device");
+  }
+  assert.equal((await relay.store.get(`room/${room}`)).bytes, before, "no bytes kept for them");
+  assert.equal(Object.keys(await relay.nonces(room, "recover")).length + Object.keys(await relay.nonces(room, "seats")).length, 0);
+  const mark = await Relay.sign({ room, site: KITCHEN, at: new Date(clock).toISOString(), lot_key: "roast-veg", mark: "gone" }, donor);
+  assert.equal((await bare("PUT", "/marks", mark)).status, 201, "a real write still lands");
+});
+
+test("a room takes at most 200 new-links requests in ten minutes, and keeps only the last 20 handover notes", async () => {
+  const { room, relay, call, bare } = await fresh();
+  const { chain, id, donor } = await offered();
+  await call("PUT", `/chains/${id}`, { chain, recovery_hash: await Relay.seatHash("CODE00000000") });
+  for (let i = 0; i < 200; i += 1) {
+    assert.equal((await bare("POST", "/seats", await request(room, KITCHEN, donor, { sites: [SHELTER] }))).status, 200);
+  }
+  assert.equal((await bare("POST", "/seats", await request(room, KITCHEN, donor, { sites: [SHELTER] }))).body.code, "busy");
+  clock += 11 * 60000;
+  assert.equal((await bare("POST", "/seats", await request(room, KITCHEN, donor, { sites: [SHELTER] }))).status, 200, "the window passed");
+  // 21 takeovers: the 21st works, and the oldest note goes.
+  let code = "CODE00000000";
+  for (let i = 1; i <= 21; i += 1) {
+    clock += 1000;
+    const next = `CODE${String(i).padStart(8, "2")}`;
+    const taken = await bare("POST", "/recover", await request(room, KITCHEN, await Custody.newDeviceKey(), { recovery_hash: await Relay.seatHash(next) }, { code }));
+    assert.equal(taken.status, 200, `${i}: ${JSON.stringify(taken.body)}`);
+    code = next;
+  }
+  assert.equal((await relay.store.list(`${room}/handover/`)).length, 20);
+});
+
+test("a takeover whose answer was lost, sent again by the same phone, is told it's done", async () => {
+  const { room, call, bare } = await fresh();
+  const { chain, id } = await offered();
+  await call("PUT", `/chains/${id}`, { chain, recovery_hash: await Relay.seatHash("RIGHTCODE234") });
+  const tablet = await Custody.newDeviceKey();
+  const next = await Relay.seatHash("NEWCODE22222");
+  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, tablet, { recovery_hash: next }, { code: "RIGHTCODE234" }))).status, 200);
+  // The answer never came, so the phone sends the same new code again, with the code it knows.
+  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, tablet, { recovery_hash: next }, { code: "RIGHTCODE234" }))).status, 200);
+  assert.equal((await bare("POST", "/recover", await request(room, KITCHEN, await Custody.newDeviceKey(), { recovery_hash: next }, { code: "RIGHTCODE234" }))).body.code, "wrong_code", "only that phone");
 });
 
 test("a signed request can't be sent twice, or to the other route", async () => {

@@ -58,7 +58,7 @@ async function fresh() {
   const be = (origin, search = "", storage = new Storage()) => {
     globalThis.location = { origin: origin, search: search, href: `${origin}/${search}` };
     globalThis.localStorage = storage;
-    Object.assign(RelayLink, { stored: null, held: {}, refused: [], keyStore: null, status: "alone" });
+    Object.assign(RelayLink, { stored: null, held: {}, refused: [], outboxStored: {}, keyStore: null, status: "alone" });
     return storage;
   };
   return { relay, net, be };
@@ -236,12 +236,12 @@ test("the outbox holds at most 50, says what it dropped, and says when the brows
   // The same mark again replaces the one waiting, as it would at the relay.
   RelayLink.queue({ kind: "marks", body: { site: KITCHEN, lot_key: "lot-9", mark: "gone" } });
   assert.equal(RelayLink.outbox().length, 50);
-  assert.equal(RelayLink.outboxStored, true);
+  assert.notEqual(RelayLink.outboxStored[RelayLink.room()], false);
   storage.setItem = () => {
     throw new Error("QuotaExceededError");
   };
   RelayLink.queue({ kind: "marks", body: { site: KITCHEN, lot_key: "lot-x", mark: "gone" } });
-  assert.equal(RelayLink.outboxStored, false);
+  assert.equal(RelayLink.outboxStored[RelayLink.room()], false);
   assert.match(RelayLink.line(), /This browser won't store them, so keep this page open until they go/);
 });
 
@@ -259,4 +259,43 @@ test("a recovery code typed wrong in shape is told so, before anything goes to t
     assert.match(answer.reason, /12 letters and digits/);
   }
   assert.equal(asked, 0);
+});
+
+test("a takeover whose answer was lost goes again with the same new code, so the phone knows the code the relay keeps", async () => {
+  const { relay, be } = await fresh();
+  be(KITCHEN);
+  const opened = await RelayLink.open([SHELTER]);
+  const chain = await Custody.append([await claimed()], "offered", { to: SHELTER, kind: ["hot"], portions: 40 }, await Custody.deviceKey(Custody.memoryKeyStore()));
+  assert.equal((await RelayLink.push(chain)).ok, true);
+  const code = RelayLink.recoveryCode();
+  be(KITCHEN, `?room=${opened.room}`);
+  const tablet = Custody.memoryKeyStore();
+  // The relay does the takeover, but its answer never reaches the tablet.
+  const fetch = RelayLink.fetch;
+  RelayLink.fetch = async (url, init) => {
+    await fetch(url, init);
+    throw new TypeError("fetch failed");
+  };
+  assert.equal((await RelayLink.takeOver(code, tablet)).code, "offline");
+  RelayLink.fetch = fetch;
+  const again = await RelayLink.takeOver(code, tablet);
+  assert.equal(again.ok, true, again.reason);
+  // The code the tablet now shows is the one the relay keeps: a third phone takes over with it.
+  be(KITCHEN, `?room=${opened.room}`);
+  clock += 1000;
+  const third = await RelayLink.takeOver(again.code, Custody.memoryKeyStore());
+  assert.equal(third.ok, true, third.reason);
+  assert.equal((await relay.handle("GET", `/v1/rooms/${opened.room}`)).body.handovers.length, 2);
+});
+
+test("a shorter record of a run doesn't replace a longer one waiting in the outbox", async () => {
+  const { be } = await fresh();
+  be(KITCHEN);
+  await RelayLink.open([SHELTER]);
+  const offered = await Custody.append([await claimed()], "offered", { to: SHELTER, kind: ["hot"], portions: 40 }, await Custody.deviceKey(Custody.memoryKeyStore()));
+  const accepted = await Custody.append(offered, "accepted", {}, await Custody.newDeviceKey());
+  const id = await Custody.hash(offered[0]);
+  RelayLink.queue({ kind: "chain", id, chain: accepted });
+  RelayLink.queue({ kind: "chain", id, chain: offered });
+  assert.deepEqual(RelayLink.outbox().map((item) => item.chain.length), [3]);
 });
