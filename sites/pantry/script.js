@@ -1,5 +1,6 @@
 // Page script for the Harbor Lane Shelter. It exports App so that site-actions.js and
 // site.js share one page object. The rules live in intake.js.
+import { Custody } from "./custody.js";
 import { Intake } from "./intake.js";
 import { RelayLink } from "./relay-link.js";
 import { RoomBar } from "./room-bar.js";
@@ -92,6 +93,13 @@ export class App {
       option.value = reason;
       option.textContent = reason.replaceAll("_", " ");
       why?.append(option);
+    }
+    const problem = document.getElementById("problem-why");
+    for (const reason of Custody.RULES.problem_reasons) {
+      const option = document.createElement("option");
+      option.value = reason;
+      option.textContent = reason.replaceAll("_", " ");
+      problem?.append(option);
     }
     document.getElementById("arrive-form")?.addEventListener("submit", App.onArrive);
     document.getElementById("receive-button")?.addEventListener("click", () => App.signArrival("received"));
@@ -191,7 +199,9 @@ export class App {
     const steps = { offered: "offered, waiting for a driver", accepted: "a driver is on the way to the kitchen", picked_up: "picked up, on the way", checkpoint: "on the way", rerouted: "rerouted", short: "on the way, short", received: "received", refused: "refused", lost: "lost on the way", withdrawn: "withdrawn by the kitchen" };
     for (const { run, note } of lines) {
       const li = document.createElement("li");
-      li.textContent = `${run.chain[0].item_id}${run.verified.portions ? `, ${run.verified.portions} portions` : ""}, safe until ${run.chain[0].due_at}: ${run.lapsed ? "the driver never picked it up; open to another driver" : steps[run.state] ?? run.state}${run.verified.ended?.reason ? ` (${String(run.verified.ended.reason).replace(/_/g, " ")})` : ""}.${note} `;
+      const counted = run.verified.received_portions;
+      const sent = run.verified.portions_left ?? run.verified.portions;
+      li.textContent = `${run.chain[0].item_id}${run.verified.portions ? `, ${run.verified.portions} portions` : ""}, safe until ${run.chain[0].due_at}: ${run.lapsed ? "the driver never picked it up; open to another driver" : steps[run.state] ?? run.state}${run.verified.ended?.reason ? ` (${String(run.verified.ended.reason).replace(/_/g, " ")})` : ""}${counted && sent && counted < sent ? `, ${counted} of ${sent} portions counted` : ""}${run.verified.problem ? `. Problem reported: ${run.verified.problem.reason.replaceAll("_", " ")}` : ""}.${note} `;
       if (["picked_up", "checkpoint", "rerouted", "short"].includes(run.state)) {
         const button = document.createElement("button");
         button.type = "button";
@@ -204,7 +214,62 @@ export class App {
       }
       list.append(li);
     }
+    await App.showProblems(lines.map((line) => line.run));
     App.showExpected();
+  }
+
+  /**
+   * List the runs this device received in the last day with no problem report yet, each
+   * with a button to report one.
+   *
+   * :param runs: The room's runs for this site.
+   * :return: A promise that settles when the list is drawn.
+   */
+  static async showProblems(runs) {
+    const list = document.getElementById("problem-list");
+    if (!list) {
+      return;
+    }
+    const mine = await Intake.receiverKey();
+    const open = runs.filter((run) => run.state === "received" && !run.verified.problem && run.chain.at(-1).key === mine && Intake.now() <= Date.parse(run.chain.at(-1).at) + Custody.RULES.problem_hours * 3600000);
+    list.replaceChildren();
+    for (const run of open) {
+      const li = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `Report a problem with ${run.chain[0].item_id}`;
+      button.addEventListener("click", () => App.reportProblem(run.chain));
+      li.append(button);
+      list.append(li);
+    }
+    if (!open.length) {
+      const li = document.createElement("li");
+      li.textContent = "Nothing received here in the last day.";
+      list.append(li);
+    }
+  }
+
+  /**
+   * Sign a problem report on a received run, and send it to the room.
+   *
+   * :param chain: The received record.
+   * :return: A promise that settles when the result is shown.
+   */
+  static async reportProblem(chain) {
+    const box = document.getElementById("problem-result");
+    const reason = document.getElementById("problem-why").value;
+    if (!reason) {
+      App.show(box, "Choose what was wrong first.", true);
+      return;
+    }
+    const done = await Intake.reportProblem(chain, reason);
+    if (!done.ok) {
+      App.show(box, `Not reported: ${done.reason}`, true);
+      return;
+    }
+    const sent = await RelayLink.push(done.chain);
+    App.show(box, `Reported: ${reason.replaceAll("_", " ")}. ${sent.ok ? "The kitchen sees it on the run's record." : "The room didn't take it; try again when the relay answers."}`, !sent.ok);
+    await App.sync();
   }
 
   /**
@@ -282,6 +347,18 @@ export class App {
     if (!seen.can_receive) {
       document.getElementById("refuse-why").value = seen.refuse_because;
     }
+    const bagRow = document.getElementById("arrive-bag-row");
+    if (bagRow) {
+      bagRow.hidden = !seen.needs_bag;
+    }
+    const bag = document.getElementById("arrive-bag");
+    if (bag) {
+      bag.value = "";
+    }
+    const counted = document.getElementById("arrive-counted");
+    if (counted) {
+      counted.value = portions ? String(portions) : "";
+    }
     App.enableArrival(seen.can_receive, true);
   }
 
@@ -302,7 +379,7 @@ export class App {
       App.show(box, "Choose why you refuse first.", true);
       return;
     }
-    const done = await Intake.signArrival(chain, event, reason);
+    const done = await Intake.signArrival(chain, event, reason, { bag: document.getElementById("arrive-bag")?.value, counted: document.getElementById("arrive-counted")?.value });
     if (!done.ok) {
       App.show(box, `Not signed: ${done.reason}`, true);
       return;
@@ -312,7 +389,7 @@ export class App {
     App.enableArrival(false, false);
     App.page.version += 1;
     App.showExpected();
-    App.show(box, event === "received" ? `Signed received${done.portions ? `: ${done.portions} portions` : ""}. ${sent.ok ? "The kitchen and the driver see it in the room." : "Copy the signed record for the driver."}` : `Signed refused: ${reason.replaceAll("_", " ")}. The run ends here, and the record says why.`, false);
+    App.show(box, event === "received" ? `Signed received${done.portions ? `: ${done.portions} portions` : ""}${done.short_by ? `, ${done.short_by} fewer than sent` : ""}. ${sent.ok ? "The kitchen and the driver see it in the room." : "Copy the signed record for the driver."}` : `Signed refused: ${reason.replaceAll("_", " ")}. The run ends here, and the record says why.`, false);
   }
 
   /**

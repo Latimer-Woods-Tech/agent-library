@@ -34,6 +34,25 @@ export class Requests {
 
   static KEY = "rescue-requests:v1";
 
+  // Whether this donor writes a code on each bag (custody.js bagCode), set on its page.
+  static BAG_KEY = "rescue-bag-codes:v1";
+
+  static bagCodes() {
+    try {
+      return Library.store().getItem(Requests.BAG_KEY) === "on";
+    } catch {
+      return false;
+    }
+  }
+
+  static setBagCodes(on) {
+    try {
+      Library.store().setItem(Requests.BAG_KEY, on ? "on" : "off");
+    } catch {
+      // Storage blocked: the setting lasts until the page closes.
+    }
+  }
+
   /**
    * Where the donor's device key lives: IndexedDB in a browser, memory elsewhere.
    */
@@ -209,11 +228,12 @@ export class Requests {
     let chain = null;
     try {
       // The kind and portions go in the signed offer, so the receiver can apply the
-      // temperature rule and count what arrives without asking the donor's site.
+      // temperature rule and count what arrives without asking the donor's site. A bag code,
+      // when this donor writes them, lets the receiver's door tell this lot's bag from another.
       const offered = Library.CATALOG.items[claimed.slip.item_id];
       const kind = (offered?.tags ?? []).filter((tag) => RULES.takes.includes(tag));
       const portions = offered?.preview?.portions;
-      chain = await Custody.append([claimed.slip], "offered", { to: args.from, ...(check.card.receiver_key ? { to_key: check.card.receiver_key } : {}), kind: kind, ...(Number.isInteger(portions) ? { portions: portions } : {}) }, await Custody.deviceKey(Requests.keyStore));
+      chain = await Custody.append([claimed.slip], "offered", { to: args.from, ...(check.card.receiver_key ? { to_key: check.card.receiver_key } : {}), kind: kind, ...(Number.isInteger(portions) ? { portions: portions } : {}), ...(Requests.bagCodes() ? { bag: Custody.bagCode() } : {}) }, await Custody.deviceKey(Requests.keyStore));
     } catch {
       chain = null;
     }

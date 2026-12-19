@@ -44,12 +44,12 @@ function fresh() {
  * :param kind: The kind the donor signs into its offer, or null for an old-style offer.
  * :return: A promise of {chain, donor, driver}.
  */
-async function run(itemId, readings, kind = Kitchen.CATALOG.items[itemId].tags.filter((t) => ["hot", "cold", "shelf-stable"].includes(t)), toKey = null) {
+async function run(itemId, readings, kind = Kitchen.CATALOG.items[itemId].tags.filter((t) => ["hot", "cold", "shelf-stable"].includes(t)), toKey = null, offer = {}) {
   const claimed = await Kitchen.checkout({ item_id: itemId });
   assert.equal(claimed.ok, true, claimed.reason);
   const donor = await Custody.newDeviceKey();
   const driver = await Custody.newDeviceKey();
-  let chain = await Custody.append([claimed.slip], "offered", { to: HERE, ...(toKey ? { to_key: toKey } : {}), ...(kind ? { kind: kind, portions: 40 } : {}) }, donor);
+  let chain = await Custody.append([claimed.slip], "offered", { to: HERE, ...(toKey ? { to_key: toKey } : {}), ...(kind ? { kind: kind, portions: 40 } : {}), ...offer }, donor);
   chain = await Custody.append(chain, "accepted", {}, driver);
   chain = await Custody.append(chain, "picked_up", { challenge: Custody.challenge() }, driver);
   for (const temp of readings) {
@@ -152,4 +152,75 @@ test("an offer naming this site's receiver key is signed only on this device", a
   fresh();
   const loose = (await run("roast-veg", [63])).chain;
   assert.ok((await Intake.checkArrival(loose)).warnings.some((w) => /names no receiver key/.test(w)));
+});
+
+test("with a bag code, received needs the code off the bag; a wrong bag is refused as wrong contents", async () => {
+  fresh();
+  const { chain } = await run("roast-veg", [64], undefined, null, { bag: "K7Q2" });
+  const seen = await Intake.checkArrival(chain);
+  assert.equal(seen.needs_bag, true);
+  assert.equal(JSON.stringify(seen).includes("K7Q2"), false, "the door reads the code off the bag, not off the page");
+  assert.equal((await Intake.signArrival(chain, "received")).code, "wrong_bag");
+  assert.equal((await Intake.signArrival(chain, "received", "", { bag: "K7Q3" })).code, "wrong_bag");
+  const done = await Intake.signArrival(chain, "received", "", { bag: "k7q 2" });
+  assert.equal(done.ok, true, done.reason);
+  assert.equal(done.chain.at(-1).data.bag, "K7Q2");
+  // A record whose received names another code fails anywhere it's checked.
+  const forged = await Custody.append(chain, "received", { site: HERE, bag: "AAAA" }, await Custody.deviceKey(Intake.keyStore));
+  assert.equal((await Custody.verify(forged)).code, "wrong_bag");
+  fresh();
+  const other = await run("roast-veg", [64], undefined, null, { bag: "K7Q2" });
+  const refused = await Intake.signArrival(other.chain, "refused", "wrong_contents");
+  assert.equal(refused.ok, true, refused.reason);
+  assert.equal((await Custody.verify(refused.chain)).ended.reason, "wrong_contents");
+  const badCode = await Custody.append([other.chain[0]], "offered", { to: HERE, bag: "K7O2" }, other.donor);
+  assert.equal((await Custody.verify(badCode)).code, "bad_link", "a bag code has no O, I, 0 or 1");
+});
+
+test("received carries the portions the door counted, never more than were sent", async () => {
+  fresh();
+  const { chain } = await run("roast-veg", [64]);
+  assert.equal((await Intake.signArrival(chain, "received", "", { counted: "41" })).code, "bad_count");
+  assert.equal((await Intake.signArrival(chain, "received", "", { counted: "0" })).code, "bad_count");
+  assert.equal((await Intake.signArrival(chain, "received", "", { counted: "3.5" })).code, "bad_count");
+  const done = await Intake.signArrival(chain, "received", "", { counted: "36" });
+  assert.equal(done.ok, true, done.reason);
+  assert.deepEqual([done.portions, done.short_by], [36, 4]);
+  const verified = await Custody.verify(done.chain);
+  assert.deepEqual([verified.portions, verified.received_portions], [40, 36]);
+  const over = await Custody.append(chain, "received", { site: HERE, portions: 41 }, await Custody.deviceKey(Intake.keyStore));
+  assert.equal((await Custody.verify(over)).code, "bad_link");
+});
+
+test("a problem found after received: one note, from the device that received, within a day", async () => {
+  fresh();
+  const { chain, driver } = await run("roast-veg", [64]);
+  assert.equal((await Intake.reportProblem(chain, "spoiled")).code, "not_received");
+  const done = await Intake.signArrival(chain, "received");
+  assert.equal((await Intake.reportProblem(done.chain, "smelled_bad")).code, "bad_reason");
+  clock += 3 * 3600000;
+  const reported = await Intake.reportProblem(done.chain, "spoiled");
+  assert.equal(reported.ok, true, reported.reason);
+  const verified = await Custody.verify(reported.chain);
+  assert.equal(verified.ok, true, verified.reason);
+  assert.equal(verified.state, "received", "the run still ended received");
+  assert.equal(verified.ended.site, HERE);
+  assert.deepEqual(verified.problem, { reason: "spoiled", at: reported.chain.at(-1).at });
+  assert.equal((await Intake.reportProblem(reported.chain, "other")).code, "already_reported");
+  const twice = await Custody.append(reported.chain, "problem", { site: HERE, reason: "other" }, await Custody.deviceKey(Intake.keyStore));
+  assert.equal((await Custody.verify(twice)).code, "bad_order");
+  // Not the driver, not another device, and not after a refusal or a day later.
+  const byDriver = await Custody.append(done.chain, "problem", { site: HERE, reason: "spoiled" }, driver);
+  assert.equal((await Custody.verify(byDriver)).code, "wrong_signer");
+  const late = await Custody.append(done.chain, "problem", { site: HERE, reason: "spoiled" }, await Custody.deviceKey(Intake.keyStore));
+  clock += 22 * 3600000;
+  const lateNote = await Custody.append(done.chain, "problem", { site: HERE, reason: "spoiled" }, await Custody.deviceKey(Intake.keyStore));
+  assert.equal((await Custody.verify(late)).ok, true);
+  assert.equal((await Custody.verify(lateNote)).code, "too_late");
+  assert.equal((await Intake.reportProblem(done.chain, "spoiled")).code, "too_late");
+  fresh();
+  const other = await run("roast-veg", [64]);
+  const refused = await Intake.signArrival(other.chain, "refused", "damaged");
+  const afterRefusal = await Custody.append(refused.chain, "problem", { site: HERE, reason: "spoiled" }, await Custody.deviceKey(Intake.keyStore));
+  assert.equal((await Custody.verify(afterRefusal)).code, "bad_order");
 });

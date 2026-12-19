@@ -33,7 +33,7 @@ export class Intake {
   static storage = null;
 
   // Why a receiver may refuse a delivery. Fixed words, so no name or story is signed.
-  static REFUSE_REASONS = ["too_warm", "too_cold", "past_safe_until", "damaged", "no_room", "not_expected", "other"];
+  static REFUSE_REASONS = ["too_warm", "too_cold", "past_safe_until", "wrong_contents", "damaged", "no_room", "not_expected", "other"];
 
   // This site's own origin: deliveries must be on their way here. Tests set it.
   static origin = globalThis.location?.origin ?? null;
@@ -205,7 +205,9 @@ export class Intake {
    *
    * :param chain: The record: the kitchen's ticket, then the signed links.
    * :return: A promise of {ok: true, item_id, kitchen, state, kind, portions, portions_left,
-   *     readings, can_receive, refuse_because, warnings} or {ok: false, code, reason}.
+   *     readings, needs_bag, can_receive, refuse_because, warnings} or {ok: false, code, reason}.
+   *     needs_bag: the kitchen wrote a code on the bag, which the door types to sign received
+   *     (the code itself isn't returned: the person at the door reads it off the bag).
    */
   static async checkArrival(chain) {
     Custody.now = Intake.now;
@@ -259,6 +261,7 @@ export class Intake {
       portions: custody.portions,
       portions_left: custody.portions_left,
       readings: custody.readings,
+      needs_bag: Boolean(custody.bag),
       can_receive: !refuseBecause,
       refuse_because: refuseBecause,
       warnings: warnings,
@@ -268,13 +271,16 @@ export class Intake {
   /**
    * Sign the end of a run at this site's door: "received", or "refused" with a fixed reason.
    * Food past its safe-until time, or that broke the temperature rule, can only be refused.
+   * Received carries what the door counted, and the bag's code when the kitchen wrote one.
    *
    * :param chain: The record the driver showed.
    * :param event: "received" or "refused".
    * :param reason: For "refused", one of REFUSE_REASONS.
-   * :return: A promise of {ok: true, event, chain, portions} or {ok: false, code, reason}.
+   * :param door: For "received": {bag, counted}: the code read off the bag, and the portions
+   *     counted (else the record's own count).
+   * :return: A promise of {ok: true, event, chain, portions, short_by} or {ok: false, code, reason}.
    */
-  static async signArrival(chain, event, reason) {
+  static async signArrival(chain, event, reason, door = {}) {
     const arrival = await Intake.checkArrival(chain);
     if (!arrival.ok) {
       return arrival;
@@ -288,11 +294,61 @@ export class Intake {
     if (event !== "received" && event !== "refused") {
       return { ok: false, code: "bad_request", reason: "Sign received or refused." };
     }
-    const portions = arrival.portions_left ?? arrival.portions;
-    const data = event === "received" ? { site: Intake.origin, ...(portions ? { portions: portions } : {}) } : { site: Intake.origin, reason: reason };
+    const sent = arrival.portions_left ?? arrival.portions;
+    let portions = sent;
+    let bag = null;
+    if (event === "received") {
+      if (arrival.needs_bag) {
+        bag = Custody.normalBag(door.bag);
+        if (bag !== (await Custody.verify(chain)).bag) {
+          return { ok: false, code: "wrong_bag", reason: bag ? "The code on the bag isn't this lot's. Check the other bags, or refuse it as wrong contents." : "Type the code written on the bag first." };
+        }
+      }
+      if (door.counted !== undefined && door.counted !== null && door.counted !== "") {
+        portions = Number(door.counted);
+        if (!Number.isInteger(portions) || portions < 1 || (sent && portions > sent)) {
+          return { ok: false, code: "bad_count", reason: `Count the portions as a whole number from 1${sent ? ` to the ${sent} sent` : ""}. None good: refuse it instead.` };
+        }
+      }
+    }
+    const data = event === "received" ? { site: Intake.origin, ...(portions ? { portions: portions } : {}), ...(bag ? { bag: bag } : {}) } : { site: Intake.origin, reason: reason };
     const signed = await Custody.append(chain, event, data, await Custody.deviceKey(Intake.keyStore));
     // The lot is here (or turned away), so it's no longer expected.
     Intake.store().setItem(Intake.KEY, JSON.stringify(Intake.expected().filter((k) => k.ticket.slip_id !== chain[0].slip_id)));
-    return { ok: true, event: event, chain: signed, portions: event === "received" ? portions ?? null : null };
+    return { ok: true, event: event, chain: signed, portions: event === "received" ? portions ?? null : null, short_by: event === "received" && sent && portions < sent ? sent - portions : 0 };
+  }
+
+  /**
+   * Report a problem found after a lot was received (it was opened later that night): one
+   * signed note, from the device that signed received, within Custody.RULES.problem_hours.
+   * It doesn't undo the run; the kitchen sees it on the run's record.
+   *
+   * :param chain: The received record.
+   * :param reason: One of Custody.RULES.problem_reasons.
+   * :return: A promise of {ok: true, chain} or {ok: false, code, reason}.
+   */
+  static async reportProblem(chain, reason) {
+    Custody.now = Intake.now;
+    const custody = await Custody.verify(chain);
+    if (!custody.ok) {
+      return { ok: false, code: custody.code, reason: custody.reason };
+    }
+    if (custody.state !== "received" || custody.destination !== Intake.origin) {
+      return { ok: false, code: "not_received", reason: `Only a run ${Intake.NAME} received can carry a problem report.` };
+    }
+    if (custody.problem) {
+      return { ok: false, code: "already_reported", reason: `This run already has a problem report: ${custody.problem.reason.replaceAll("_", " ")}.` };
+    }
+    if (!Custody.RULES.problem_reasons.includes(reason)) {
+      return { ok: false, code: "bad_reason", reason: `Say what was wrong with one of: ${Custody.RULES.problem_reasons.join(", ")}.` };
+    }
+    const key = await Custody.deviceKey(Intake.keyStore);
+    if (chain.at(-1).key !== key.public_x) {
+      return { ok: false, code: "wrong_device", reason: `Report it on the ${Intake.NAME} device that signed received.` };
+    }
+    if (Intake.now() > Date.parse(chain.at(-1).at) + Custody.RULES.problem_hours * 3600000) {
+      return { ok: false, code: "too_late", reason: `A problem is reported within ${Custody.RULES.problem_hours} hours of received.` };
+    }
+    return { ok: true, chain: await Custody.append(chain, "problem", { site: Intake.origin, reason: reason }, key) };
   }
 }

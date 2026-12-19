@@ -40,7 +40,8 @@ class ShelfPage {
    * :param text: The chain as JSON text, as pasted or scanned.
    * :param vouched: The person at the door knows the receiver, for a ticket this kitchen
    *     didn't offer (a receiver claimed it for itself).
-   * :return: A promise of {ok: true, title, destination} or {ok: false, code, reason}.
+   * :return: A promise of {ok: true, title, destination, bag} or {ok: false, code, reason}:
+   *     bag is the code to write on the bag, when the offer has one.
    */
   async door(text, vouched = false) {
     let chain = null;
@@ -90,7 +91,7 @@ class ShelfPage {
         // Storage blocked: the record lasts until the page closes, as the tickets do.
       }
       Stock.collect(result.item_id);
-      return { ok: true, title: opened.title, item_id: result.item_id, destination: result.destination };
+      return { ok: true, title: opened.title, item_id: result.item_id, destination: result.destination, bag: (await Custody.verify(chain)).bag };
     }
     return result;
   }
@@ -300,6 +301,11 @@ export class App {
     const codeButton = document.getElementById("door-code-button");
     const checkButton = document.getElementById("door-check-button");
     const vouchButton = document.getElementById("door-vouch-button");
+    const bags = document.getElementById("bag-codes");
+    if (bags) {
+      bags.checked = Requests.bagCodes();
+      bags.addEventListener("change", () => Requests.setBagCodes(bags.checked));
+    }
     codeButton?.addEventListener("click", () => {
       App.set("door-code", App.page.newDoorCode());
       App.set("door-result", "");
@@ -307,7 +313,7 @@ export class App {
     const check = async (vouched) => {
       const result = await App.page.door(document.getElementById("door-chain")?.value ?? "", vouched);
       App.set("door-code", App.page.doorCode ?? "No code showing. Show a new one for the next driver.");
-      App.set("door-result", result.ok ? `Hand over ${result.title}. It goes to ${result.destination}.` : `Don't hand over: ${result.reason}`);
+      App.set("door-result", result.ok ? `Hand over ${result.title}.${result.bag ? ` Write ${result.bag} on the bag.` : ""} It goes to ${result.destination}.` : `Don't hand over: ${result.reason}`);
       document.getElementById("door-result")?.classList.toggle("bad", !result.ok);
       if (vouchButton) {
         vouchButton.hidden = result.code !== "not_offered";
@@ -348,6 +354,35 @@ export class App {
     }
     RoomBar.draw();
     App.showRequests();
+    await App.showEnded(here);
+  }
+
+  /**
+   * List the runs from this donor that have ended in the room, as the receivers signed them.
+   *
+   * :param here: This donor's origin.
+   * :return: A promise that settles when the list is drawn.
+   */
+  static async showEnded(here) {
+    const list = document.getElementById("ended-list");
+    if (!list) {
+      return;
+    }
+    const ended = here && RelayLink.room() ? (await RelayLink.runs(here)).filter((run) => run.chain[0].issuer_origin === here && Custody.RULES.final.includes(run.state)) : [];
+    list.replaceChildren();
+    for (const run of ended) {
+      const v = run.verified;
+      const sent = v.portions_left ?? v.portions;
+      const counted = v.received_portions;
+      const li = document.createElement("li");
+      li.textContent = `${run.chain[0].item_id}: ${run.state.replaceAll("_", " ")}${v.destination ? ` at ${v.destination}` : ""}${v.ended?.reason ? ` (${String(v.ended.reason).replaceAll("_", " ")})` : ""}${counted ? `, ${counted}${sent ? ` of ${sent}` : ""} portions counted` : ""}.${v.problem ? ` Problem found after: ${v.problem.reason.replaceAll("_", " ")}.` : ""}`;
+      list.append(li);
+    }
+    if (!ended.length) {
+      const li = document.createElement("li");
+      li.textContent = RelayLink.room() ? "No run has ended in this room yet." : "Not in a room: the driver's record shows how a run ended.";
+      list.append(li);
+    }
   }
 
   static TAKEN_KEY = "rescue-relay-cards:v1";

@@ -36,7 +36,7 @@ for s in mimir reference; do
 done
 # Every site that signs or checks Ed25519 carries the same fallback for browsers without it.
 for s in kitchen bakery shelter pantry desk; do
-  for f in ed25519.js noble-ed25519.js; do
+  for f in ed25519.js noble-ed25519.js noble-ed25519.LICENSE; do
     cmp "sites/driver/$f" "sites/$s/$f" || { echo "sites/driver/$f and sites/$s/$f differ"; exit 1; }
   done
 done

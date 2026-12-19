@@ -110,3 +110,28 @@ test("a card past its until time is deleted from the donor's storage, not just h
     clock = saved;
   }
 });
+
+test("a donor that writes bag codes signs one into each offer; one that doesn't, none", async () => {
+  Library.storage = new MemoryStore();
+  const { Custody } = await import("../custody.js");
+  const { readFile } = await import("node:fs/promises");
+  Library.SHARDS = new Map();
+  Library.loadShard = async (day) => JSON.parse(await readFile(new URL(`../slips/${day}.json`, import.meta.url), "utf8"));
+  // Each offer is of a lot (and its halves) not offered before: a ticket holds a lot once.
+  const used = new Set();
+  const offerOne = async (from) => {
+    const left = Requests.leave({ takes: ALL_KINDS, portions: 10, until: UNTIL }, from);
+    const fit = Requests.fits(left.card).find((f) => !used.has(f.item_id) && !used.has(f.part_of ?? f.item_id));
+    used.add(fit.part_of ?? fit.item_id);
+    const offered = await Requests.offer({ from: from, item_id: fit.item_id });
+    assert.equal(offered.ok, true, offered.reason);
+    return offered.custody[1].data;
+  };
+  assert.equal(Requests.bagCodes(), false, "off until the donor turns it on");
+  assert.equal((await offerOne("https://one.example")).bag, undefined);
+  Requests.setBagCodes(true);
+  const data = await offerOne("https://two.example");
+  assert.equal(Custody.isBagCode(data.bag), true, data.bag);
+  assert.match(data.bag, /^[A-HJ-NP-Z2-9]{4}$/);
+  Requests.setBagCodes(false);
+});

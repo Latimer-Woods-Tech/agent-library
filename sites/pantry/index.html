@@ -95,6 +95,8 @@
       </form>
       <p id="arrive-result" role="status" aria-live="polite" hidden></p>
       <div class="row">
+        <div id="arrive-bag-row" hidden><label for="arrive-bag">Code written on the bag</label><input id="arrive-bag" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></div>
+        <div><label for="arrive-counted">Portions we counted</label><input id="arrive-counted" inputmode="numeric" autocomplete="off"></div>
         <button type="button" id="receive-button" disabled>Sign received</button>
         <div><label for="refuse-why">Why we refuse</label><select id="refuse-why"><option value="">Choose a reason</option></select></div>
         <button type="button" id="refuse-button" disabled>Sign refused</button>
@@ -102,6 +104,14 @@
       <label for="arrive-signed">The signed record, for the driver and the kitchen</label>
       <textarea id="arrive-signed" rows="3" readonly spellcheck="false"></textarea>
       <button type="button" id="arrive-copy">Copy the signed record</button>
+    </section>
+
+    <section aria-labelledby="problem-h">
+      <h2 id="problem-h">Found a problem after receiving</h2>
+      <p class="note">Within 24 hours of signing received, this browser can add one note to a run: what was wrong once the lot was opened. It doesn't undo the delivery. The kitchen sees it on the run's record.</p>
+      <div><label for="problem-why">What was wrong</label><select id="problem-why"><option value="">Choose what was wrong</option></select></div>
+      <ul id="problem-list" class="runs"></ul>
+      <p id="problem-result" role="status" aria-live="polite" hidden></p>
     </section>
 
     <section id="assistant" class="assistant" aria-labelledby="assistant-heading">

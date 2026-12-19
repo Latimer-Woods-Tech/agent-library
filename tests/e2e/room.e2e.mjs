@@ -87,6 +87,8 @@ async function main() {
     await kitchen.reload();
     await kitchen.until(`document.querySelector("#request-list")?.textContent.includes(${JSON.stringify(ORIGIN.shelter)})`, 20000);
     check(true, "the kitchen's tablet shows the shelter's request");
+    // This kitchen writes a code on each bag.
+    await kitchen.eval(`(() => { const box = document.querySelector("#bag-codes"); box.checked = true; box.dispatchEvent(new Event("change")); })()`);
     await kitchen.click("Offer Roasted vegetable trays");
     await kitchen.until(`document.querySelector("#shelf-status")?.textContent.startsWith("Offered Roasted vegetable trays to")`);
     check(true, "the kitchen offers a lot on the request");
@@ -126,18 +128,42 @@ async function main() {
     await kitchen.until(`document.querySelector("#door-result").textContent !== ""`);
     const handed = await kitchen.text("#door-result");
     check(/^Hand over Roasted vegetable trays/.test(handed), "the tablet finds the run by its code and hands over", handed);
+    const bag = /Write ([A-Z2-9]{4}) on the bag/.exec(handed)?.[1];
+    check(Boolean(bag), "the tablet says which code to write on the bag", handed);
 
     // At the shelter: the run is in its list; it checks and signs received.
     await shelter.reload();
     await shelter.until(`[...document.querySelectorAll("#runs-list button")].some((b) => b.textContent.includes("Check roast-veg at the door"))`, 20000);
     await shelter.click("Check roast-veg at the door");
     await shelter.until(`/You can sign received/.test(document.querySelector("#arrive-result").textContent)`);
-    await shelter.eval(`document.querySelector("#arrive-result").textContent = ""`);
+    check(!(await shelter.eval(`document.querySelector("#arrive-bag-row").hidden`)) && !(await shelter.text("#arrive-result")).includes(bag), "the shelter asks for the code on the bag, without showing it");
+    // The wrong bag first: not signed.
+    const wrong = bag === "AAAA" ? "BBBB" : "AAAA";
+    await shelter.eval(`document.querySelector("#arrive-result").textContent = ""; document.querySelector("#arrive-bag").value = ${JSON.stringify(wrong)}`);
     await shelter.click("Sign received");
     await shelter.until(`document.querySelector("#arrive-result").textContent !== ""`);
-    check(/see it in the room/.test(await shelter.text("#arrive-result")), "the shelter signs received and sends it to the room", await shelter.text("#arrive-result"));
-    const held = await (await fetch(`${RELAY}/v1/rooms/${room}/chains`)).json();
+    check(/isn't this lot's/.test(await shelter.text("#arrive-result")), "a bag with another code isn't signed for", await shelter.text("#arrive-result"));
+    // The right bag, with 4 fewer portions than were sent.
+    await shelter.eval(`document.querySelector("#arrive-result").textContent = ""; document.querySelector("#arrive-bag").value = ${JSON.stringify(bag.toLowerCase())}; document.querySelector("#arrive-counted").value = "36"`);
+    await shelter.click("Sign received");
+    await shelter.until(`document.querySelector("#arrive-result").textContent !== ""`);
+    check(/36 portions, 4 fewer than sent\. .*see it in the room/.test(await shelter.text("#arrive-result")), "the shelter signs received with the portions it counted and sends it to the room", await shelter.text("#arrive-result"));
+    let held = await (await fetch(`${RELAY}/v1/rooms/${room}/chains`)).json();
     check(held.ok && held.chains.length === 1 && held.chains[0].state === "received", "the relay holds one run, ended received", held.chains?.map((c) => c.state));
+    // That night the lot is opened and found spoiled: one note, and the run stays received.
+    await shelter.until(`[...document.querySelectorAll("#problem-list button")].some((b) => b.textContent.includes("Report a problem with roast-veg"))`, 20000);
+    await shelter.eval(`document.querySelector("#problem-why").value = "spoiled"`);
+    await shelter.click("Report a problem with roast-veg");
+    await shelter.until(`!document.querySelector("#problem-result").hidden`);
+    check(/Reported: spoiled\. The kitchen sees it/.test(await shelter.text("#problem-result")), "the shelter reports a problem found after receiving", await shelter.text("#problem-result"));
+    held = await (await fetch(`${RELAY}/v1/rooms/${room}/chains`)).json();
+    const last = held.chains?.[0]?.chain?.at(-1);
+    check(held.chains?.[0]?.state === "received" && last?.event === "problem" && last.data.reason === "spoiled", "the relay holds the note on the received run", last);
+    check(/Problem reported: spoiled/.test(await shelter.text("#runs-list")) && !(await shelter.text("#problem-list")).includes("Report a problem"), "the run shows the problem, and can't take a second one", await shelter.text("#runs-list"));
+    await kitchen.reload();
+    await kitchen.until(`document.querySelector("#ended-list")?.textContent.includes("roast-veg")`, 20000);
+    const ended = await kitchen.text("#ended-list");
+    check(/roast-veg: received at .*, 36 of 40 portions counted\. Problem found after: spoiled\./.test(ended), "the kitchen sees how the run ended: the count and the problem", ended);
 
     // Another room sees none of it.
     const other = (await (await fetch(`${RELAY}/v1/rooms`, { method: "POST" })).json()).id;

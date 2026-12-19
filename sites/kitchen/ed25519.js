@@ -1,7 +1,7 @@
 // Ed25519 for browsers whose WebCrypto lacks it (Chrome before 137, older Android WebViews).
 // custody.js and slips.js import this first. Where crypto.subtle signs Ed25519 itself, nothing
 // changes. Where it refuses (NotSupportedError), generateKey, importKey, exportKey, sign and
-// verify for Ed25519 go to the vendored noble-ed25519 (MIT, noble-ed25519.js, v3.2.0 from npm,
+// verify for Ed25519 go to the vendored noble-ed25519 (MIT, see noble-ed25519.LICENSE; v3.2.0 from npm,
 // unmodified). The signatures are the same bytes either way, so a phone on the fallback and a
 // phone without it check each other's records.
 // The cost, stated on the page: a fallback key's private half is kept as bytes in this

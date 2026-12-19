@@ -34,8 +34,18 @@ const RULES = {
     withdrawn: { by: "donor", after: ["ticket", "offered", "accepted"] },
     lost: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short"] },
     short: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short"] },
+    // After the end: the receiver found something wrong once the lot was inside (opened it
+    // that night). It doesn't undo the run; the kitchen sees it on the run's record.
+    problem: { by: "destination", after: ["received"] },
   },
   final: ["received", "refused", "withdrawn", "lost"],
+  // Events that may follow a final one, once each, without changing how the run ended.
+  after_final: ["problem"],
+  problem_hours: 24,
+  problem_reasons: ["wrong_contents", "spoiled", "fewer_portions", "packaging_damaged", "other"],
+  // A bag code: what the donor writes on the bag, which the receiver types at its door.
+  bag_letters: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+  bag_length: 4,
   max_links: 40,
   // How far a link's time may run ahead of the checker's clock.
   max_skew_ms: 5 * 60000,
@@ -114,6 +124,27 @@ export class Custody {
   static fromBase64Url(text) {
     const padded = String(text).replaceAll("-", "+").replaceAll("_", "/");
     return Uint8Array.from(atob(padded + "=".repeat((4 - (padded.length % 4)) % 4)), (c) => c.charCodeAt(0));
+  }
+
+  /**
+   * A new bag code, from letters that can't be read as one another (no I, O, 0 or 1).
+   *
+   * :return: The code, e.g. "K7Q2".
+   */
+  static bagCode() {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(RULES.bag_length));
+    return [...bytes].map((b) => RULES.bag_letters[b % RULES.bag_letters.length]).join("");
+  }
+
+  /**
+   * A code as typed at a door, in the form the record holds: capitals, no spaces.
+   */
+  static normalBag(text) {
+    return String(text ?? "").toUpperCase().replace(/[\s-]/g, "");
+  }
+
+  static isBagCode(value) {
+    return typeof value === "string" && value.length === RULES.bag_length && [...value].every((c) => RULES.bag_letters.includes(c));
   }
 
   /**
@@ -235,7 +266,9 @@ export class Custody {
    * :return: A promise of {ok: true, state, destination, driver_key, offered_to, kind and
    *     portions (from the donor's signed offer, else null), last_at, readings, portions_left (after a "short" link, else null),
    *     receiver_key and receiver_named_by ("donor", "driver" or null), ended (the final link's
-   *     data, else null)} or {ok: false, code, at_link, reason}.
+   *     data, else null), bag (the offer's bag code, else null), received_portions (what the
+   *     receiver counted, else null), problem ({reason, at} reported after received, else null)}
+   *     or {ok: false, code, at_link, reason}.
    */
   static async verify(chain, options = {}) {
     const fail = (code, index, reason) => ({ ok: false, code: code, at_link: index, reason: reason });
@@ -262,6 +295,8 @@ export class Custody {
     let receiverNamedBy = null;
     const readings = [];
     let portionsLeft = null;
+    let ended = null;
+    let problem = null;
     for (let i = 1; i < chain.length; i += 1) {
       const link = chain[i];
       const rule = RULES.events[link?.event];
@@ -274,8 +309,11 @@ export class Custody {
       if (!(await Custody.signatureOk(link))) {
         return fail("bad_signature", i, `Link ${i}'s signature doesn't match its contents.`);
       }
-      if (RULES.final.includes(previous) || !rule.after.includes(previous)) {
+      if ((RULES.final.includes(previous) && !RULES.after_final.includes(link.event)) || !rule.after.includes(previous)) {
         return fail("bad_order", i, `"${link.event}" can't come after "${previous}".`);
+      }
+      if (link.event === "problem" && problem) {
+        return fail("bad_order", i, "A run takes one problem report.");
       }
       const at = Date.parse(link.at);
       if (!(at >= lastAt) || at > nowMs + RULES.max_skew_ms) {
@@ -290,6 +328,9 @@ export class Custody {
         }
         if (link.data.to_key !== undefined && !Custody.isKey(link.data.to_key)) {
           return fail("bad_link", i, "An offer's receiver key is a device key.");
+        }
+        if (link.data.bag !== undefined && !Custody.isBagCode(link.data.bag)) {
+          return fail("bad_link", i, `A bag code is ${RULES.bag_length} of ${RULES.bag_letters}.`);
         }
         offeredTo = link.data.to;
         offerKey = link.key;
@@ -353,11 +394,39 @@ export class Custody {
         if (link.data?.site !== destination) {
           return fail("wrong_destination", i, `This run is going to ${destination}, not ${link.data?.site}.`);
         }
+        if (link.event === "received") {
+          if (offer?.bag && link.data.bag !== offer.bag) {
+            return fail("wrong_bag", i, "Received names a different bag code from the kitchen's: it isn't this lot.");
+          }
+          const sent = portionsLeft ?? (Number.isInteger(offer?.portions) ? offer.portions : null);
+          const counted = link.data.portions;
+          if (counted !== undefined && (!Number.isInteger(counted) || counted < 1 || (sent !== null && counted > sent))) {
+            return fail("bad_link", i, `Received counts at least 1 portion${sent !== null ? `, and no more than the ${sent} sent` : ""}.`);
+          }
+        }
+        if (link.event === "problem") {
+          const receivedLink = chain[i - 1];
+          if (link.key !== receivedLink.key) {
+            return fail("wrong_signer", i, "Only the device that signed received can report a problem.");
+          }
+          if (at > Date.parse(receivedLink.at) + RULES.problem_hours * 3600000) {
+            return fail("too_late", i, `A problem is reported within ${RULES.problem_hours} hours of received.`);
+          }
+          if (!RULES.problem_reasons.includes(link.data?.reason)) {
+            return fail("bad_link", i, `A problem is one of: ${RULES.problem_reasons.join(", ")}.`);
+          }
+          problem = { reason: link.data.reason, at: link.at };
+          lastAt = at;
+          continue;
+        }
+      }
+      if (RULES.final.includes(link.event)) {
+        ended = link.data;
       }
       previous = link.event;
       lastAt = at;
     }
-    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, kind: Array.isArray(offer?.kind) ? offer.kind : null, portions: Number.isInteger(offer?.portions) ? offer.portions : null, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings, portions_left: portionsLeft, receiver_key: receiverKey, receiver_named_by: receiverNamedBy, ended: RULES.final.includes(previous) ? chain[chain.length - 1].data : null };
+    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, kind: Array.isArray(offer?.kind) ? offer.kind : null, portions: Number.isInteger(offer?.portions) ? offer.portions : null, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings, portions_left: portionsLeft, receiver_key: receiverKey, receiver_named_by: receiverNamedBy, ended: ended, bag: offer?.bag ?? null, received_portions: previous === "received" && Number.isInteger(ended?.portions) ? ended.portions : null, problem: problem };
   }
 
   /**
