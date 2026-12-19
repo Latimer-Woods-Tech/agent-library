@@ -19,7 +19,7 @@ function fresh() {
   globalThis.localStorage = undefined;
   Custody.now = () => Date.parse("2026-12-20T10:00:00Z");
   Object.assign(RelayLink, { stored: null, held: {}, refused: [], outboxStored: {}, keyStore: null, status: "alone" });
-  Object.assign(Board, { keyStore: Custody.memoryKeyStore(), held: {}, refused: [], seen: new Map() });
+  Object.assign(Board, { keyStore: Custody.memoryKeyStore(), memberStore: Custody.memoryKeyStore(), held: {}, refused: [], seen: new Map(), joined: new Set(), unopened: new Set() });
   const actions = {};
   registerActions({ register: (definition) => { actions[definition.name] = definition; } });
   return actions;

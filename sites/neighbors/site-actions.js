@@ -71,7 +71,7 @@ class SiteActions {
     const schema = Board.postSchema(profile);
     return {
       name: `post_${profile}`,
-      description: `Post "${Board.WORDS.profiles[profile]}" on the board. Its fields are fixed lists, numbers and yes/no only: there is no field for a name, an address, a time or a price, so leave those out. Put anything else the person wants said in text: it stays on this phone and only its hash is sent. The browser asks the person to confirm. Returns ok true with the post's id and summary, or ok false with a code (missing_field, bad_field, bad_days, bad_text) and a reason.`,
+      description: `Post "${Board.WORDS.profiles[profile]}" on the board. Its fields are fixed lists, numbers and yes/no only: there is no field for a name, an address, a time or a price, so leave those out. Put anything else the person wants said in text: the record carries only its hash, and the words go sealed so only the room's members can read them. The browser asks the person to confirm. Returns ok true with the post's id and summary, or ok false with a code (missing_field, bad_field, bad_days, bad_text) and a reason.`,
       effect: "irreversible",
       inputSchema: {
         type: "object",

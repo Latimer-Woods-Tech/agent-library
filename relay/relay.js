@@ -43,6 +43,11 @@ const RULES = {
   max_offers: 50,
   // A post's sealed words (see Exchange.words): one note per post, at most this many bytes.
   max_words_bytes: 4096,
+  // Member cards (one per phone), private messages per exchange, and new room keys per room.
+  max_members: 300,
+  max_talk: 200,
+  max_talk_bytes: 4096,
+  max_room_keys: 100,
   // The whole relay: rooms open at once, and the bytes one room may hold.
   max_open_rooms: 300,
   max_seats: 12,
@@ -167,6 +172,33 @@ export class Relay {
       }
       if (method === "PUT") {
         return this.putWords(room.id, post, body);
+      }
+    }
+    if (what[0] === "members" && what.length === 1) {
+      if (method === "GET") {
+        return { status: 200, body: { ok: true, members: await this.store.list(`${room.id}/member|`) } };
+      }
+      if (method === "PUT") {
+        return this.putMember(room.id, body);
+      }
+    }
+    if (what[0] === "talk" && what.length === 1 && CHAIN_ID.test(url.searchParams.get("post") ?? "")) {
+      const post = url.searchParams.get("post");
+      if (method === "GET") {
+        const notes = await this.store.list(`${room.id}/talk/${post}|`);
+        return { status: 200, body: { ok: true, talk: notes.sort((a, b) => a.at.localeCompare(b.at)) } };
+      }
+      if (method === "PUT") {
+        return this.putTalk(room.id, post, body);
+      }
+    }
+    if (what[0] === "room-keys" && what.length === 1) {
+      if (method === "GET") {
+        const notes = await this.store.list(`${room.id}/roomkey|`);
+        return { status: 200, body: { ok: true, keys: notes.sort((a, b) => a.epoch - b.epoch) } };
+      }
+      if (method === "PUT") {
+        return this.putRoomKey(room.id, body);
       }
     }
     if (what[0] === "recover" && what.length === 1 && method === "POST") {
@@ -492,7 +524,7 @@ export class Relay {
       return fail(404, "no_exchange", "This room holds no such post.");
     }
     if (!chain[0].fields?.text_hash || !(await Exchange.wordsOk(note, chain[0])) || encoder.encode(JSON.stringify(note)).length > RULES.max_words_bytes) {
-      return fail(400, "bad_words", `Words are {words, key, at, env, sig}, signed by the post's poster, on a post with text_hash, at most ${RULES.max_words_bytes} bytes.`);
+      return fail(400, "bad_words", `Words are {words, key, at, epoch, env, sig}, signed by the post's poster, on a post with text_hash, at most ${RULES.max_words_bytes} bytes.`);
     }
     if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
       return fail(400, "bad_time", "A note's time is the time it was signed.");
@@ -531,6 +563,74 @@ export class Relay {
       return full;
     }
     return { status: 201, body: { ok: true } };
+  }
+
+  /**
+   * Store a phone's member card: its key-agreement key, signed by its device key. A newer card
+   * from the same device replaces it.
+   */
+  async putMember(roomId, card) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    if (!(await Exchange.memberOk(card))) {
+      return fail(400, "bad_member", "A member card is {member, key, at, sig}: a P-256 key signed by the device key.");
+    }
+    if (!(Math.abs(Date.parse(card.at) - this.now()) <= RULES.max_skew_ms)) {
+      return fail(400, "bad_time", "A card's time is the time it was signed.");
+    }
+    const key = `${roomId}/member|${card.key}`;
+    if (!(await this.store.get(key)) && (await this.store.list(`${roomId}/member|`)).length >= RULES.max_members) {
+      return fail(429, "full", `A room takes at most ${RULES.max_members} members.`);
+    }
+    const full = await this.keep(roomId, key, card);
+    return full ?? { status: 201, body: { ok: true } };
+  }
+
+  /**
+   * Store a private message on an exchange: between its poster and someone in it, sealed so
+   * the relay can't read it.
+   */
+  async putTalk(roomId, postId, note) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    const chain = await this.store.get(`${roomId}/exchange/${postId}`);
+    if (!chain) {
+      return fail(404, "no_exchange", "This room holds no such post.");
+    }
+    const keys = Exchange.keysIn(chain[0], await Exchange.verify(chain, { nowMs: this.now() }));
+    if (!(await Exchange.talkOk(note, chain[0], keys)) || encoder.encode(JSON.stringify(note)).length > RULES.max_talk_bytes) {
+      return fail(400, "bad_talk", `A message is {talk, key, to, at, env, sig}, between the poster and someone in the exchange, at most ${RULES.max_talk_bytes} bytes.`);
+    }
+    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+      return fail(400, "bad_time", "A message's time is the time it was signed.");
+    }
+    if ((await this.store.list(`${roomId}/talk/${postId}|`)).length >= RULES.max_talk) {
+      return fail(429, "full", `An exchange takes at most ${RULES.max_talk} messages.`);
+    }
+    const full = await this.keep(roomId, `${roomId}/talk/${postId}|${note.at}|${note.sig.slice(0, 22)}`, note);
+    return full ?? { status: 201, body: { ok: true } };
+  }
+
+  /**
+   * Store a new room key, sealed to the members the steward chose. The first one's signer is
+   * the room's steward from then on, and each one is the next epoch. (Phones also check the
+   * signer against the steward in their room link: the relay isn't trusted for that.)
+   */
+  async putRoomKey(roomId, note) {
+    const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
+    if (!(await Exchange.roomKeyOk(note, roomId))) {
+      return fail(400, "bad_room_key", "A room key note is {room, epoch, key, member, at, sealed, sig}, for this room.");
+    }
+    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+      return fail(400, "bad_time", "A note's time is the time it was signed.");
+    }
+    const held = (await this.store.list(`${roomId}/roomkey|`)).sort((a, b) => a.epoch - b.epoch);
+    if (held.length && held[0].key !== note.key) {
+      return fail(403, "not_steward", "Only the room's steward makes a new room key.");
+    }
+    if (note.epoch !== held.length + 1 || held.length >= RULES.max_room_keys) {
+      return fail(409, "wrong_epoch", `The next room key is epoch ${held.length + 1}.`);
+    }
+    const full = await this.keep(roomId, `${roomId}/roomkey|${String(note.epoch).padStart(4, "0")}`, note);
+    return full ?? { status: 201, body: { ok: true } };
   }
 
   /**

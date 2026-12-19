@@ -23,7 +23,9 @@ const RULES = {
   chains_key: "neighbors-chains:v1",
   texts_key: "neighbors-texts:v1",
   outbox_key: "neighbors-outbox:v1",
-  room_keys_key: "neighbors-room-keys:v1",
+  room_keys_key: "neighbors-room-keys:v2",
+  // The longest private message, in characters.
+  max_talk: 500,
   outbox_max: 50,
   text_max: 280,
   // A post stays open for 1 to 30 days (the protocol's limit).
@@ -203,7 +205,7 @@ export class Board {
       return refuse("bad_days", `A post stays open ${RULES.days[0]} to ${RULES.days[1]} days.`);
     }
     if (typeof text !== "string" || text.length > RULES.text_max) {
-      return refuse("bad_text", `A post's words are at most ${RULES.text_max} characters, and stay on this phone.`);
+      return refuse("bad_text", `A post's words are at most ${RULES.text_max} characters. They go sealed to the room.`);
     }
     for (const field of Board.postFields(profile)) {
       if (field.required && !(field.name in (fields ?? {}))) {
@@ -240,7 +242,7 @@ export class Board {
     const until = new Date(Custody.now() + days * 86400000).toISOString();
     const chain = await Exchange.post(profile, all, until, await Custody.deviceKey(Board.keyStore));
     const id = await Custody.hash(chain[0]);
-    const words = text && Board.roomKey() ? await Exchange.words(chain[0], text, Board.roomKey(), await Custody.deviceKey(Board.keyStore)) : null;
+    const words = text && Board.roomKey() ? await Exchange.words(chain[0], text, Board.roomKey(), await Custody.deviceKey(Board.keyStore), Board.roomEpoch()) : null;
     const sent = await Board.send(id, chain, words);
     return sent.ok ? { ok: true, id: id, queued: sent.queued === true, exchange: await Board.view(id, chain) } : sent;
   }
@@ -252,7 +254,9 @@ export class Board {
    * :return: A promise of a list of views (see view()), open posts first, newest first.
    */
   static async list(options = {}) {
+    await Board.join();
     await Board.flush();
+    await Board.syncKeys();
     const me = await Board.me();
     let chains = [];
     if (RelayLink.room()) {
@@ -317,6 +321,7 @@ export class Board {
     }
     const me = await Board.me();
     const role = verified.poster_key === me ? "poster" : Exchange.keysIn(chain[0], verified).includes(me) ? "taker" : null;
+    const talkWith = RelayLink.room() ? Board.talkKeys(chain[0], verified, me) : [];
     const strands = Object.fromEntries(Object.entries(verified.strands).map(([name, strand]) => [name, {
       state: strand.state,
       taker: strand.taker === me ? "you" : strand.taker ? "a neighbour" : null,
@@ -342,12 +347,15 @@ export class Board {
       strands: chain[0].profile === "shifts" || chain[0].profile === "ring" ? strands : undefined,
       minutes: verified.minutes.filter((m) => m.from === me || m.to === me).map((m) => ({ minutes: m.minutes, you: m.from === me ? "gave" : "got" })),
       moves: await Board.moves(chain),
+      // Whom this phone may write to privately on it (see talk()), by short name.
+      talk_with: talkWith.map((key) => ({ key: key, label: Board.neighbour(key) })),
     };
   }
 
   /**
    * A post's own words: kept here if this phone wrote or already opened them, else read from
-   * the room and opened with the room key. Null when there are none or they can't be opened.
+   * the room and opened with the room key of the note's epoch. Null when there are none or
+   * they can't be opened.
    */
   static async wordsOf(id, post) {
     const hash = post.fields?.text_hash;
@@ -362,9 +370,14 @@ export class Board {
     if (answer.code === "offline") {
       return null;
     }
-    const text = answer.ok && Board.roomKey() ? await Exchange.openWords(answer.note, post, Board.roomKey()) : null;
+    if (answer.ok && !Board.roomKey(answer.note?.epoch)) {
+      // Sealed with a room key newer than this phone's: see whether the steward sent it one.
+      await Board.syncKeys();
+    }
+    const text = answer.ok ? await Exchange.openWords(answer.note, post, Board.roomKey(answer.note?.epoch)) : null;
     if (text === null) {
-      // No note yet, no room key, or a note that isn't the post's: not asked again this visit.
+      // No note yet, no room key for it, or a note that isn't the post's: not asked again
+      // until this phone gets a new room key.
       Board.unopened.add(id);
       return null;
     }
@@ -372,44 +385,289 @@ export class Board {
     return text;
   }
 
-  // Posts whose words this visit couldn't open, by id.
+  // Posts whose words this phone couldn't open since its last new room key, by id.
   static unopened = new Set();
 
   /**
-   * This room's key, 32 bytes, or null. A room link carries it after the # as k=; this phone
-   * keeps it per room, so it stays once the address bar drops it.
+   * What this phone holds for its room: {steward, epochs: {epoch: key as base64url}}. A room
+   * link carries the latest key after the # as k=, with its epoch (e=) and the steward's device
+   * key (s=); this phone keeps them per room, so they stay once the address bar drops them.
    */
-  static roomKey() {
+  static roomHeld() {
     const room = RelayLink.room();
     if (!room) {
       return null;
     }
-    const keys = Board.load(RULES.room_keys_key) ?? {};
-    const given = new URLSearchParams(String(globalThis.location?.hash ?? "").slice(1)).get("k");
-    if (given && /^[A-Za-z0-9_-]{43}$/.test(given) && keys[room] !== given) {
-      keys[room] = given;
-      Board.save(RULES.room_keys_key, keys);
+    const all = Board.load(RULES.room_keys_key) ?? {};
+    const held = all[room] ?? { steward: null, epochs: {} };
+    const given = new URLSearchParams(String(globalThis.location?.hash ?? "").slice(1));
+    const key = given.get("k");
+    const epoch = Number(given.get("e") ?? 0);
+    if (key && /^[A-Za-z0-9_-]{43}$/.test(key) && Exchange.epochOk(epoch) && held.epochs[epoch] !== key) {
+      held.epochs[epoch] = key;
+      const steward = given.get("s");
+      if (!held.steward && Custody.isKey(steward)) {
+        held.steward = steward;
+      }
+      Board.save(RULES.room_keys_key, { ...all, [room]: held });
     }
-    return keys[room] ? Custody.fromBase64Url(keys[room]) : null;
+    return held;
   }
 
   /**
-   * A new key for a room this phone just opened.
+   * One of this room's keys, 32 bytes, or null.
    *
-   * :return: The key as base64url, for the room link's #k=.
+   * :param epoch: Which; the latest this phone holds when left out.
    */
-  static newRoomKey(room) {
-    const key = Custody.toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(32)));
-    Board.save(RULES.room_keys_key, { ...(Board.load(RULES.room_keys_key) ?? {}), [room]: key });
+  static roomKey(epoch) {
+    const held = Board.roomHeld();
+    const at = epoch ?? Board.roomEpoch();
+    return held && at !== null && held.epochs[at] ? Custody.fromBase64Url(held.epochs[at]) : null;
+  }
+
+  /**
+   * The latest epoch this phone holds a key for, or null.
+   */
+  static roomEpoch() {
+    const epochs = Object.keys(Board.roomHeld()?.epochs ?? {}).map(Number);
+    return epochs.length ? Math.max(...epochs) : null;
+  }
+
+  static keepRoomKey(room, epoch, key, steward) {
+    const all = Board.load(RULES.room_keys_key) ?? {};
+    const held = all[room] ?? { steward: steward, epochs: {} };
+    held.epochs[epoch] = Custody.toBase64Url(key);
+    Board.save(RULES.room_keys_key, { ...all, [room]: held });
+    Board.unopened.clear();
+  }
+
+  /**
+   * A new key for a room this phone just opened: epoch 0, with this phone as its steward.
+   *
+   * :return: A promise of the # part of the room link.
+   */
+  static async newRoomKey(room) {
+    Board.keepRoomKey(room, 0, globalThis.crypto.getRandomValues(new Uint8Array(32)), await Board.me());
+    return Board.linkKeyFor(room);
+  }
+
+  /**
+   * The # part of this room's link: the latest room key, its epoch and the steward, or "" when
+   * this phone has no key.
+   */
+  static linkKey() {
+    return RelayLink.room() ? Board.linkKeyFor(RelayLink.room()) : "";
+  }
+
+  static linkKeyFor(room) {
+    const held = (Board.load(RULES.room_keys_key) ?? {})[room];
+    const epochs = Object.keys(held?.epochs ?? {}).map(Number);
+    if (!epochs.length) {
+      return "";
+    }
+    const epoch = Math.max(...epochs);
+    return `#k=${held.epochs[epoch]}${epoch ? `&e=${epoch}` : ""}${held.steward ? `&s=${held.steward}` : ""}`;
+  }
+
+  /**
+   * Whether this phone is its room's steward: the one that may make a new room key.
+   */
+  static async steward() {
+    const held = Board.roomHeld();
+    return Boolean(held?.steward) && held.steward === (await Board.me());
+  }
+
+  // This phone's key-agreement key store (P-256), beside its device key. A page sets it at start.
+  static memberStore = Custody.memoryKeyStore();
+
+  static async memberKey() {
+    const saved = await Board.memberStore.get();
+    if (saved?.privateKey && saved?.public_x) {
+      return saved;
+    }
+    const key = await Exchange.newMemberKey();
+    await Board.memberStore.put(key);
     return key;
   }
 
+  // Rooms this visit has put its member card in.
+  static joined = new Set();
+
   /**
-   * The # part of this room's link: the room key, or "" when this phone has none.
+   * Put this phone's member card in its room, once a visit: before its first read, post or
+   * offer there, so the others can write to it and seal new room keys to it.
    */
-  static linkKey() {
-    const key = Board.roomKey();
-    return key ? `#k=${Custody.toBase64Url(key)}` : "";
+  static async join() {
+    const room = RelayLink.room();
+    if (!room) {
+      return;
+    }
+    if (!Board.joined.has(room)) {
+      const card = await Exchange.member(await Board.memberKey(), await Custody.deviceKey(Board.keyStore));
+      if ((await RelayLink.inRoom("PUT", "/members", card)).ok) {
+        Board.joined.add(room);
+      }
+    }
+  }
+
+  /**
+   * Open each new room key from the steward (named in the room link) sealed to this phone.
+   */
+  static async syncKeys() {
+    const room = RelayLink.room();
+    const held = Board.roomHeld();
+    if (!room || !held?.steward) {
+      return;
+    }
+    const answer = await RelayLink.inRoom("GET", "/room-keys");
+    const me = await Board.me();
+    for (const note of answer.ok ? answer.keys : []) {
+      if (note.key !== held.steward || held.epochs[note.epoch]) {
+        continue;
+      }
+      const key = await Exchange.openRoomKey(note, room, me, await Board.memberKey());
+      if (key) {
+        Board.keepRoomKey(room, note.epoch, key, held.steward);
+        held.epochs[note.epoch] = Custody.toBase64Url(key);
+      }
+    }
+  }
+
+  /**
+   * The room's member cards, each checked here: {key: card}.
+   */
+  static async members() {
+    if (!RelayLink.room()) {
+      return {};
+    }
+    const answer = await RelayLink.inRoom("GET", "/members");
+    const out = {};
+    for (const card of answer.ok ? answer.members : []) {
+      if (await Exchange.memberOk(card)) {
+        out[card.key] = card;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The room's members for the steward's page: each phone's short name, and whether it is this one.
+   *
+   * :return: A promise of a list of {key, label, you}.
+   */
+  static async memberList() {
+    const me = await Board.me();
+    return Object.keys(await Board.members()).map((key) => ({ key: key, label: Board.neighbour(key), you: key === me }));
+  }
+
+  static neighbour(key) {
+    return `neighbour ${key.slice(0, 8)}`;
+  }
+
+  /**
+   * A new room key, sealed to every member card except the ones left out. Only the steward.
+   * Words posted from now on are sealed with it, so a phone left out can't read them; the share
+   * link carries the new key from now on.
+   *
+   * :param leave: Device keys to leave out.
+   * :return: A promise of {ok: true, epoch, members} or a refusal.
+   */
+  static async rotate(leave = []) {
+    const room = RelayLink.room();
+    if (!room) {
+      return refuse("no_room", "Only a shared room has a room key.");
+    }
+    if (!(await Board.steward())) {
+      return refuse("not_steward", "Only the phone that opened the room can make a new room key.");
+    }
+    await Board.syncKeys();
+    const me = await Board.me();
+    const cards = Object.values(await Board.members()).filter((card) => !leave.includes(card.key) || card.key === me);
+    const epoch = (await RelayLink.inRoom("GET", "/room-keys")).keys?.length + 1;
+    if (!epoch) {
+      return refuse("offline", "The relay isn't answering. Try again in a moment.");
+    }
+    const key = globalThis.crypto.getRandomValues(new Uint8Array(32));
+    const note = await Exchange.roomKey(room, epoch, key, cards, await Board.memberKey(), await Custody.deviceKey(Board.keyStore));
+    const answer = await RelayLink.inRoom("PUT", "/room-keys", note);
+    if (!answer.ok) {
+      return answer;
+    }
+    Board.keepRoomKey(room, epoch, key, me);
+    return { ok: true, epoch: epoch, members: cards.length };
+  }
+
+  /**
+   * Who this phone may write to privately on an exchange: the poster writes to each taker (or
+   * ring member), a taker to the poster.
+   */
+  static talkKeys(post, verified, me) {
+    const keys = Exchange.keysIn(post, verified);
+    if (!keys.includes(me)) {
+      return [];
+    }
+    return me === post.key ? keys.filter((key) => key !== me) : [post.key];
+  }
+
+  /**
+   * The private messages on an exchange that this phone is in, opened: one thread per other side.
+   *
+   * :return: A promise of a list of {key, label, messages: [{you, text, at}]}.
+   */
+  static async talk(id) {
+    const chain = await Board.chainOf(id);
+    if (!chain || !RelayLink.room()) {
+      return [];
+    }
+    const me = await Board.me();
+    const keys = Board.talkKeys(chain[0], await Exchange.verify(chain), me);
+    if (!keys.length) {
+      return [];
+    }
+    const [answer, cards, memberKey] = [await RelayLink.inRoom("GET", `/talk?post=${id}`), await Board.members(), await Board.memberKey()];
+    const all = Exchange.keysIn(chain[0], await Exchange.verify(chain));
+    const threads = keys.map((key) => ({ key: key, label: Board.neighbour(key), messages: [] }));
+    for (const note of answer.ok ? answer.talk : []) {
+      const other = note.key === me ? note.to : note.to === me ? note.key : null;
+      const thread = threads.find((t) => t.key === other);
+      if (!thread || !(await Exchange.talkOk(note, chain[0], all))) {
+        continue;
+      }
+      const text = await Exchange.openTalk(note, chain[0], memberKey, cards[other]);
+      if (text !== null) {
+        thread.messages.push({ you: note.key === me, text: text, at: note.at });
+      }
+    }
+    return threads;
+  }
+
+  /**
+   * Write privately to the other side of an exchange: sealed so only their phone and this one
+   * can read it.
+   *
+   * :param to: Their device key, from talk().
+   * :return: A promise of {ok: true} or a refusal.
+   */
+  static async say(id, to, text) {
+    const words = String(text ?? "").trim();
+    if (!words || words.length > RULES.max_talk) {
+      return refuse("bad_text", `A message is 1 to ${RULES.max_talk} characters.`);
+    }
+    const chain = await Board.chainOf(id);
+    if (!chain || !RelayLink.room()) {
+      return refuse("no_exchange", "There's no such exchange in this room.");
+    }
+    const me = await Board.me();
+    if (!Board.talkKeys(chain[0], await Exchange.verify(chain), me).includes(to)) {
+      return refuse("not_in_it", "Messages are between a post's poster and the neighbour they picked.");
+    }
+    const card = (await Board.members())[to];
+    if (!card) {
+      return refuse("no_card", "That neighbour's phone hasn't come back to the room since. Try again later.");
+    }
+    const note = await Exchange.talk(chain[0], card, words, await Board.memberKey(), await Custody.deviceKey(Board.keyStore));
+    const answer = await RelayLink.inRoom("PUT", `/talk?post=${id}`, note);
+    return answer.ok ? { ok: true } : answer.code === "offline" ? refuse("offline", "The relay isn't answering. Your message wasn't sent; try again.") : answer;
   }
 
   /**
@@ -589,6 +847,7 @@ export class Board {
     if (!RelayLink.room()) {
       return refuse("no_room", "Offers come from other phones: open a room and share it with your neighbours first.");
     }
+    await Board.join();
     const note = await Exchange.offer(chain[0], await Custody.deviceKey(Board.keyStore));
     const answer = await RelayLink.inRoom("PUT", `/offers?post=${id}`, note);
     return answer.ok ? { ok: true, exchange: await Board.view(id, chain) } : answer;
@@ -640,6 +899,7 @@ export class Board {
       Board.keepLocal(id, chain);
       return { ok: true };
     }
+    await Board.join();
     const answer = await RelayLink.inRoom("PUT", `/exchanges/${id}`, { chain: chain });
     const sealed = answer.ok && words ? await RelayLink.inRoom("PUT", `/words?post=${id}`, words) : null;
     if (answer.code === "offline" || sealed?.code === "offline") {

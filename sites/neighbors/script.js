@@ -63,8 +63,10 @@ export class App {
   static start() {
     Board.keyStore = Custody.browserKeyStore("neighbors");
     RelayLink.keyStore = Board.keyStore;
+    Board.memberStore = Custody.browserKeyStore("neighbors-member");
     App.startRoom();
     App.startPost();
+    App.startMembers();
     document.getElementById("board-refresh")?.addEventListener("click", () => App.refresh());
     App.refresh();
     setInterval(() => App.refresh(), 20000);
@@ -87,7 +89,7 @@ export class App {
         url.searchParams.set("room", opened.room);
         url.hash = "";
         globalThis.history?.replaceState(null, "", url);
-        Board.newRoomKey(opened.room);
+        await Board.newRoomKey(opened.room);
       }
       App.drawRoom(opened.ok ? null : opened.reason);
       App.refresh();
@@ -110,6 +112,39 @@ export class App {
       url.searchParams.set("room", room);
       App.set("room-link", url.toString() + Board.linkKey());
     }
+    App.drawMembers();
+  }
+
+  /**
+   * For the room's steward: its members, and a new room key that leaves out the ones ticked.
+   */
+  static async drawMembers() {
+    const box = document.getElementById("room-members");
+    if (!box) {
+      return;
+    }
+    box.hidden = !(await Board.steward());
+    if (box.hidden) {
+      return;
+    }
+    const list = document.getElementById("member-list");
+    const members = await Board.memberList();
+    list.replaceChildren(...members.map((member) => {
+      const id = `member-${member.key.slice(0, 12)}`;
+      const tick = el("input", { type: "checkbox", id: id, value: member.key, disabled: member.you });
+      return el("li", {}, tick, " ", el("label", { htmlFor: id, textContent: member.you ? `${member.label} (this phone)` : member.label }));
+    }));
+  }
+
+  static startMembers() {
+    document.getElementById("room-rekey")?.addEventListener("click", async (event) => {
+      event.target.disabled = true;
+      const leave = [...document.querySelectorAll("#member-list input:checked")].map((input) => input.value);
+      const done = await Board.rotate(leave);
+      App.say("rekey-result", done.ok ? `New room key sealed to ${done.members} phone${done.members === 1 ? "" : "s"}${leave.length ? `, leaving out ${leave.length}` : ""}. Send the new link below to anyone joining from now on.` : done.reason, !done.ok);
+      App.drawRoom();
+      event.target.disabled = false;
+    });
   }
 
   static startPost() {
@@ -154,15 +189,24 @@ export class App {
   }
 
   static refreshing = null;
+  static again = null;
 
   /**
-   * Read the board again and draw both lists and the hours. Calls made while one runs share it.
+   * Read the board again and draw both lists and the hours. A call made while one runs gets one
+   * more read after it (calls meanwhile share that one), so a step just taken is always drawn.
    */
   static refresh() {
     if (typeof document === "undefined") {
       return Promise.resolve();
     }
-    App.refreshing ??= App.draw().finally(() => {
+    if (App.refreshing) {
+      App.again ??= App.refreshing.then(() => {
+        App.again = null;
+        return App.refresh();
+      });
+      return App.again;
+    }
+    App.refreshing = App.draw().finally(() => {
       App.refreshing = null;
     });
     return App.refreshing;
@@ -172,6 +216,7 @@ export class App {
     const views = await Board.list();
     App.drawList("board-list", views.filter((view) => view.open && !view.role), "Nothing open from other neighbours yet.");
     App.drawList("mine-list", views.filter((view) => view.role), "Nothing of yours yet. Post something, or offer on a post above.");
+    await App.drawMembers();
     const hours = await Board.hours();
     App.set("hours-given", String(hours.given));
     App.set("hours-got", String(hours.received));
@@ -206,6 +251,9 @@ export class App {
     }
     for (const move of view.moves) {
       li.append(App.move(view, move));
+    }
+    for (const other of view.talk_with ?? []) {
+      li.append(App.thread(view, other));
     }
     const result = el("p", { role: "status", hidden: true });
     li.append(result);
@@ -247,6 +295,38 @@ export class App {
       button.disabled = false;
     });
     box.append(button);
+    return box;
+  }
+
+  /**
+   * The private messages with one neighbour on an exchange, and a box to write another. They
+   * are read when opened, so the list doesn't fetch every thread each time it's drawn.
+   */
+  static thread(view, other) {
+    const box = el("details", { className: "talk" });
+    const list = el("ol", { className: "messages" });
+    const input = el("textarea", { maxLength: Board.RULES.max_talk, rows: 2 });
+    input.setAttribute("aria-label", `Message to ${other.label}`);
+    const button = el("button", { type: "button", textContent: "Send privately" });
+    const said = el("p", { role: "status", hidden: true });
+    const load = async () => {
+      const thread = (await Board.talk(view.id)).find((t) => t.key === other.key);
+      list.replaceChildren(...(thread?.messages.length ? thread.messages.map((m) => el("li", { className: m.you ? "you" : "" }, el("span", { className: "note", textContent: m.you ? "You: " : "Them: " }), m.text)) : [el("li", { className: "note", textContent: "No messages yet." })]));
+    };
+    box.addEventListener("toggle", () => box.open && load());
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const done = await Board.say(view.id, other.key, input.value);
+      said.hidden = false;
+      said.className = done.ok ? "" : "bad";
+      said.textContent = done.ok ? "Sent, sealed to this neighbour." : done.reason;
+      if (done.ok) {
+        input.value = "";
+        await load();
+      }
+      button.disabled = false;
+    });
+    box.append(el("summary", { textContent: `Messages with ${other.label} (only your two phones can read them)` }), list, input, button, said);
     return box;
   }
 

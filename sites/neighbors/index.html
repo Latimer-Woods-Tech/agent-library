@@ -22,6 +22,13 @@
       <p id="room-line" role="status">This page works on this browser alone until it joins a room.</p>
       <button type="button" id="room-open">Open a new room</button>
       <p id="room-share" hidden>Send this link to your neighbours, and only to them: the part after the <code>#</code> is the room key, which the relay never sees. <span id="room-link" class="mono"></span></p>
+      <div id="room-members" hidden>
+        <h3>Members (you opened this room)</h3>
+        <p class="note">Each phone that has joined. To stop a phone reading new posts' words, tick it and make a new room key: the others get it sealed to them, and the link above changes. Words it already read stay read.</p>
+        <ul id="member-list"></ul>
+        <button type="button" id="room-rekey">Make a new room key</button>
+        <p id="rekey-result" role="status" hidden></p>
+      </div>
     </section>
 
     <section aria-labelledby="post-h">
@@ -30,7 +37,7 @@
         <label for="post-kind">What kind of post</label>
         <select id="post-kind"></select>
         <div id="post-fields"></div>
-        <label for="post-text">In your own words (optional; stays on this phone)</label>
+        <label for="post-text">In your own words (optional; sealed so only the room can read them)</label>
         <textarea id="post-text" rows="2" maxlength="280"></textarea>
         <label for="post-days">Open for how many days</label>
         <input id="post-days" type="number" min="1" max="30" value="7">

@@ -30,10 +30,21 @@
 // read the words nor swap them. Anyone with the room link can read them: it is a neighbourhood's
 // notice board, not a private message.
 //
+// Members and private messages: each phone also has a P-256 key-agreement key, and puts a
+// "member" card in the room ({member, key, at, sig}: that key, signed by its device key). A
+// post's poster and a taker can then write to each other in "talk" notes, sealed with a key
+// only their two phones can work out (ECDH, then HKDF on the post's hash): the relay checks that
+// both are in the exchange, and can read neither the messages nor who said what in them.
+//
+// A new room key: the room's steward (the device that opened it, named in the room link as s=)
+// makes a new key and seals it to each member card it keeps, in a "room key" note for the next
+// epoch. A member left out can't read words sealed from then on; words already read stay read.
+// Words notes say which epoch's key sealed them.
+//
 // What it proves: these steps happened in this order, signed by these two devices, unchanged.
 // What it doesn't prove: who owns a device key. The app that issues membership vouches for that.
 //
-// No DOM code. Needs WebCrypto Ed25519.
+// No DOM code. Needs WebCrypto Ed25519, ECDH P-256, HKDF and AES-GCM.
 import { Custody } from "./custody.js";
 
 // --- EXCHANGE PROFILES -----------------------------------------------------------------
@@ -555,6 +566,11 @@ export class Exchange {
   }
 
   static WORDS_LABEL = "ijustus-words-v1";
+  static TALK_LABEL = "ijustus-talk-v1";
+  static ROOM_KEY_LABEL = "ijustus-roomkey-v1";
+  // The most epochs a room may have (new keys), and the most members one note seals to.
+  static MAX_EPOCH = 100;
+  static MAX_MEMBERS = 300;
 
   /**
    * Seal bytes with a 32-byte key: the staging envelope, kdf "none".
@@ -599,11 +615,12 @@ export class Exchange {
    * :param text: The words.
    * :param roomKey: The room key, 32 bytes.
    * :param key: The poster's device key.
-   * :return: A promise of the note {words, key, at, env, sig}.
+   * :param epoch: Which of the room's keys this is: 0 for the link's first, then one per new key.
+   * :return: A promise of the note {words, key, at, epoch, env, sig}.
    */
-  static async words(post, text, roomKey, key) {
-    const env = await Exchange.seal(roomKey, encoder.encode(text), Exchange.WORDS_LABEL);
-    return Exchange.signed({ words: await Custody.hash(post), key: key.public_x, at: new Date(Custody.now()).toISOString(), env: env }, key);
+  static async words(post, text, roomKey, key, epoch = 0) {
+    const env = await Exchange.seal(roomKey, encoder.encode(text), `${Exchange.WORDS_LABEL}:${epoch}`);
+    return Exchange.signed({ words: await Custody.hash(post), key: key.public_x, at: new Date(Custody.now()).toISOString(), epoch: epoch, env: env }, key);
   }
 
   /**
@@ -613,7 +630,7 @@ export class Exchange {
   static async wordsOk(note, post) {
     try {
       return note.key === post.key && note.words === (await Custody.hash(post)) && typeof note.env?.ct === "string"
-        && Object.keys(note).sort().join() === "at,env,key,sig,words" && (await Custody.signatureOk(note));
+        && Exchange.epochOk(note.epoch) && Object.keys(note).sort().join() === "at,env,epoch,key,sig,words" && (await Custody.signatureOk(note));
     } catch {
       return false;
     }
@@ -622,19 +639,166 @@ export class Exchange {
   /**
    * Open a words note with the room key and check it against the post's text_hash.
    *
+   * :param roomKey: The key for the note's epoch.
    * :return: A promise of the words, or null when they can't be opened or aren't the post's.
    */
   static async openWords(note, post, roomKey) {
-    if (!post.fields?.text_hash || !(await Exchange.wordsOk(note, post))) {
+    if (!roomKey || !post.fields?.text_hash || !(await Exchange.wordsOk(note, post))) {
       return null;
     }
-    const bytes = await Exchange.unseal(roomKey, note.env, Exchange.WORDS_LABEL);
+    const bytes = await Exchange.unseal(roomKey, note.env, `${Exchange.WORDS_LABEL}:${note.epoch}`);
     if (!bytes) {
       return null;
     }
     const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
     const hex = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
     return hex === post.fields.text_hash ? new TextDecoder().decode(bytes) : null;
+  }
+
+  static epochOk(epoch) {
+    return Number.isInteger(epoch) && epoch >= 0 && epoch <= Exchange.MAX_EPOCH;
+  }
+
+  /**
+   * A new key-agreement key for a phone: P-256 ECDH, its private half not extractable.
+   *
+   * :return: A promise of {privateKey, publicKey, public_x}, public_x the raw public key in base64url.
+   */
+  static async newMemberKey() {
+    const pair = await globalThis.crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+    const raw = await globalThis.crypto.subtle.exportKey("raw", pair.publicKey);
+    return { privateKey: pair.privateKey, publicKey: pair.publicKey, public_x: Custody.toBase64Url(raw) };
+  }
+
+  /**
+   * A phone's member card: its key-agreement key, signed by its device key.
+   *
+   * :return: A promise of {member, key, at, sig}.
+   */
+  static async member(memberKey, key) {
+    return Exchange.signed({ member: memberKey.public_x, key: key.public_x, at: new Date(Custody.now()).toISOString() }, key);
+  }
+
+  static async memberOk(card) {
+    try {
+      return /^[A-Za-z0-9_-]{87}$/.test(card.member) && Custody.isKey(card.key) && Object.keys(card).sort().join() === "at,key,member,sig"
+        && (await Custody.signatureOk(card));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The 32-byte key two phones share: ECDH between one's private key and the other's card,
+   * then HKDF on a salt naming what it's for. Both sides get the same key.
+   */
+  static async pairKey(memberKey, theirMember, salt, info) {
+    const theirs = await globalThis.crypto.subtle.importKey("raw", Custody.fromBase64Url(theirMember), { name: "ECDH", namedCurve: "P-256" }, false, []);
+    const shared = await globalThis.crypto.subtle.deriveBits({ name: "ECDH", public: theirs }, memberKey.privateKey, 256);
+    const hkdf = await globalThis.crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveBits"]);
+    return new Uint8Array(await globalThis.crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: encoder.encode(salt), info: encoder.encode(info) }, hkdf, 256));
+  }
+
+  /**
+   * A private message on an exchange, from one side to the other, sealed with their pair key.
+   *
+   * :param post: Link 0 of the chain.
+   * :param to: The other side's member card.
+   * :param text: The message.
+   * :param memberKey: This phone's key-agreement key.
+   * :param key: This phone's device key.
+   * :return: A promise of the note {talk, key, to, at, env, sig}.
+   */
+  static async talk(post, to, text, memberKey, key) {
+    const id = await Custody.hash(post);
+    const pair = await Exchange.pairKey(memberKey, to.member, id, Exchange.TALK_LABEL);
+    const env = await Exchange.seal(pair, encoder.encode(text), `${Exchange.TALK_LABEL}:${key.public_x}>${to.key}`);
+    return Exchange.signed({ talk: id, key: key.public_x, to: to.key, at: new Date(Custody.now()).toISOString(), env: env }, key);
+  }
+
+  /**
+   * Check a talk note's shape and signature, and that it is between the poster and someone in
+   * the exchange (a taker or a ring member). Needs no key to open it, so the relay checks it too.
+   *
+   * :param keys: The keys in the exchange, from keysIn().
+   */
+  static async talkOk(note, post, keys) {
+    try {
+      return note.talk === (await Custody.hash(post)) && note.key !== note.to && keys.includes(note.key) && keys.includes(note.to)
+        && (note.key === post.key || note.to === post.key) && typeof note.env?.ct === "string"
+        && Object.keys(note).sort().join() === "at,env,key,sig,talk,to" && (await Custody.signatureOk(note));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Open a talk note, sent by this phone or to it.
+   *
+   * :param other: The other side's member card.
+   * :return: A promise of the text, or null.
+   */
+  static async openTalk(note, post, memberKey, other) {
+    if (other?.key !== note.key && other?.key !== note.to) {
+      return null;
+    }
+    try {
+      const pair = await Exchange.pairKey(memberKey, other.member, note.talk, Exchange.TALK_LABEL);
+      const bytes = await Exchange.unseal(pair, note.env, `${Exchange.TALK_LABEL}:${note.key}>${note.to}`);
+      return bytes && note.talk === (await Custody.hash(post)) ? new TextDecoder().decode(bytes) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * A new room key for the next epoch, sealed to each member card given, signed by the steward.
+   *
+   * :param room: The room's id.
+   * :param epoch: The new epoch: one more than the last.
+   * :param roomKey: The new key, 32 bytes.
+   * :param cards: The member cards to give it to (checked with memberOk).
+   * :param memberKey: The steward's key-agreement key.
+   * :param key: The steward's device key.
+   * :return: A promise of the note {room, epoch, key, member, at, sealed: {device key: envelope}, sig}.
+   */
+  static async roomKey(room, epoch, roomKey, cards, memberKey, key) {
+    const sealed = {};
+    for (const card of cards) {
+      const pair = await Exchange.pairKey(memberKey, card.member, `${room}:${epoch}`, Exchange.ROOM_KEY_LABEL);
+      sealed[card.key] = await Exchange.seal(pair, roomKey, `${Exchange.ROOM_KEY_LABEL}:${room}:${epoch}:${card.key}`);
+    }
+    return Exchange.signed({ room: room, epoch: epoch, key: key.public_x, member: memberKey.public_x, at: new Date(Custody.now()).toISOString(), sealed: sealed }, key);
+  }
+
+  static async roomKeyOk(note, room) {
+    try {
+      const entries = Object.entries(note.sealed ?? {});
+      return note.room === room && Exchange.epochOk(note.epoch) && note.epoch >= 1 && /^[A-Za-z0-9_-]{87}$/.test(note.member)
+        && entries.length <= Exchange.MAX_MEMBERS && entries.every(([who, env]) => Custody.isKey(who) && typeof env?.ct === "string")
+        && Object.keys(note).sort().join() === "at,epoch,key,member,room,sealed,sig" && (await Custody.signatureOk(note));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Open this phone's copy of a new room key.
+   *
+   * :param me: This phone's device key's public_x.
+   * :return: A promise of the 32-byte key, or null when it wasn't sealed to this phone.
+   */
+  static async openRoomKey(note, room, me, memberKey) {
+    if (!(await Exchange.roomKeyOk(note, room)) || !note.sealed[me]) {
+      return null;
+    }
+    try {
+      const pair = await Exchange.pairKey(memberKey, note.member, `${room}:${note.epoch}`, Exchange.ROOM_KEY_LABEL);
+      const bytes = await Exchange.unseal(pair, note.sealed[me], `${Exchange.ROOM_KEY_LABEL}:${room}:${note.epoch}:${me}`);
+      return bytes?.length === 32 ? bytes : null;
+    } catch {
+      return null;
+    }
   }
 
   /**

@@ -55,19 +55,19 @@ async function fresh() {
     const answer = await relay.handle(init.method, path, init.body ?? "");
     return { json: async () => answer.body, headers: { get: (name) => name === "date" ? new Date(clock).toUTCString() : null } };
   };
-  const phone = () => ({ storage: new Storage(), keys: Custody.memoryKeyStore(), search: "", hash: "" });
+  const phone = () => ({ storage: new Storage(), keys: Custody.memoryKeyStore(), members: Custody.memoryKeyStore(), search: "", hash: "" });
   const be = (p) => {
     globalThis.location = { origin: ORIGIN, search: p.search, hash: p.hash, href: `${ORIGIN}/${p.search}${p.hash}` };
     globalThis.localStorage = p.storage;
     Object.assign(RelayLink, { stored: null, held: {}, refused: [], outboxStored: {}, keyStore: null, status: "alone" });
-    Object.assign(Board, { keyStore: p.keys, held: {}, refused: [], seen: new Map(), unopened: new Set() });
+    Object.assign(Board, { keyStore: p.keys, memberStore: p.members, held: {}, refused: [], seen: new Map(), unopened: new Set(), joined: new Set() });
   };
   const room = async (...phones) => {
     be(phones[0]);
     const opened = await RelayLink.open([]);
     assert.equal(opened.ok, true, opened.reason);
     // The room link, key and all, as the page shares it.
-    const hash = `#k=${Board.newRoomKey(opened.room)}`;
+    const hash = await Board.newRoomKey(opened.room);
     for (const p of phones) {
       p.search = `?room=${opened.room}`;
       p.hash = hash;
@@ -216,4 +216,61 @@ test("with no room the board works on this browser alone, and says offers need a
   assert.equal(posted.ok, true);
   assert.equal((await Board.list()).length, 1);
   assert.equal((await Board.offer(posted.id)).code, "no_room");
+});
+
+test("private messages after a pick, and a new room key that leaves one phone out", async () => {
+  const { store, phone, be, room } = await fresh();
+  const [ana, ben, cy, dee] = [phone(), phone(), phone(), phone()];
+  await room(ana, ben, cy, dee);
+  be(ana);
+  assert.equal(await Board.steward(), true, "the phone that opened the room is its steward");
+  const id = (await Board.post("help", { task: "yard" }, "Rake and bags in the shed.", 3)).id;
+  for (const p of [ben, cy, dee]) {
+    be(p);
+    assert.equal(await Board.steward(), false);
+    await Board.list();
+  }
+  be(ben);
+  await Board.act(id, "offer");
+  const benKey = await Board.me();
+  be(ana);
+  assert.equal((await Board.act(id, "accepted", { taker_key: benKey })).ok, true);
+  assert.deepEqual((await Board.get(id)).talk_with.map((t) => t.key), [benKey]);
+  assert.equal((await Board.say(id, benKey, "The shed is round the left side.")).ok, true);
+
+  be(ben);
+  const anaKey = (await Board.get(id)).talk_with[0].key;
+  const replied = await Board.say(id, anaKey, "Saturday morning works.");
+  assert.equal(replied.ok, true, replied.reason);
+  const thread = (await Board.talk(id))[0];
+  assert.deepEqual(thread.messages.map((m) => [m.you, m.text]), [[false, "The shed is round the left side."], [true, "Saturday morning works."]]);
+  be(cy);
+  assert.deepEqual((await Board.get(id)).talk_with, [], "cy wasn't picked: no thread");
+  assert.equal((await Board.say(id, anaKey, "hi")).code, "not_in_it");
+  assert.deepEqual(await Board.talk(id), []);
+  assert.ok(!JSON.stringify([...store.values]).includes("Saturday"), "the relay holds no message it can read");
+
+  // Ana leaves dee out of a new room key; ben and cy get it.
+  be(dee);
+  const deeKey = await Board.me();
+  be(ben);
+  assert.equal((await Board.rotate([])).code, "not_steward");
+  be(ana);
+  const members = await Board.memberList();
+  assert.equal(members.length, 4);
+  const rotated = await Board.rotate([deeKey]);
+  assert.equal(rotated.ok, true, rotated.reason);
+  assert.deepEqual([rotated.epoch, rotated.members], [1, 3]);
+  assert.match(Board.linkKey(), /^#k=[A-Za-z0-9_-]{43}&e=1&s=/, "the share link carries the new key");
+  const later = (await Board.post("lend", { item: "tool", days: 2 }, "Long ladder, 4 m.", 3)).id;
+  for (const p of [ben, cy]) {
+    be(p);
+    assert.equal((await Board.get(later)).text, "Long ladder, 4 m.", "a member kept reads the new post's words");
+    assert.equal((await Board.get(id)).text, "Rake and bags in the shed.", "and the older ones");
+  }
+  be(dee);
+  const seen = await Board.get(later);
+  assert.equal(seen.text, null, "the phone left out can't read words sealed from then on");
+  assert.equal(seen.sealed, true);
+  assert.equal((await Board.get(id)).text, "Rake and bags in the shed.", "words it read before stay read");
 });

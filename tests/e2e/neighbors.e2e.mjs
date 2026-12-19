@@ -74,7 +74,7 @@ async function main() {
     await ana.click("Open a new room");
     await ana.until(`new URLSearchParams(location.search).get("room")`);
     const link = await ana.text("#room-link");
-    check(/\?room=[a-z0-9]{8,32}#k=[A-Za-z0-9_-]{43}$/.test(link), "the page opens a room and shows the link to send, room key after the #", link);
+    check(/\?room=[a-z0-9]{8,32}#k=[A-Za-z0-9_-]{43}&s=[A-Za-z0-9_-]{43}$/.test(link), "the page opens a room and shows the link to send: room key and steward after the #", link);
     const roomId = new URL(link).searchParams.get("room");
     const kinds = await ana.eval(`[...document.querySelectorAll("#post-kind option")].map((o) => o.value)`);
     check(!kinds.includes("ring") && kinds.includes("pet_care") && !kinds.some((k) => /child|elder/.test(k)), "the post form offers the board's kinds, and no paid care", kinds);
@@ -118,6 +118,22 @@ async function main() {
     await ana.until(`document.querySelector("#mine-list").textContent.includes("accepted")`, 15000);
     check(true, "the poster picks the neighbour who offered");
 
+    // Now they can write privately: sealed so only their two phones read it.
+    const openThread = (page) => page.eval(`(() => { const d = document.querySelector("#mine-list details.talk"); d.open = true; d.dispatchEvent(new Event("toggle")); return Boolean(d); })()`);
+    check(await openThread(ana), "the poster has a private thread with the neighbour they picked");
+    await set(ana, "#mine-list details.talk textarea", "The lead hangs by the back door.");
+    await ana.click("Send privately");
+    await ana.until(`document.querySelector("#mine-list details.talk ol").textContent.includes("back door")`, 15000);
+    await ben.click("Look again");
+    await ben.until(`Boolean(document.querySelector("#mine-list details.talk"))`, 15000);
+    await openThread(ben);
+    await ben.until(`document.querySelector("#mine-list details.talk ol").textContent.includes("The lead hangs by the back door.")`, 15000);
+    check(true, "the neighbour reads the poster's message");
+    const talkHeld = await fetch(`${RELAY}/v1/rooms/${roomId}/talk?post=${postId}`, { headers: { origin: ORIGIN } }).then((r) => r.text());
+    check(/"ct":/.test(talkHeld) && !talkHeld.includes("lead") && !talkHeld.includes("door"), "the relay holds the message sealed", talkHeld.slice(0, 120));
+    await dee.click("Look again");
+    check(!(await dee.eval(`Boolean(document.querySelector("details.talk"))`)), "a phone not in the exchange has no thread");
+
     // Ben marks it done with the minutes it took; Ana confirms and rates.
     await ben.click("Look again");
     await ben.until(`document.querySelector("#mine-list").textContent.includes("Pet care: walk")`, 15000);
@@ -138,6 +154,9 @@ async function main() {
     before = await said(ana);
     await ana.click("Rate it");
     check(/Rate it: done/.test(await answer(ana, before)), "the poster rates it", await said(ana));
+    // The list redraws after the step: the button goes, not to come back.
+    await ana.until(`![...document.querySelectorAll("#mine-list button")].some((b) => b.textContent.startsWith("Rate it"))`, 15000);
+    await ana.click("Look again");
     check(!(await ana.eval(`[...document.querySelectorAll("#mine-list button")].some((b) => b.textContent.startsWith("Rate it"))`)), "and can't rate it twice");
 
     // Shifts: Ben takes slot 1; a third phone, from an older page, is told slot 1 is gone.
@@ -160,6 +179,35 @@ async function main() {
     before = await said(cy);
     await cy.click("Take this slot: slot 2");
     check(/Take this slot: done/.test(await answer(cy, before)), "and takes slot 2", await said(cy));
+
+    // Eve joins with the whole link and reads the words. Then Ana, the steward, makes a new room
+    // key leaving Eve out; the others get it sealed to them.
+    const eve = await browser.open(link, await browser.context());
+    await eve.until(`document.querySelector("#board-list").textContent.includes("food run")`, 15000);
+    await ana.click("Look again");
+    await ana.until(`!document.querySelector("#room-members").hidden && document.querySelectorAll("#member-list li").length === 5`, 15000);
+    check(!(await ben.eval(`!document.querySelector("#room-members").hidden`)), "only the steward sees the members and the new-key button");
+    const eveKey = await eve.eval(`import("./board.js").then((m) => m.Board.me())`);
+    await ana.eval(`document.querySelector('#member-list input[value="${eveKey}"]').checked = true`);
+    await ana.click("Make a new room key");
+    await ana.until(`!document.querySelector("#rekey-result").hidden`, 15000);
+    const rekeyed = await ana.text("#rekey-result");
+    check(/sealed to 4 phones, leaving out 1/.test(rekeyed), "a new room key, sealed to the members kept", rekeyed);
+    check(/#k=[A-Za-z0-9_-]{43}&e=1&s=/.test(await ana.text("#room-link")), "the share link now carries the new key", await ana.text("#room-link"));
+    await set(ana, "#post-kind", "sale");
+    await ana.until(`Boolean(document.querySelector("[name=item]"))`);
+    await set(ana, "[name=item]", "furniture");
+    await set(ana, "#post-text", "Small oak table, pick up any evening.");
+    before = await said(ana);
+    await ana.click("Post it");
+    await answer(ana, before);
+    await cy.click("Look again");
+    await cy.until(`document.querySelector("#board-list").textContent.includes("Small oak table")`, 15000);
+    check(true, "a member kept reads words sealed with the new key");
+    await eve.click("Look again");
+    await eve.until(`document.querySelector("#board-list").textContent.includes("furniture")`, 15000);
+    const eveLater = await eve.text("#board-list");
+    check(!eveLater.includes("Small oak table") && eveLater.includes("Words sealed"), "the phone left out can't", eveLater);
 
     // The relay goes away: a post waits on the phone and the page keeps working.
     relay.kill();

@@ -167,3 +167,53 @@ test("words: sealed with the room key, opened only with it, and only as the post
   assert.equal(await Exchange.openWords(swapped, chain[0], roomKey), null, "words that aren't the hashed ones are refused");
   assert.equal(await Exchange.wordsOk({ ...note, extra: 1 }, chain[0]), false);
 });
+
+test("talk: the poster and the picked neighbour read each other; nobody else can, or can write in", async () => {
+  clock = START;
+  const { poster, taker, stranger } = await people();
+  const [posterM, takerM, strangerM] = await Promise.all([0, 1, 2].map(() => Exchange.newMemberKey()));
+  const cards = {
+    poster: await Exchange.member(posterM, poster),
+    taker: await Exchange.member(takerM, taker),
+    stranger: await Exchange.member(strangerM, stranger),
+  };
+  for (const card of Object.values(cards)) {
+    assert.equal(await Exchange.memberOk(card), true);
+  }
+  assert.equal(await Exchange.memberOk({ ...cards.taker, member: cards.stranger.member }), false, "a card is signed by its device");
+  let chain = await Exchange.post("help", { task: "yard" }, until(), poster);
+  chain = await Exchange.append(chain, "accepted", { taker_key: taker.public_x }, poster);
+  const keys = Exchange.keysIn(chain[0], await Exchange.verify(chain));
+
+  const note = await Exchange.talk(chain[0], cards.taker, "Side gate is open.", posterM, poster);
+  assert.equal(await Exchange.talkOk(note, chain[0], keys), true);
+  assert.ok(!JSON.stringify(note).includes("gate"));
+  assert.equal(await Exchange.openTalk(note, chain[0], takerM, cards.poster), "Side gate is open.", "the taker reads it");
+  assert.equal(await Exchange.openTalk(note, chain[0], posterM, cards.taker), "Side gate is open.", "and the poster reads what they sent");
+  assert.equal(await Exchange.openTalk(note, chain[0], strangerM, cards.poster), null, "a stranger can't");
+  const reply = await Exchange.talk(chain[0], cards.poster, "On my way.", takerM, taker);
+  assert.equal(await Exchange.openTalk(reply, chain[0], posterM, cards.taker), "On my way.");
+
+  assert.equal(await Exchange.talkOk(await Exchange.talk(chain[0], cards.poster, "hi", strangerM, stranger), chain[0], keys), false, "someone not in the exchange can't write");
+  assert.equal(await Exchange.talkOk({ ...note, to: stranger.public_x }, chain[0], keys), false);
+  const other = await Exchange.post("help", { task: "groceries" }, until(), poster);
+  assert.equal(await Exchange.openTalk(note, other[0], takerM, cards.poster), null, "a note is for one exchange");
+});
+
+test("a new room key: sealed to the members kept, not to one left out", async () => {
+  clock = START;
+  const { poster: steward, taker: ben, stranger: dee } = await people();
+  const [stewardM, benM, deeM] = await Promise.all([0, 1, 2].map(() => Exchange.newMemberKey()));
+  const cards = [await Exchange.member(stewardM, steward), await Exchange.member(benM, ben)];
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const note = await Exchange.roomKey("room123", 1, key, cards, stewardM, steward);
+  assert.equal(await Exchange.roomKeyOk(note, "room123"), true);
+  assert.equal(await Exchange.roomKeyOk(note, "room999"), false, "a note is for one room");
+  assert.deepEqual(await Exchange.openRoomKey(note, "room123", ben.public_x, benM), key);
+  assert.equal(await Exchange.openRoomKey(note, "room123", dee.public_x, deeM), null, "dee was left out");
+  assert.equal(await Exchange.openRoomKey({ ...note, sealed: { [dee.public_x]: note.sealed[ben.public_x] } }, "room123", dee.public_x, deeM), null, "and can't take ben's copy");
+
+  const words = await Exchange.words((await Exchange.post("help", { task: "yard", text_hash: "b".repeat(64) }, until(), ben))[0], "x", key, ben, 1);
+  assert.equal(words.epoch, 1);
+  assert.equal(await Exchange.unseal(key, words.env, `${Exchange.WORDS_LABEL}:0`), null, "the epoch is bound in");
+});

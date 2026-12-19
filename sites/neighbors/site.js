@@ -225,7 +225,7 @@ export class AssistantMount {
       }
       return {
         "Post": Board.describe({ profile: profile, fields: fields }),
-        "Your own words (stay on this phone)": text || "(none)",
+        "Your own words (sealed to the room)": text || "(none)",
         "Open for": `${days} day${days === 1 ? "" : "s"}`,
         "Cost": "Free: nothing is charged",
       };
