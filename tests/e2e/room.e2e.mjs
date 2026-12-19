@@ -72,11 +72,21 @@ async function main() {
     await kitchen.until(`new URLSearchParams(location.search).get("room")`);
     const room = await kitchen.eval(`new URLSearchParams(location.search).get("room")`);
     const links = await kitchen.eval(`[...document.querySelectorAll("#room-links a")].map((a) => a.href)`);
-    check(/^[a-z0-9]{10}$/.test(room) && links.includes(`${ORIGIN.shelter}/?room=${room}`) && links.includes(`${ORIGIN.driver}/?room=${room}`), "the kitchen opens a room and links the other sites into it", { room, links });
+    const linkTo = (origin) => links.find((link) => link.startsWith(`${origin}/?room=${room}&seat=`));
+    check(/^[a-z0-9]{10}$/.test(room) && linkTo(ORIGIN.shelter) && linkTo(ORIGIN.driver), "the kitchen opens a room and links the other sites into it, each with its seat", { room, links });
 
-    const shelter = await browser.open(`${ORIGIN.shelter}/?room=${room}`, await browser.context());
-    const driver = await browser.open(`${ORIGIN.driver}/?room=${room}`, await browser.context());
-    const second = await browser.open(`${ORIGIN.driver}/?room=${room}`, await browser.context());
+    const shelter = await browser.open(linkTo(ORIGIN.shelter), await browser.context());
+    const driver = await browser.open(linkTo(ORIGIN.driver), await browser.context());
+    const second = await browser.open(linkTo(ORIGIN.driver), await browser.context());
+    await shelter.until(`document.querySelectorAll("#ask-kitchens input").length > 0`);
+    check(!(await shelter.eval(`location.search`)).includes("seat="), "the seat leaves the shelter's address bar once kept", await shelter.eval(`location.search`));
+
+    // A phone that knows the room but wasn't sent the shelter's link can't sign for the shelter.
+    const uninvited = await browser.open(`${ORIGIN.shelter}/?room=${room}`, await browser.context());
+    await uninvited.until(`document.querySelectorAll("#ask-kitchens input").length > 0`);
+    await uninvited.click("Leave the request");
+    await uninvited.until(`!document.querySelector("#ask-result").hidden`);
+    check(/wasn't invited/.test(await uninvited.text("#ask-result")), "a shelter phone without the room's link for it can't sign for the shelter", await uninvited.text("#ask-result"));
 
     // The second driver asks to be told of new runs, and leaves the page open.
     await second.until(`Boolean(document.querySelector("#run-alerts"))`);
@@ -84,7 +94,6 @@ async function main() {
     await second.until(`/while this page is open/.test(document.querySelector("#alert-line").textContent)`);
 
     // The shelter asks; the kitchen's page shows the card with no window or paste between them.
-    await shelter.until(`document.querySelectorAll("#ask-kitchens input").length > 0`);
     await shelter.click("Leave the request");
     await shelter.until(`!document.querySelector("#ask-result").hidden`);
     const asked = await shelter.text("#ask-result");

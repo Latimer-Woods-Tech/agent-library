@@ -11,6 +11,7 @@ const { Library: Kitchen, MemoryStore } = await import("../../sites/kitchen/libr
 const META = JSON.parse(await readFile(new URL("../../sites/kitchen/agent-manifest.json", import.meta.url), "utf8")).slips;
 const KITCHEN = META.issuer_origin;
 const SHELTER = "https://shelter.example";
+const BAKERY = "https://bakery.example";
 const START = Date.parse("2026-12-20T10:05:00Z");
 let clock = START;
 
@@ -31,10 +32,25 @@ async function fresh() {
     }
   };
   const relay = new Relay(new MemoryRelayStore(), { issuers: { [KITCHEN]: META }, now: () => clock });
-  const opened = await relay.handle("POST", "/v1/rooms");
+  const opened = await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [KITCHEN, SHELTER, BAKERY] }));
   assert.equal(opened.status, 201);
-  const call = async (method, path, body) => relay.handle(method, `/v1/rooms/${opened.body.id}${path}`, body === undefined ? "" : JSON.stringify(body));
-  return { relay, room: opened.body.id, call };
+  const { seats } = opened.body;
+  // Like each site's page: a write carries the seat of the site it signs for. bare sends none.
+  const bare = async (method, path, body) => relay.handle(method, `/v1/rooms/${opened.body.id}${path}`, body === undefined ? "" : JSON.stringify(body));
+  const call = async (method, path, body) => bare(method, path, method === "PUT" && body && typeof body === "object" ? { ...body, seat: seats[signsFor(body)] } : body);
+  return { relay, room: opened.body.id, call, bare, seats };
+}
+
+/**
+ * The site a write signs for: a card's or mark's site, or the last link's donor or destination.
+ */
+function signsFor(body) {
+  if (body.body) {
+    return body.body.from ?? body.body.site;
+  }
+  const last = body.chain?.at(-1);
+  const by = Custody.RULES.events[last?.event]?.by;
+  return by === "donor" ? body.chain[0].issuer_origin : by === "destination" ? last.data?.site : null;
 }
 
 /**
@@ -195,4 +211,40 @@ test("a request card holds only the form's fields: no free text, and no inherite
   const odd = structuredClone(chain);
   odd[0].issuer_origin = "constructor";
   assert.equal((await call("PUT", `/chains/${await Custody.hash(odd[0])}`, { chain: odd })).body.code, "unknown_issuer");
+});
+
+test("a stranger who knows the room can't sign for the kitchen first: no seat, no binding", async () => {
+  const { relay, bare, call, seats } = await fresh();
+  const claimed = await Kitchen.checkout({ item_id: "roast-veg" });
+  const id = await Custody.hash(claimed.slip);
+  const stranger = await Custody.newDeviceKey();
+  // The published ticket, withdrawn or sent elsewhere by a throwaway key, before the kitchen writes.
+  const withdrawn = await Custody.append([claimed.slip], "withdrawn", { reason: "gone" }, stranger);
+  assert.equal((await bare("PUT", `/chains/${id}`, { chain: withdrawn })).body.code, "no_seat");
+  const elsewhere = await Custody.append([claimed.slip], "offered", { to: "https://taker.example", kind: ["hot"], portions: 40 }, stranger);
+  assert.equal((await bare("PUT", `/chains/${id}`, { chain: elsewhere, seat: "x".repeat(24) })).body.code, "no_seat", "a guessed seat");
+  assert.equal((await bare("PUT", `/chains/${id}`, { chain: elsewhere, seat: seats[SHELTER] })).body.code, "no_seat", "the shelter's seat doesn't sign for the kitchen");
+  assert.deepEqual((await call("GET", "")).body.keys, {}, "nothing was bound");
+  // The kitchen's own device, with its seat, still offers the lot; the seat is then used up.
+  const donor = await Custody.newDeviceKey();
+  const chain = await Custody.append([claimed.slip], "offered", { to: SHELTER, kind: ["hot"], portions: 40 }, donor);
+  assert.equal((await call("PUT", `/chains/${id}`, { chain })).status, 201);
+  const room = (await call("GET", "")).body.room;
+  const mark = await Relay.sign({ room, site: KITCHEN, at: new Date(clock).toISOString(), lot_key: "roast-veg", mark: "gone" }, stranger);
+  assert.equal((await bare("PUT", "/marks", { ...mark, seat: seats[KITCHEN] })).body.code, "wrong_device", "a used seat binds nothing");
+  // A card needs the shelter's seat the same way.
+  const until = new Date(clock + 3600000).toISOString();
+  const card = await Relay.sign({ room, from: SHELTER, to: KITCHEN, at: new Date(clock).toISOString(), until, card: { takes: ["hot"] } }, stranger);
+  assert.equal((await bare("PUT", "/cards", card)).body.code, "no_seat");
+  assert.equal((await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: ["not an origin"] }))).body.code, "bad_sites");
+  assert.equal((await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: Array(13).fill(KITCHEN) }))).body.code, "bad_sites");
+});
+
+test("a room opened with no sites can be read but signed in by nobody", async () => {
+  const { relay } = await fresh();
+  const opened = await relay.handle("POST", "/v1/rooms");
+  assert.deepEqual(opened.body.seats, {});
+  const { chain, id } = await offered();
+  assert.equal((await relay.handle("PUT", `/v1/rooms/${opened.body.id}/chains/${id}`, JSON.stringify({ chain }))).body.code, "no_seat");
+  assert.equal((await relay.handle("GET", `/v1/rooms/${opened.body.id}/chains`)).status, 200);
 });

@@ -1,5 +1,6 @@
 // The room bar every food-rescue page shows: which room it is in, a button to open a new one,
-// and a link that opens each other site in the same room, to send to the other phones.
+// and a link that opens each other site in the same room, to send to the other phones. From the
+// phone that opened the room, each link also carries that site's one-time seat.
 // Shared byte for byte by every food-rescue site.
 import { Ed25519 } from "./ed25519.js";
 import { RelayLink } from "./relay-link.js";
@@ -27,7 +28,7 @@ export class RoomBar {
       return;
     }
     document.getElementById("room-open")?.addEventListener("click", async () => {
-      const opened = await RelayLink.open();
+      const opened = await RelayLink.open(SITES.map(([, origin]) => origin));
       if (opened.ok) {
         const url = new URL(globalThis.location.href);
         url.searchParams.set("room", opened.room);
@@ -85,6 +86,12 @@ export class RoomBar {
       a.textContent = `${label} in this room`;
       li.append(a);
       links.append(li);
+    }
+    if (Object.keys(RelayLink.seats(RelayLink.room())).some((origin) => origin !== here)) {
+      const note = document.createElement("li");
+      note.className = "note";
+      note.textContent = "Each link lets the first device that opens it sign for that site in this room. Send it to that site's phone only.";
+      links.append(note);
     }
   }
 }

@@ -7,6 +7,10 @@
 // keeps it for next time; "Open a room" makes a new one to share. With no room, or with the
 // relay down, the page works on this browser alone and says so.
 //
+// Opening a room also gets one seat per site: a one-time token in that site's join link
+// (&seat=...). A site's first device key in the room must bring it, so a stranger who
+// knows the room can't sign for the kitchen before the kitchen does.
+//
 // Shared byte for byte by every food-rescue site. No DOM code.
 import { Custody } from "./custody.js";
 
@@ -14,6 +18,7 @@ import { Custody } from "./custody.js";
 const RULES = {
   base: "https://relay.agentlibrary.example",
   room_key: "rescue-room:v1",
+  seats_key: "rescue-room-seats:v1",
   timeout_ms: 8000,
 };
 // --- END RELAY LINK RULES --------------------------------------------------------------
@@ -55,6 +60,7 @@ export class RelayLink {
     }
     if (room && /^[a-z0-9]{8,32}$/.test(room)) {
       RelayLink.keep(room);
+      RelayLink.takeSeat(room);
       return room;
     }
     try {
@@ -64,6 +70,63 @@ export class RelayLink {
     }
     RelayLink.stored = room && /^[a-z0-9]{8,32}$/.test(room) ? room : "";
     return RelayLink.stored || null;
+  }
+
+  /**
+   * The seat in this page's link, kept for this site, then taken out of the address bar so
+   * a copied page address doesn't carry it.
+   */
+  static takeSeat(room) {
+    let seat = null;
+    try {
+      seat = new URLSearchParams(globalThis.location?.search ?? "").get("seat");
+    } catch {
+      seat = null;
+    }
+    if (!seat || !/^[A-Za-z0-9_-]{16,64}$/.test(seat)) {
+      return;
+    }
+    RelayLink.keepSeats(room, { ...RelayLink.seats(room), [globalThis.location.origin]: seat });
+    try {
+      const url = new URL(globalThis.location.href);
+      url.searchParams.delete("seat");
+      globalThis.history?.replaceState(null, "", url);
+    } catch {
+      // No history here: the seat stays in the address bar.
+    }
+  }
+
+  /**
+   * The seat tokens this page holds for a room, by origin.
+   */
+  static seats(room) {
+    let kept = RelayLink.heldSeats;
+    try {
+      const stored = globalThis.localStorage?.getItem(RULES.seats_key);
+      kept = stored ? JSON.parse(stored) : kept;
+    } catch {
+      // Storage blocked or garbled: the seats this page held, if any.
+    }
+    return kept?.room === room && kept.seats && typeof kept.seats === "object" ? kept.seats : {};
+  }
+
+  static heldSeats = null;
+
+  static keepSeats(room, seats) {
+    RelayLink.heldSeats = { room: room, seats: seats };
+    try {
+      globalThis.localStorage?.setItem(RULES.seats_key, JSON.stringify(RelayLink.heldSeats));
+    } catch {
+      // Storage blocked: the seats last until the page closes.
+    }
+  }
+
+  /**
+   * This site's seat in this page's room, or undefined.
+   */
+  static seat() {
+    const room = RelayLink.room();
+    return room ? RelayLink.seats(room)[globalThis.location?.origin] : undefined;
   }
 
   /**
@@ -84,14 +147,17 @@ export class RelayLink {
   }
 
   /**
-   * Open a new room and join it.
+   * Open a new room and join it, with a seat for this site and each of the others.
    *
+   * :param sites: The other sites' origins.
    * :return: A promise of {ok: true, room, expires_at} or {ok: false, reason}.
    */
-  static async open() {
-    const answer = await RelayLink.call("POST", "/v1/rooms");
+  static async open(sites = []) {
+    const here = globalThis.location?.origin;
+    const answer = await RelayLink.call("POST", "/v1/rooms", { sites: [...new Set([here, ...sites].filter(Boolean))] });
     if (answer.ok) {
       RelayLink.keep(answer.id);
+      RelayLink.keepSeats(answer.id, answer.seats ?? {});
       RelayLink.status = "shared";
       return { ok: true, room: answer.id, expires_at: answer.expires_at };
     }
@@ -99,14 +165,19 @@ export class RelayLink {
   }
 
   /**
-   * A link that joins this room, for a page on another site.
+   * A link that joins this room, for a page on another site. It carries that site's seat when
+   * this page opened the room: send it to that site's one device only.
    *
    * :param origin: The other site's origin.
    * :return: The link, or the origin alone when there is no room.
    */
   static joinLink(origin) {
     const room = RelayLink.room();
-    return room ? `${origin}/?room=${room}` : `${origin}/`;
+    if (!room) {
+      return `${origin}/`;
+    }
+    const seat = RelayLink.seats(room)[origin];
+    return seat ? `${origin}/?room=${room}&seat=${seat}` : `${origin}/?room=${room}`;
   }
 
   /**
@@ -160,7 +231,7 @@ export class RelayLink {
    * :return: A promise of the relay's answer.
    */
   static async push(chain) {
-    return RelayLink.inRoom("PUT", `/chains/${await Custody.hash(chain[0])}`, { chain: chain });
+    return RelayLink.inRoom("PUT", `/chains/${await Custody.hash(chain[0])}`, { chain: chain, seat: RelayLink.seat() });
   }
 
   /**
@@ -220,7 +291,7 @@ export class RelayLink {
     const full = { ...body, room: room, at: new Date(Custody.now()).toISOString() };
     const key = await Custody.deviceKey(keyStore);
     const signature = await globalThis.crypto.subtle.sign({ name: "Ed25519" }, key.privateKey, new TextEncoder().encode(Custody.canonical(full)));
-    return RelayLink.inRoom("PUT", `/${kind}`, { body: full, key: key.public_x, sig: Custody.toBase64Url(signature) });
+    return RelayLink.inRoom("PUT", `/${kind}`, { body: full, key: key.public_x, sig: Custody.toBase64Url(signature), seat: RelayLink.seat() });
   }
 
   /**

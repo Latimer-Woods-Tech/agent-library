@@ -41,6 +41,7 @@ const RULES = {
   max_offers: 50,
   // The whole relay: rooms open at once, and the bytes one room may hold.
   max_open_rooms: 300,
+  max_seats: 12,
   max_room_bytes: 2 * 1024 * 1024,
 };
 // --- END RELAY RULES -------------------------------------------------------------------
@@ -94,7 +95,7 @@ export class Relay {
       return fail(404, "not_found", "This relay answers /v1/ only.");
     }
     if (parts[1] === "rooms" && parts.length === 2 && method === "POST") {
-      return this.openRoom();
+      return this.openRoom(body);
     }
     if (parts[1] !== "rooms" || !ROOM.test(parts[2] ?? "")) {
       return fail(404, "not_found", "No such room path.");
@@ -117,7 +118,7 @@ export class Relay {
         return chain ? { status: 200, body: { ok: true, ...(await this.describe(chain)), chain: chain } } : fail(404, "no_chain", "This room holds no such run.");
       }
       if (method === "PUT") {
-        return this.putChain(room.id, what[1], body?.chain);
+        return this.putChain(room.id, what[1], body?.chain, body?.seat);
       }
     }
     if (what[0] === "exchanges" && what.length === 1 && method === "GET") {
@@ -190,9 +191,19 @@ export class Relay {
   }
 
   /**
-   * Open a new room with a random id.
+   * Open a new room with a random id, and a seat for each site invited to it.
+   *
+   * A seat is a one-time token: a site's first device key in the room must bring it, so a key
+   * nobody invited can't take a kitchen's place by signing for it first. Only the opener gets
+   * the tokens, to hand out in each site's join link; the relay keeps their hashes.
+   *
+   * @param body: {sites: [origin, ...]}, or nothing for a room nobody signs in yet.
    */
-  async openRoom() {
+  async openRoom(body) {
+    const sites = body?.sites ?? [];
+    if (!Array.isArray(sites) || sites.length > RULES.max_seats || !sites.every((site) => typeof site === "string" && ORIGIN.test(site))) {
+      return { status: 400, body: { ok: false, code: "bad_sites", reason: `Send {sites: [origin, ...]}, at most ${RULES.max_seats} origins like https://shelter.example.` } };
+    }
     const open = (await this.store.list("room/")).filter((room) => Date.parse(room.expires_at) > this.now());
     if (open.length >= RULES.max_open_rooms) {
       return { status: 429, body: { ok: false, code: "relay_busy", reason: "The relay holds as many rooms as it can; try again later." } };
@@ -201,7 +212,12 @@ export class Relay {
     const id = Array.from(bytes, (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
     const room = { id: id, opened_at: new Date(this.now()).toISOString(), expires_at: new Date(this.now() + RULES.room_days * 86400000).toISOString(), bytes: 0 };
     await this.store.put(`room/${id}`, room);
-    return { status: 201, body: { ok: true, ...room } };
+    const seats = {};
+    for (const site of new Set(sites)) {
+      seats[site] = Custody.toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(18)));
+      await this.store.put(`${id}/seat/${site}`, { origin: site, hash: await Relay.seatHash(seats[site]) });
+    }
+    return { status: 201, body: { ok: true, ...room, seats: seats } };
   }
 
   /**
@@ -224,16 +240,22 @@ export class Relay {
   }
 
   /**
-   * Check that a key may sign for a site in this room, binding it on first use.
+   * Check that a key may sign for a site in this room. The first key binds, and only with the
+   * site's seat token; the seat is then used up.
    *
    * @return A promise of null when it may, else a failure.
    */
-  async bind(roomId, origin, key) {
+  async bind(roomId, origin, key, seat) {
     if (typeof origin !== "string" || !ORIGIN.test(origin)) {
       return { status: 400, body: { ok: false, code: "bad_site", reason: "A site is an origin like https://shelter.example." } };
     }
     const bound = await this.store.get(`${roomId}/key/${origin}`);
     if (!bound) {
+      const invited = await this.store.get(`${roomId}/seat/${origin}`);
+      if (!invited || typeof seat !== "string" || (await Relay.seatHash(seat)) !== invited.hash) {
+        return { status: 403, body: { ok: false, code: "no_seat", reason: `This device wasn't invited to sign for ${origin} in this room. Open that site from the room's link for it, or open a new room there.` } };
+      }
+      await this.store.delete(`${roomId}/seat/${origin}`);
       const full = await this.keep(roomId, `${roomId}/key/${origin}`, { origin: origin, key: key, at: new Date(this.now()).toISOString() });
       if (full) {
         return full;
@@ -286,7 +308,7 @@ export class Relay {
    * only), so two phones accepting the same run can't both win: the second gets 409 and the
    * chain that won. A lapsed acceptance may be replaced from the link before it.
    */
-  async putChain(roomId, id, chain) {
+  async putChain(roomId, id, chain, seat) {
     const fail = (status, code, reason, extra = {}) => ({ status: status, body: { ok: false, code: code, reason: reason, ...extra } });
     if (!Array.isArray(chain) || chain.length < 1) {
       return fail(400, "bad_chain", "Send {chain: [ticket, links...]}.");
@@ -326,7 +348,7 @@ export class Relay {
       const link = chain[i];
       const rule = Custody.RULES.events[link.event];
       const origin = rule.by === "donor" ? ticket.issuer_origin : rule.by === "destination" ? link.data.site : null;
-      const refused = origin ? await this.bind(roomId, origin, link.key) : null;
+      const refused = origin ? await this.bind(roomId, origin, link.key, seat) : null;
       if (refused) {
         return refused;
       }
@@ -480,7 +502,7 @@ export class Relay {
       key = `${roomId}/mark/${encodeURIComponent(body.site)}|${encodeURIComponent(body.lot_key)}|${body.mark}`;
       limit = RULES.max_marks;
     }
-    const refused = await this.bind(roomId, origin, envelope.key);
+    const refused = await this.bind(roomId, origin, envelope.key, envelope.seat);
     if (refused) {
       return refused;
     }
@@ -518,6 +540,13 @@ export class Relay {
    *
    * @return A promise of {body, key, sig}.
    */
+  /**
+   * The hash the relay keeps of a seat token.
+   */
+  static async seatHash(seat) {
+    return Custody.toBase64Url(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(seat))));
+  }
+
   static async sign(body, deviceKey) {
     const signature = await globalThis.crypto.subtle.sign({ name: "Ed25519" }, deviceKey.privateKey, encoder.encode(Custody.canonical(body)));
     return { body: body, key: deviceKey.public_x, sig: Custody.toBase64Url(signature) };

@@ -124,11 +124,11 @@ test("two accepts sent at the same moment: one holds the run, the other gets 409
   const storage = new FakeStorage();
   const rooms = new RelayRooms({ storage }, { RELAY_ISSUERS: JSON.stringify({ [meta.issuer_origin]: meta }) });
   rooms.relay.now = () => at;
-  const { id: room } = await (await call(rooms, "POST", "/v1/rooms")).json();
+  const { id: room, seats } = await (await call(rooms, "POST", "/v1/rooms", JSON.stringify({ sites: [meta.issuer_origin] }))).json();
   const claimed = await Kitchen.checkout({ item_id: "roast-veg" });
   const chain = await Custody.append([claimed.slip], "offered", { to: "https://shelter.example", kind: ["hot"], portions: 40 }, await Custody.newDeviceKey());
   const path = `/v1/rooms/${room}/chains/${await Custody.hash(claimed.slip)}`;
-  assert.equal((await call(rooms, "PUT", path, JSON.stringify({ chain }))).status, 201);
+  assert.equal((await call(rooms, "PUT", path, JSON.stringify({ chain, seat: seats[meta.issuer_origin] }))).status, 201);
   const one = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
   const two = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
   const statuses = (await Promise.all([one, two].map((c) => call(rooms, "PUT", path, JSON.stringify({ chain: c }))))).map((r) => r.status);
