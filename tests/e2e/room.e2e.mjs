@@ -7,6 +7,10 @@
 // Build the local sites first, with --relay 127.0.0.1:9110 (see rescue.e2e.mjs for the rest).
 // Then (Node.js 22 or newer):
 //   node tests/e2e/room.e2e.mjs <dir> --skill <skill dir> --chrome <chromium path>
+//
+// Or against the live sites and relay, the production receipt (opens two rooms there):
+//   node tests/e2e/room.e2e.mjs --live --chrome <chromium path> [--proxy <http proxy>]
+// It skips only the last step, which stops the relay.
 import { spawn } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,15 +18,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Browser, Tap, pause, waitFor } from "./harness.mjs";
 
+const args = process.argv.slice(2);
+const LIVE = args.includes("--live");
 const PORTS = { kitchen: 9104, shelter: 9106, driver: 9108 };
-const ORIGIN = Object.fromEntries(Object.entries(PORTS).map(([id, port]) => [id, `http://127.0.0.1:${port}`]));
-const RELAY = "http://127.0.0.1:9110";
+const ORIGIN = Object.fromEntries(Object.entries(PORTS).map(([id, port]) => [id, LIVE ? `https://${id}.ijustus.com` : `http://127.0.0.1:${port}`]));
+const RELAY = LIVE ? "https://relay.altruist.work" : "http://127.0.0.1:9110";
 const CDP_PORT = 9335;
 
-const [buildDir, ...rest] = process.argv.slice(2);
+const [buildDir, ...rest] = LIVE ? [null, ...args] : args;
 const option = (name) => rest[rest.indexOf(name) + 1];
-if (!buildDir || !rest.includes("--skill") || !rest.includes("--chrome")) {
-  console.error("Usage: node tests/e2e/room.e2e.mjs <local build dir> --skill <skill dir> --chrome <chromium path>");
+if (!rest.includes("--chrome") || (!LIVE && (!buildDir || !rest.includes("--skill")))) {
+  console.error("Usage: node tests/e2e/room.e2e.mjs <local build dir> --skill <skill dir> --chrome <chromium path>\n   or: node tests/e2e/room.e2e.mjs --live --chrome <chromium path> [--proxy <http proxy>]");
   process.exit(2);
 }
 const env = { ...process.env };
@@ -33,16 +39,19 @@ const tap = new Tap();
 const check = (...args) => tap.check(...args);
 
 async function main() {
-  const serve = path.join(path.resolve(option("--skill")), "scripts", "serve_site.mjs");
-  const folders = await readdir(buildDir);
-  for (const [id, port] of Object.entries(PORTS)) {
-    if (!folders.includes(`127.0.0.1:${port}`)) throw new Error(`${buildDir} has no 127.0.0.1:${port} folder for ${id}`);
-    children.push(spawn(process.execPath, [serve, path.join(buildDir, `127.0.0.1:${port}`), "--host", "127.0.0.1", "--port", String(port)], { env, stdio: "ignore" }));
+  let relay = null;
+  if (!LIVE) {
+    const serve = path.join(path.resolve(option("--skill")), "scripts", "serve_site.mjs");
+    const folders = await readdir(buildDir);
+    for (const [id, port] of Object.entries(PORTS)) {
+      if (!folders.includes(`127.0.0.1:${port}`)) throw new Error(`${buildDir} has no 127.0.0.1:${port} folder for ${id}`);
+      children.push(spawn(process.execPath, [serve, path.join(buildDir, `127.0.0.1:${port}`), "--host", "127.0.0.1", "--port", String(port)], { env, stdio: "ignore" }));
+    }
+    const server = fileURLToPath(new URL("../../relay/server.mjs", import.meta.url));
+    relay = spawn(process.execPath, [server, "--port", "9110", "--issuers", path.join(buildDir, "relay-issuers.json")], { env, stdio: "ignore" });
+    children.push(relay);
+    await Promise.all(Object.values(ORIGIN).map((origin) => waitFor(`${origin}/`)));
   }
-  const server = fileURLToPath(new URL("../../relay/server.mjs", import.meta.url));
-  const relay = spawn(process.execPath, [server, "--port", "9110", "--issuers", path.join(buildDir, "relay-issuers.json")], { env, stdio: "ignore" });
-  children.push(relay);
-  await Promise.all(Object.values(ORIGIN).map((origin) => waitFor(`${origin}/`)));
   // The relay answers an unknown room with 404, which is enough to know it is up.
   for (let tries = 0; !(await fetch(`${RELAY}/v1/rooms/none00000`).then(() => true, () => false)); tries += 1) {
     if (tries > 75) throw new Error("The relay did not answer");
@@ -50,7 +59,7 @@ async function main() {
   }
 
   const profile = await mkdtemp(path.join(tmpdir(), "room-e2e-"));
-  children.push(spawn(option("--chrome"), ["--headless=new", "--no-sandbox", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--enable-experimental-web-platform-features", "about:blank"], { env, stdio: "ignore" }));
+  children.push(spawn(option("--chrome"), ["--headless=new", "--no-sandbox", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--enable-experimental-web-platform-features", ...(LIVE && rest.includes("--proxy") ? [`--proxy-server=${option("--proxy")}`] : []), "about:blank"], { env, stdio: "ignore" }));
   await waitFor(`http://127.0.0.1:${CDP_PORT}/json/version`);
   const browser = await Browser.connect(CDP_PORT);
 
@@ -131,12 +140,14 @@ async function main() {
     await stranger.until(`document.querySelector("#runs-list")?.textContent.includes("No open runs")`);
     check(true, "a phone in another room sees no runs");
 
-    // The relay goes away: the pages say so and keep working alone.
-    relay.kill();
-    await new Promise((resolve) => relay.once("exit", resolve));
-    await stranger.click("Look again");
-    await stranger.until(`/isn't answering/.test(document.querySelector("#room-line").textContent)`);
-    check(true, "with the relay gone, the page says it works alone");
+    // The relay goes away: the pages say so and keep working alone. (Not on the live relay.)
+    if (relay) {
+      relay.kill();
+      await new Promise((resolve) => relay.once("exit", resolve));
+      await stranger.click("Look again");
+      await stranger.until(`/isn't answering/.test(document.querySelector("#room-line").textContent)`);
+      check(true, "with the relay gone, the page says it works alone");
+    }
 
     check(browser.errors.length === 0, "no page threw an uncaught error", browser.errors);
   } catch (error) {
