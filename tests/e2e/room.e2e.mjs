@@ -147,7 +147,7 @@ async function main() {
     await driver.until(`/can't be right/.test(document.querySelector("#run-status").textContent)`);
     check(/Did you mean 63 or 6.3\?/.test(await driver.text("#run-status")), "a reading of 630 °C asks what was meant and signs nothing", await driver.text("#run-status"));
     await driver.click("End this run on this phone");
-    await driver.until(`/Press End again/.test(document.querySelector("#run-status").textContent)`);
+    await driver.until(`/press End again within 10 seconds/.test(document.querySelector("#run-status").textContent)`);
     check(Boolean(await driver.eval(`document.querySelector("#record").value`)), "End pressed once on a run with food on it keeps the run", await driver.text("#run-status"));
     await kitchen.eval(`document.querySelector("#door-chain").value = ""; document.querySelector("#door-result").textContent = ""`);
     await kitchen.click("Check and hand over");
@@ -194,7 +194,7 @@ async function main() {
     // Who's in: the kitchen sees the sites still waiting, and its own recovery code behind a button.
     await kitchen.until(`/Not in yet: .*Bakery/.test(document.querySelector("#room-in")?.textContent)`);
     check(/In this room: [^.]*Kitchen/.test(await kitchen.text("#room-in")) && /In this room: [^.]*Shelter/.test(await kitchen.text("#room-in")), "the room bar says which sites are in and which aren't yet", await kitchen.text("#room-in"));
-    check(await kitchen.eval(`document.querySelector("#recovery-code").hidden`), "the recovery code is hidden until asked for");
+    check(await kitchen.eval(`!document.querySelector("#recovery-code") && !/[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/.test(document.body.textContent)`), "the recovery code isn't on the page until asked for");
     await kitchen.click("Show this site's recovery code");
     const recovery = (await kitchen.text("#recovery-code")).match(/[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/)?.[0];
     check(Boolean(recovery), "the kitchen shows its recovery code when asked", await kitchen.text("#recovery-code"));
@@ -216,8 +216,11 @@ async function main() {
     check(/isn't the recovery code/.test(await tablet.text("#room-line")), "a wrong recovery code doesn't take the site", await tablet.text("#room-line"));
     await tablet.eval(`(() => { document.querySelector("#takeover-code").value = ${JSON.stringify(recovery.toLowerCase())}; document.querySelector("#takeover").requestSubmit(); })()`);
     await tablet.until(`/signs for this site now/.test(document.querySelector("#room-line").textContent)`);
-    const newCode = (await tablet.text("#room-line")).match(/[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/)?.[0];
-    check(newCode && newCode !== recovery, "a new tablet takes the kitchen over with its code and gets a new one", await tablet.text("#room-line"));
+    check(!/[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/.test(await tablet.text("#room-line")), "the new code isn't shown without a press", await tablet.text("#room-line"));
+    await tablet.click("Show this site's recovery code");
+    await tablet.until(`Boolean(document.querySelector("#recovery-code"))`);
+    const newCode = (await tablet.text("#recovery-code")).match(/[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/)?.[0];
+    check(newCode && newCode !== recovery, "a new tablet takes the kitchen over with its code and gets a new one", await tablet.text("#recovery-code"));
     await tablet.until(`/Kitchen changed phones/.test(document.querySelector("#room-who")?.textContent)`);
     check(true, "the room says the kitchen changed phones");
     await kitchen.eval(`location.reload()`);

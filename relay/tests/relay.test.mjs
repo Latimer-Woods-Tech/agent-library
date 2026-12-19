@@ -266,7 +266,9 @@ test("a room counts its seats' bytes, and gives a seat's back when it binds", as
  * A signed request to the room for a site, as a page sends it.
  */
 async function request(room, site, key, extra = {}, outside = {}) {
-  return { ...(await Relay.sign({ room, site, at: new Date(clock).toISOString(), ...extra }, key)), ...outside };
+  const op = extra.recovery_hash ? "recover" : "seats";
+  const nonce = Custody.toBase64Url(crypto.getRandomValues(new Uint8Array(18)));
+  return { ...(await Relay.sign({ op, nonce, room, site, at: new Date(clock).toISOString(), ...extra }, key)), ...outside };
 }
 
 test("a lost kitchen tablet: a new one takes the site over with the recovery code, and the room says so", async () => {
@@ -305,6 +307,35 @@ test("recovery locks after ten wrong codes, and a request signed for another roo
   const stale = await request(room, KITCHEN, guesser, { recovery_hash: hash }, { code: "x" });
   clock -= 10 * 60000;
   assert.equal((await bare("POST", "/recover", stale)).body.code, "bad_time");
+  // The lock wears off: a stranger can't end a site's recovery for good.
+  clock += 16 * 60000;
+  const back = await bare("POST", "/recover", await request(room, KITCHEN, await Custody.newDeviceKey(), { recovery_hash: hash }, { code: "RIGHTCODE234" }));
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+});
+
+test("a signed request can't be sent twice, or to the other route", async () => {
+  const { room, call, bare } = await fresh();
+  const { chain, id, donor } = await offered();
+  await call("PUT", `/chains/${id}`, { chain, recovery_hash: await Relay.seatHash("RIGHTCODE234") });
+  const asked = await request(room, KITCHEN, donor, { sites: [SHELTER] });
+  assert.equal((await bare("POST", "/seats", asked)).status, 200);
+  assert.equal((await bare("POST", "/seats", asked)).body.code, "replayed", "a copied request mints no seats");
+  const asRecover = await request(room, KITCHEN, donor, { sites: [SHELTER], recovery_hash: await Relay.seatHash("X") }, { code: "RIGHTCODE234" });
+  assert.equal((await bare("POST", "/seats", asRecover)).body.code, "bad_record", "signed for recover, sent to seats");
+  const noNonce = await Relay.sign({ op: "seats", room, site: KITCHEN, at: new Date(clock).toISOString(), sites: [SHELTER] }, donor);
+  assert.equal((await bare("POST", "/seats", noNonce)).body.code, "bad_record");
+});
+
+test("a card or mark sent again, as the outbox does after a lost answer, is held once", async () => {
+  const { room, call } = await fresh();
+  const { chain, id, donor } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  const mark = { room, site: KITCHEN, lot_key: "roast-veg|2026-12-20", mark: "gone", reason: "spoiled" };
+  assert.equal((await call("PUT", "/marks", await Relay.sign({ ...mark, at: new Date(clock).toISOString() }, donor))).status, 201);
+  clock += 60000;
+  assert.equal((await call("PUT", "/marks", await Relay.sign({ ...mark, at: new Date(clock).toISOString() }, donor))).status, 200);
+  const held = await call("GET", "/marks");
+  assert.equal(held.body.marks.length, 1);
 });
 
 test("a site that's in makes new links for the sites that aren't: the old link stops working", async () => {

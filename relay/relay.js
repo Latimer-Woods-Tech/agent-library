@@ -45,6 +45,10 @@ const RULES = {
   max_open_rooms: 300,
   max_seats: 12,
   max_recovery_misses: 10,
+  // Ten wrong codes lock a site's recovery for this long; then ten more tries.
+  recovery_lock_minutes: 15,
+  // Takeovers a room keeps a note of, per site.
+  max_handovers: 20,
   max_room_bytes: 2 * 1024 * 1024,
 };
 // --- END RELAY RULES -------------------------------------------------------------------
@@ -292,12 +296,16 @@ export class Relay {
       if (!invited || typeof seat !== "string" || (await Relay.seatHash(seat)) !== invited.hash) {
         return { status: 403, body: { ok: false, code: "no_seat", reason: `This device wasn't invited to sign for ${origin} in this room. Open that site from the room's link for it, or open a new room there.` } };
       }
+      // The code's hash first: a site isn't bound without the code that can move it.
+      if (HASH.test(extra?.recovery_hash ?? "")) {
+        const noRoom = await this.keep(roomId, `${roomId}/recover/${origin}`, { origin: origin, hash: extra.recovery_hash, misses: 0 });
+        if (noRoom) {
+          return noRoom;
+        }
+      }
       const full = await this.keep(roomId, `${roomId}/key/${origin}`, { origin: origin, key: key, at: new Date(this.now()).toISOString() });
       if (full) {
         return full;
-      }
-      if (HASH.test(extra?.recovery_hash ?? "")) {
-        await this.keep(roomId, `${roomId}/recover/${origin}`, { origin: origin, hash: extra.recovery_hash, misses: 0 });
       }
       // Used up once the key is bound. The Worker answers one request at a time, so two writes
       // with the same seat can't both get here.
@@ -578,16 +586,13 @@ export class Relay {
   }
 
   /**
-   * Sign a card or mark body with a device key: what a site sends.
-   *
-   * @return A promise of {body, key, sig}.
-   */
-  /**
-   * Check a signed request to the room: {body: {room, site, at, ...}, key, sig}.
+   * Check a signed request to the room: {body: {op, nonce, room, site, at, ...}, key, sig}.
+   * The op names the route, so a body signed for one can't be sent to another. The nonce is
+   * kept while the request's time is good, so a copy of the request is refused.
    *
    * @return A promise of null when it's good, else a failure.
    */
-  async signedRequest(roomId, envelope) {
+  async signedRequest(roomId, envelope, op) {
     const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
     const body = envelope?.body;
     if (!body || typeof body !== "object" || !Custody.isKey(envelope.key) || typeof envelope.sig !== "string" || !ORIGIN.test(body.site ?? "")) {
@@ -602,7 +607,18 @@ export class Relay {
     if (!(Math.abs(Date.parse(body.at) - this.now()) <= RULES.max_skew_ms)) {
       return fail(400, "bad_time", "A record's time is the time it was signed. Check this phone's clock.");
     }
-    return null;
+    if (body.op !== op || typeof body.nonce !== "string" || !/^[A-Za-z0-9_-]{16,43}$/.test(body.nonce)) {
+      return fail(400, "bad_record", `Sign {op: "${op}", nonce} with the request.`);
+    }
+    // One record of the nonces still in their time window, pruned as it's written.
+    const held = (await this.store.get(`${roomId}/nonces`)) ?? { nonces: {} };
+    const now = this.now();
+    const nonces = Object.fromEntries(Object.entries(held.nonces ?? {}).filter(([, until]) => until > now));
+    if (nonces[body.nonce]) {
+      return fail(409, "replayed", "This request was already sent.");
+    }
+    nonces[body.nonce] = now + 2 * RULES.max_skew_ms;
+    return this.keep(roomId, `${roomId}/nonces`, { nonces: nonces });
   }
 
   /**
@@ -615,7 +631,7 @@ export class Relay {
    */
   async recover(roomId, envelope) {
     const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
-    const refused = await this.signedRequest(roomId, envelope);
+    const refused = await this.signedRequest(roomId, envelope, "recover");
     if (refused) {
       return refused;
     }
@@ -627,20 +643,39 @@ export class Relay {
     if (!kept) {
       return fail(404, "no_recovery", `Nobody signs for ${site} in this room with a recovery code. Open a new room instead.`);
     }
-    if (kept.misses >= RULES.max_recovery_misses) {
-      return fail(429, "recovery_locked", `Too many wrong codes for ${site} in this room. Open a new room.`);
+    // Locked for a while, not for good: anyone in the room can send wrong codes.
+    const lockedUntil = Date.parse(kept.locked_until ?? "");
+    if (lockedUntil > this.now()) {
+      return fail(429, "recovery_locked", `Too many wrong codes for ${site} in this room. Try again after ${kept.locked_until}.`);
     }
+    const misses = Number.isFinite(lockedUntil) ? 0 : kept.misses;
     if (typeof envelope.code !== "string" || (await Relay.seatHash(Relay.plainCode(envelope.code))) !== kept.hash) {
-      await this.keep(roomId, `${roomId}/recover/${site}`, { ...kept, misses: kept.misses + 1 });
+      const missed = misses + 1;
+      const lock = missed >= RULES.max_recovery_misses ? { locked_until: new Date(this.now() + RULES.recovery_lock_minutes * 60000).toISOString() } : {};
+      await this.keep(roomId, `${roomId}/recover/${site}`, { origin: site, hash: kept.hash, misses: missed, ...lock });
       return fail(403, "wrong_code", `That isn't the recovery code for ${site} in this room.`);
     }
+    const handovers = (await this.store.list(`${roomId}/handover/${encodeURIComponent(site)}|`)).length;
+    if (handovers >= RULES.max_handovers) {
+      return fail(429, "room_full", `${site} has changed phones ${handovers} times in this room. Open a new room.`);
+    }
+    // The note, then the new code, then the key: binding the new key commits the takeover. A
+    // room too full for any of them takes none of them, and the old phone still signs.
     const at = new Date(this.now()).toISOString();
-    const full = await this.keep(roomId, `${roomId}/key/${site}`, { origin: site, key: envelope.key, at: at });
+    const note = { key: `${roomId}/handover/${encodeURIComponent(site)}|${at}`, value: { origin: site, at: at } };
+    const fresh = { origin: site, hash: envelope.body.recovery_hash, misses: 0 };
+    const full = (await this.keep(roomId, note.key, note.value))
+      ?? (await this.keep(roomId, `${roomId}/recover/${site}`, fresh))
+      ?? (await this.keep(roomId, `${roomId}/key/${site}`, { origin: site, key: envelope.key, at: at }));
     if (full) {
+      if (await this.store.get(note.key)) {
+        await this.drop(roomId, note.key, note.value);
+      }
+      if ((await this.store.get(`${roomId}/recover/${site}`))?.hash === fresh.hash) {
+        await this.keep(roomId, `${roomId}/recover/${site}`, kept);
+      }
       return full;
     }
-    await this.keep(roomId, `${roomId}/recover/${site}`, { origin: site, hash: envelope.body.recovery_hash, misses: 0 });
-    await this.keep(roomId, `${roomId}/handover/${encodeURIComponent(site)}|${at}`, { origin: site, at: at });
     return { status: 200, body: { ok: true, site: site, at: at } };
   }
 
@@ -652,7 +687,7 @@ export class Relay {
    */
   async reissue(roomId, envelope) {
     const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
-    const refused = await this.signedRequest(roomId, envelope);
+    const refused = await this.signedRequest(roomId, envelope, "seats");
     if (refused) {
       return refused;
     }

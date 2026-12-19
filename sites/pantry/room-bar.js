@@ -61,8 +61,12 @@ export class RoomBar {
   static changed = () => {};
 
   // What this phone just did to the room (new links, a takeover): kept on the line across
-  // redraws, so a page's own refresh doesn't wipe it before it's read.
+  // redraws for a minute, so a page's own refresh doesn't wipe it before it's read.
   static notice = null;
+
+  static tell(text) {
+    RoomBar.notice = { text: text, until: Date.now() + 60000 };
+  }
 
   /**
    * Who is in the room, and what this phone can do about it: show its recovery code, take the
@@ -85,7 +89,7 @@ export class RoomBar {
     }
     const status = await RelayLink.who();
     // Not while someone is typing a code, or reading this site's.
-    if (!status.ok || document.getElementById("takeover-code")?.value || document.getElementById("recovery-code")?.hidden === false) {
+    if (!status.ok || document.getElementById("takeover-code")?.value || document.getElementById("recovery-code")) {
       return;
     }
     const here = globalThis.location?.origin;
@@ -108,7 +112,7 @@ export class RoomBar {
           parts.push(RoomBar.button(`New links for ${missing.map(label).join(", ")}`, "room-reissue", async () => {
             const made = await RelayLink.reissue(missing, RoomBar.keyStore);
             if (made.ok) {
-              RoomBar.notice = "New links below. The old links for those sites no longer work.";
+              RoomBar.tell("New links below. The old links for those sites no longer work.");
             }
             RoomBar.draw(made.ok ? null : made.reason);
           }));
@@ -154,11 +158,15 @@ export class RoomBar {
    */
   static reveal(code) {
     const box = document.createElement("div");
-    const shown = RoomBar.para(`Recovery code: ${code}. Write it down and keep it off this phone. If this phone is lost, the site's next phone takes over with it.`, "recovery-code", "door-code");
-    shown.hidden = true;
+    // Put on the page only when asked for, and taken off again.
     box.append(RoomBar.button("Show this site's recovery code", "recovery-show", () => {
-      shown.hidden = !shown.hidden;
-    }), shown);
+      const shown = document.getElementById("recovery-code");
+      if (shown) {
+        shown.remove();
+      } else {
+        box.append(RoomBar.para(`Recovery code: ${code}. Write it down and keep it off this phone. If this phone is lost, the site's next phone takes over with it.`, "recovery-code", "door-code"));
+      }
+    }));
     return box;
   }
 
@@ -184,7 +192,7 @@ export class RoomBar {
       const taken = await RelayLink.takeOver(input.value, RoomBar.keyStore);
       if (taken.ok) {
         input.value = "";
-        RoomBar.notice = `This phone signs for this site now. Its new recovery code is ${taken.code}: write it down; the old one no longer works.`;
+        RoomBar.tell("This phone signs for this site now, with a new recovery code: press \"Show this site's recovery code\" and write it down. The old code no longer works.");
         RoomBar.draw();
         RoomBar.changed();
       } else {
@@ -220,7 +228,8 @@ export class RoomBar {
   static draw(problem = null) {
     const line = document.getElementById("room-line");
     if (line) {
-      line.textContent = problem ?? [RoomBar.notice, RelayLink.line()].filter(Boolean).join(" ");
+      const notice = RoomBar.notice && Date.now() < RoomBar.notice.until ? RoomBar.notice.text : null;
+      line.textContent = problem ?? [notice, RelayLink.line()].filter(Boolean).join(" ");
       line.classList.toggle("bad", Boolean(problem) || RelayLink.status === "offline");
     }
     const links = document.getElementById("room-links");

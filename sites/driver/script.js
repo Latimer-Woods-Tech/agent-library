@@ -490,12 +490,16 @@ class App {
     App.on("clear-button", async () => {
       // Ending a run the phone holds is hard to undo: the record then stays only where it was
       // copied. So once the run is accepted, End asks to be pressed again.
+      // The second press counts only 1 to 10 seconds after the first, so a double tap doesn't.
+      const since = Date.now() - App.endAsked;
       const chain = DriverRun.current();
       const run = chain ? await DriverRun.describe(chain) : null;
       const holding = run?.ok && ["accepted", "picked_up", "checkpoint", "rerouted", "short"].includes(run.state);
-      if (holding && Date.now() - App.endAsked > 10000) {
-        App.endAsked = Date.now();
-        return { ok: false, code: "press_again", reason: run.state === "accepted" ? "This phone holds this run until pickup. Press End again within 10 seconds to drop it here; the record then stays only where it was copied." : "This phone carries food on this run. Press End again within 10 seconds to end it here; the record then stays only where it was copied." };
+      if (holding && !(since >= 1000 && since <= 10000)) {
+        if (since > 10000) {
+          App.endAsked = Date.now();
+        }
+        return { ok: false, code: "press_again", reason: run.state === "accepted" ? "This phone holds this run until pickup. Wait a second, then press End again within 10 seconds to drop it here; the record then stays only where it was copied." : "This phone carries food on this run. Wait a second, then press End again within 10 seconds to end it here; the record then stays only where it was copied." };
       }
       App.endAsked = 0;
       DriverRun.clear();
@@ -605,7 +609,7 @@ class App {
       let due = "";
       if (run.state === "accepted" && RelayLink.room() && run.last_at) {
         const by = Date.parse(run.last_at) + DriverRun.LAPSE_MINUTES * 60000;
-        due = by > Date.now() ? ` Pick up by ${new Date(by).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, or the run opens to other drivers.` : " The pickup time has passed: another driver may take this run.";
+        due = !Number.isFinite(by) ? "" : by > Date.now() ? ` Pick up by ${new Date(by).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, or the run opens to other drivers.` : " The pickup time has passed: another driver may take this run.";
       }
       status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}${due}${sent}`;
     }

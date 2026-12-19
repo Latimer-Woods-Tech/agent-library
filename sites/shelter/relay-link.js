@@ -27,6 +27,8 @@ const RULES = {
   previous_key: "rescue-room-previous:v1",
   // Seats, codes and waiting records are kept per room, for this many rooms.
   rooms_kept: 8,
+  // Records that wait on a phone for one room while the relay doesn't answer, at most.
+  outbox_max: 50,
   // Recovery codes: 12 of these (60 bits), shown as XXXX-XXXX-XXXX. No I, O, 0 or 1.
   code_letters: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
   timeout_ms: 8000,
@@ -73,6 +75,7 @@ export class RelayLink {
       RelayLink.takeSeat(room);
       return room;
     }
+    RelayLink.takeSeat(null);
     try {
       room = globalThis.localStorage?.getItem(RULES.room_key) ?? null;
     } catch {
@@ -93,10 +96,13 @@ export class RelayLink {
     } catch {
       seat = null;
     }
-    if (!seat || !/^[A-Za-z0-9_-]{16,64}$/.test(seat)) {
+    if (seat === null) {
       return;
     }
-    RelayLink.keepSeats(room, { ...RelayLink.seats(room), [globalThis.location.origin]: seat });
+    if (room && /^[A-Za-z0-9_-]{16,64}$/.test(seat)) {
+      RelayLink.keepSeats(room, { ...RelayLink.seats(room), [globalThis.location.origin]: seat });
+    }
+    // Out of the address bar either way, kept or not.
     try {
       const url = new URL(globalThis.location.href);
       url.searchParams.delete("seat");
@@ -134,7 +140,7 @@ export class RelayLink {
     }
     const kept = Object.fromEntries(Object.entries(rooms).slice(-RULES.rooms_kept));
     RelayLink.held[key] = kept;
-    RelayLink.save(key, kept);
+    return RelayLink.save(key, kept);
   }
 
   /**
@@ -163,14 +169,13 @@ export class RelayLink {
    *
    * :return: The code as typed, XXXX-XXXX-XXXX, or null.
    */
-  static recoveryCode() {
-    const room = RelayLink.room();
+  static recoveryCode(room = RelayLink.room()) {
     const origin = globalThis.location?.origin;
     const kept = RelayLink.inRooms(RULES.recovery_key)[room];
     if (kept?.origin === origin) {
       return kept.code;
     }
-    if (!room || !RelayLink.seat()) {
+    if (!room || !RelayLink.seat(room)) {
       return null;
     }
     return RelayLink.keepRecovery(room, RelayLink.newCode());
@@ -203,12 +208,12 @@ export class RelayLink {
    * What a write carries besides its record: this site's seat, while it has one, and the
    * hash of its recovery code for the relay to keep when the seat binds.
    */
-  static async extras() {
-    const seat = RelayLink.seat();
+  static async extras(room = RelayLink.room()) {
+    const seat = RelayLink.seat(room);
     if (!seat) {
       return {};
     }
-    const code = RelayLink.recoveryCode();
+    const code = RelayLink.recoveryCode(room);
     return { seat: seat, recovery_hash: await RelayLink.hashOf(RelayLink.plainCode(code)) };
   }
 
@@ -219,8 +224,7 @@ export class RelayLink {
   /**
    * This site's seat in this page's room, or undefined.
    */
-  static seat() {
-    const room = RelayLink.room();
+  static seat(room = RelayLink.room()) {
     return room ? RelayLink.seats(room)[globalThis.location?.origin] : undefined;
   }
 
@@ -257,7 +261,7 @@ export class RelayLink {
     const answer = await RelayLink.call("POST", "/v1/rooms", { sites: [...new Set([here, ...sites].filter(Boolean))] });
     if (answer.ok) {
       RelayLink.keep(answer.id);
-      RelayLink.keepSeats(answer.id, answer.seats ?? {});
+      RelayLink.keepSeats(answer.id, RelayLink.goodSeats(answer.seats));
       RelayLink.status = "shared";
       return { ok: true, room: answer.id, expires_at: answer.expires_at };
     }
@@ -311,14 +315,13 @@ export class RelayLink {
   /**
    * A request inside this page's room.
    */
-  static async inRoom(method, path, body) {
-    const room = RelayLink.room();
+  static async inRoom(method, path, body, room = RelayLink.room()) {
     if (!room) {
       RelayLink.status = "alone";
       return { ok: false, code: "no_room", reason: "This page isn't in a room, so it works on this browser alone." };
     }
     const answer = await RelayLink.call(method, `/v1/rooms/${room}${path}`, body);
-    if (answer.code === "no_room") {
+    if (answer.code === "no_room" && room === RelayLink.room()) {
       RelayLink.keep(null);
     }
     return answer;
@@ -332,13 +335,14 @@ export class RelayLink {
    * :return: A promise of the relay's answer.
    */
   static async push(chain) {
+    const room = RelayLink.room();
     const id = await Custody.hash(chain[0]);
-    const answer = await RelayLink.inRoom("PUT", `/chains/${id}`, { chain: chain, ...(await RelayLink.extras()) });
+    const answer = await RelayLink.inRoom("PUT", `/chains/${id}`, { chain: chain, ...(await RelayLink.extras(room)) }, room);
     if (answer.code === "offline") {
-      RelayLink.queue({ kind: "chain", id: id, chain: chain });
+      RelayLink.queue({ kind: "chain", id: id, chain: chain }, room);
       return { ...answer, queued: true, reason: "The relay didn't answer. This record waits on this phone and goes to the room when the relay answers." };
     }
-    RelayLink.unqueue((item) => item.kind === "chain" && item.id === id && item.chain.length <= chain.length);
+    RelayLink.unqueue((item) => item.kind === "chain" && item.id === id && item.chain.length <= chain.length, room);
     return answer;
   }
 
@@ -347,32 +351,50 @@ export class RelayLink {
    *
    * :return: A list of {kind: "chain", id, chain} or {kind: "cards" | "marks", body}.
    */
-  static outbox() {
-    const items = RelayLink.inRooms(RULES.outbox_key)[RelayLink.room()];
+  static outbox(room = RelayLink.room()) {
+    const items = RelayLink.inRooms(RULES.outbox_key)[room];
     return Array.isArray(items) ? items : [];
   }
 
   // What the room turned down when the outbox sent it: [{what, reason}], for the page to say.
+  // The last few only.
   static refused = [];
 
-  static keepOutbox(items) {
-    RelayLink.keepInRoom(RULES.outbox_key, RelayLink.room(), items.length ? items : null);
+  static refuse(what, reason) {
+    RelayLink.refused = [...RelayLink.refused, { what: what, reason: reason }].slice(-3);
+  }
+
+  // False when this browser wouldn't store the outbox: what waits is lost if the page closes.
+  static outboxStored = true;
+
+  static keepOutbox(items, room = RelayLink.room()) {
+    RelayLink.outboxStored = RelayLink.keepInRoom(RULES.outbox_key, room, items.length ? items : null);
   }
 
   /**
-   * Put a write in the outbox. A longer record of the same run replaces a shorter one.
+   * Put a write in the outbox. A longer record of the same run replaces a shorter one. A
+   * card or mark replaces the one it would overwrite at the relay. At most outbox_max wait:
+   * past that the oldest is dropped, and the bar says so.
    */
-  static queue(item) {
-    const same = (other) => item.kind === "chain" ? other.kind === "chain" && other.id === item.id : Custody.canonical(other) === Custody.canonical(item);
-    RelayLink.keepOutbox([...RelayLink.outbox().filter((other) => !same(other)), item]);
+  static queue(item, room = RelayLink.room()) {
+    const slot = (one) => one.kind === "chain" ? `chain ${one.id}` : one.kind === "cards" ? `card ${one.body.from} ${one.body.to}` : `mark ${one.body.site} ${one.body.lot_key} ${one.body.mark}`;
+    const items = [...RelayLink.outbox(room).filter((other) => slot(other) !== slot(item)), item];
+    for (const dropped of items.splice(0, Math.max(0, items.length - RULES.outbox_max))) {
+      RelayLink.refuse(RelayLink.what(dropped), "too many records waited on this phone, so the oldest was dropped");
+    }
+    RelayLink.keepOutbox(items, room);
   }
 
-  static unqueue(drop) {
-    const items = RelayLink.outbox();
+  static unqueue(drop, room = RelayLink.room()) {
+    const items = RelayLink.outbox(room);
     const left = items.filter((item) => !drop(item));
     if (left.length !== items.length) {
-      RelayLink.keepOutbox(left);
+      RelayLink.keepOutbox(left, room);
     }
+  }
+
+  static what(item) {
+    return item.kind === "chain" ? `the record of ${item.chain[0]?.item_id ?? "a run"}` : item.kind === "cards" ? "a request card" : "a mark";
   }
 
   static flushing = false;
@@ -386,31 +408,36 @@ export class RelayLink {
    * :return: A promise of the number still waiting.
    */
   static async flush() {
-    if (RelayLink.flushing || !RelayLink.room()) {
-      return RelayLink.outbox().length;
+    // One room for the whole flush: if the page moves to another room meanwhile, the rest
+    // waits for this one.
+    const room = RelayLink.room();
+    if (RelayLink.flushing || !room) {
+      return RelayLink.outbox(room).length;
     }
     RelayLink.flushing = true;
     try {
-      for (const item of RelayLink.outbox()) {
+      for (const item of RelayLink.outbox(room)) {
+        if (RelayLink.room() !== room) {
+          break;
+        }
         if (item.kind !== "chain" && !RelayLink.keyStore) {
           continue;
         }
         const answer = item.kind === "chain"
-          ? await RelayLink.inRoom("PUT", `/chains/${item.id}`, { chain: item.chain, ...(await RelayLink.extras()) })
-          : await RelayLink.sendSigned(item.kind, item.body, RelayLink.keyStore);
+          ? await RelayLink.inRoom("PUT", `/chains/${item.id}`, { chain: item.chain, ...(await RelayLink.extras(room)) }, room)
+          : await RelayLink.sendSigned(item.kind, item.body, RelayLink.keyStore, room);
         if (answer.code === "offline") {
           break;
         }
-        RelayLink.unqueue((other) => Custody.canonical(other) === Custody.canonical(item));
+        RelayLink.unqueue((other) => Custody.canonical(other) === Custody.canonical(item), room);
         if (!answer.ok) {
-          const what = item.kind === "chain" ? `the record of ${item.chain[0]?.item_id ?? "a run"}` : item.kind === "cards" ? "a request card" : "a mark";
-          RelayLink.refused.push({ what: what, reason: answer.code === "conflict" ? "another phone moved that run on first" : answer.reason });
+          RelayLink.refuse(RelayLink.what(item), answer.code === "conflict" ? "another phone moved that run on first" : answer.reason);
         }
       }
     } finally {
       RelayLink.flushing = false;
     }
-    return RelayLink.outbox().length;
+    return RelayLink.outbox(room).length;
   }
 
   /**
@@ -472,9 +499,10 @@ export class RelayLink {
    */
   static async putSigned(kind, body, keyStore) {
     RelayLink.keyStore = keyStore;
-    const answer = await RelayLink.sendSigned(kind, body, keyStore);
+    const room = RelayLink.room();
+    const answer = await RelayLink.sendSigned(kind, body, keyStore, room);
     if (answer.code === "offline") {
-      RelayLink.queue({ kind: kind, body: body });
+      RelayLink.queue({ kind: kind, body: body }, room);
       return { ...answer, queued: true, reason: "the relay didn't answer; it waits on this phone and goes when the relay answers" };
     }
     return answer;
@@ -488,8 +516,7 @@ export class RelayLink {
    *
    * :return: A promise of {body, key, sig}, or null when the page isn't in a room.
    */
-  static async signFor(body, keyStore) {
-    const room = RelayLink.room();
+  static async signFor(body, keyStore, room = RelayLink.room()) {
     if (!room) {
       return null;
     }
@@ -499,12 +526,12 @@ export class RelayLink {
     return { body: full, key: key.public_x, sig: Custody.toBase64Url(signature) };
   }
 
-  static async sendSigned(kind, body, keyStore) {
-    const signed = await RelayLink.signFor(body, keyStore);
+  static async sendSigned(kind, body, keyStore, room = RelayLink.room()) {
+    const signed = await RelayLink.signFor(body, keyStore, room);
     if (!signed) {
       return { ok: false, code: "no_room", reason: "This page isn't in a room." };
     }
-    return RelayLink.inRoom("PUT", `/${kind}`, { ...signed, ...(await RelayLink.extras()) });
+    return RelayLink.inRoom("PUT", `/${kind}`, { ...signed, ...(await RelayLink.extras(room)) }, room);
   }
 
   /**
@@ -529,11 +556,14 @@ export class RelayLink {
   static async takeOver(code, keyStore) {
     const room = RelayLink.room();
     const fresh = RelayLink.newCode();
-    const signed = await RelayLink.signFor({ site: globalThis.location?.origin, recovery_hash: await RelayLink.hashOf(RelayLink.plainCode(fresh)) }, keyStore);
+    if (!/^[A-HJ-NP-Z2-9]{12}$/.test(RelayLink.plainCode(code ?? ""))) {
+      return { ok: false, code: "bad_code", reason: "A recovery code is 12 letters and digits, like ABCD-EFGH-JK23." };
+    }
+    const signed = await RelayLink.signFor({ op: "recover", nonce: RelayLink.nonce(), site: globalThis.location?.origin, recovery_hash: await RelayLink.hashOf(RelayLink.plainCode(fresh)) }, keyStore, room);
     if (!signed) {
       return { ok: false, code: "no_room", reason: "This page isn't in a room." };
     }
-    const answer = await RelayLink.inRoom("POST", "/recover", { ...signed, code: String(code ?? "") });
+    const answer = await RelayLink.inRoom("POST", "/recover", { ...signed, code: String(code) }, room);
     if (answer.ok) {
       RelayLink.keepRecovery(room, fresh);
       return { ok: true, code: fresh };
@@ -551,15 +581,30 @@ export class RelayLink {
    */
   static async reissue(sites, keyStore) {
     const room = RelayLink.room();
-    const signed = await RelayLink.signFor({ site: globalThis.location?.origin, sites: sites }, keyStore);
+    const signed = await RelayLink.signFor({ op: "seats", nonce: RelayLink.nonce(), site: globalThis.location?.origin, sites: sites }, keyStore, room);
     if (!signed) {
       return { ok: false, code: "no_room", reason: "This page isn't in a room." };
     }
-    const answer = await RelayLink.inRoom("POST", "/seats", signed);
+    const answer = await RelayLink.inRoom("POST", "/seats", signed, room);
     if (answer.ok) {
-      RelayLink.keepSeats(room, { ...RelayLink.seats(room), ...answer.seats });
+      RelayLink.keepSeats(room, { ...RelayLink.seats(room), ...RelayLink.goodSeats(answer.seats) });
     }
     return answer;
+  }
+
+  /**
+   * A one-time value for a signed request, so the relay can refuse a copy of it.
+   */
+  static nonce() {
+    return Custody.toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(18)));
+  }
+
+  /**
+   * Only seat tokens of the shape a link carries, for known origins: a relay that sends
+   * anything else gets no say in the links this page draws.
+   */
+  static goodSeats(seats) {
+    return Object.fromEntries(Object.entries(seats && typeof seats === "object" ? seats : {}).filter(([origin, seat]) => /^https?:\/\/[^/]+$/.test(origin) && /^[A-Za-z0-9_-]{16,64}$/.test(String(seat))));
   }
 
   /**
@@ -632,7 +677,7 @@ export class RelayLink {
 
   static line() {
     const waiting = RelayLink.outbox().length;
-    const queued = waiting ? ` ${waiting} ${waiting === 1 ? "record waits" : "records wait"} on this phone and go to the room when the relay answers.` : "";
+    const queued = waiting ? ` ${waiting} ${waiting === 1 ? "record waits" : "records wait"} on this phone and go to the room when the relay answers.${RelayLink.outboxStored ? "" : " This browser won't store them, so keep this page open until they go."}` : "";
     const refused = RelayLink.refused.map((r) => ` The room didn't take ${r.what}: ${r.reason}.`).join("");
     return RelayLink.roomLine() + RelayLink.clockLine() + queued + refused;
   }

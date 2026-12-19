@@ -188,3 +188,75 @@ test("a phone whose clock is off the relay's is told", async () => {
   await RelayLink.runs(null);
   assert.match(RelayLink.line(), /This phone's clock is 5 min behind the relay's/);
 });
+
+test("a switch to another room while the outbox sends leaves the rest waiting for its own room", async () => {
+  const { relay, net, be } = await fresh();
+  const storage = be(KITCHEN);
+  const second = await RelayLink.open([SHELTER]);
+  const first = await RelayLink.open([SHELTER]);
+  const store = Custody.memoryKeyStore();
+  const donor = await Custody.deviceKey(store);
+  net.up = false;
+  for (const item_id of ["roast-veg", "chicken-rice", "bread"]) {
+    const got = await Kitchen.checkout({ item_id });
+    assert.equal(got.ok, true, got.reason);
+    await RelayLink.push(await Custody.append([got.slip], "offered", { to: SHELTER, kind: ["hot"], portions: 10 }, donor));
+  }
+  assert.equal(RelayLink.outbox().length, 3);
+  net.up = true;
+  // The page moves to the other room's link while the first record is on its way.
+  const fetch = RelayLink.fetch;
+  RelayLink.fetch = async (url, init) => {
+    const answer = await fetch(url, init);
+    if (init.method === "PUT" && RelayLink.room() === first.room) {
+      be(KITCHEN, `?room=${second.room}`, storage);
+    }
+    return answer;
+  };
+  await RelayLink.flush();
+  RelayLink.fetch = fetch;
+  const held = async (room) => (await relay.handle("GET", `/v1/rooms/${room}/chains`)).body.chains.length;
+  assert.equal(await held(first.room), 1, "the record on its way went to its own room");
+  assert.equal(await held(second.room), 0, "nothing of the first room went to the second");
+  assert.equal(RelayLink.outbox(first.room).length, 2, "the rest still wait for the first room");
+  assert.equal(RelayLink.outbox(second.room).length, 0);
+});
+
+test("the outbox holds at most 50, says what it dropped, and says when the browser won't store it", async () => {
+  const { be } = await fresh();
+  const storage = be(KITCHEN);
+  await RelayLink.open([SHELTER]);
+  for (let n = 0; n < 52; n++) {
+    RelayLink.queue({ kind: "marks", body: { site: KITCHEN, lot_key: `lot-${n}`, mark: "gone" } });
+  }
+  assert.equal(RelayLink.outbox().length, 50);
+  assert.equal(RelayLink.outbox()[0].body.lot_key, "lot-2", "the oldest went first");
+  assert.equal(RelayLink.refused.length, 2);
+  assert.match(RelayLink.refused[0].reason, /oldest was dropped/);
+  // The same mark again replaces the one waiting, as it would at the relay.
+  RelayLink.queue({ kind: "marks", body: { site: KITCHEN, lot_key: "lot-9", mark: "gone" } });
+  assert.equal(RelayLink.outbox().length, 50);
+  assert.equal(RelayLink.outboxStored, true);
+  storage.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  RelayLink.queue({ kind: "marks", body: { site: KITCHEN, lot_key: "lot-x", mark: "gone" } });
+  assert.equal(RelayLink.outboxStored, false);
+  assert.match(RelayLink.line(), /This browser won't store them, so keep this page open until they go/);
+});
+
+test("a recovery code typed wrong in shape is told so, before anything goes to the relay", async () => {
+  const { be } = await fresh();
+  be(KITCHEN);
+  const opened = await RelayLink.open([SHELTER]);
+  be(KITCHEN, `?room=${opened.room}`);
+  let asked = 0;
+  const fetch = RelayLink.fetch;
+  RelayLink.fetch = async (url, init) => (asked++, fetch(url, init));
+  for (const typed of ["", "ABCD-EFGH", "ABCD-EFGH-IJK1", "ABCD-EFGH-JK23-X"]) {
+    const answer = await RelayLink.takeOver(typed, Custody.memoryKeyStore());
+    assert.equal(answer.code, "bad_code", typed);
+    assert.match(answer.reason, /12 letters and digits/);
+  }
+  assert.equal(asked, 0);
+});
