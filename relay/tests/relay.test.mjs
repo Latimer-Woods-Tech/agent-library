@@ -248,3 +248,15 @@ test("a room opened with no sites can be read but signed in by nobody", async ()
   assert.equal((await relay.handle("PUT", `/v1/rooms/${opened.body.id}/chains/${id}`, JSON.stringify({ chain }))).body.code, "no_seat");
   assert.equal((await relay.handle("GET", `/v1/rooms/${opened.body.id}/chains`)).status, 200);
 });
+
+test("a room counts its seats' bytes, and gives a seat's back when it binds", async () => {
+  const { relay, room, call } = await fresh();
+  const opened = (await relay.store.get(`room/${room}`)).bytes;
+  assert.ok(opened > 0);
+  const { chain, id } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  assert.ok(!(await relay.store.get(`${room}/seat/${KITCHEN}`)), "the seat is used up");
+  const seat = JSON.stringify({ origin: KITCHEN, hash: "x".repeat(43) }).length;
+  const bound = JSON.stringify(await relay.store.get(`${room}/key/${KITCHEN}`)).length;
+  assert.equal((await relay.store.get(`room/${room}`)).bytes, opened - seat + bound + JSON.stringify(chain).length);
+});

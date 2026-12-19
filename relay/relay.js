@@ -180,6 +180,15 @@ export class Relay {
   }
 
   /**
+   * Delete a value kept in a room, and give its bytes back.
+   */
+  async drop(roomId, key, held) {
+    const room = await this.store.get(`room/${roomId}`);
+    await this.store.delete(key);
+    await this.store.put(`room/${roomId}`, { ...room, bytes: Math.max(0, (room.bytes ?? 0) - encoder.encode(JSON.stringify(held)).length) });
+  }
+
+  /**
    * Whether a request card holds only the fields a shelter's form sends: lists of ids and
    * whole numbers. There is nowhere to put a name, a phone number or a note.
    */
@@ -215,7 +224,7 @@ export class Relay {
     const seats = {};
     for (const site of new Set(sites)) {
       seats[site] = Custody.toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(18)));
-      await this.store.put(`${id}/seat/${site}`, { origin: site, hash: await Relay.seatHash(seats[site]) });
+      await this.keep(id, `${id}/seat/${site}`, { origin: site, hash: await Relay.seatHash(seats[site]) });
     }
     return { status: 201, body: { ok: true, ...room, seats: seats } };
   }
@@ -255,11 +264,13 @@ export class Relay {
       if (!invited || typeof seat !== "string" || (await Relay.seatHash(seat)) !== invited.hash) {
         return { status: 403, body: { ok: false, code: "no_seat", reason: `This device wasn't invited to sign for ${origin} in this room. Open that site from the room's link for it, or open a new room there.` } };
       }
-      await this.store.delete(`${roomId}/seat/${origin}`);
       const full = await this.keep(roomId, `${roomId}/key/${origin}`, { origin: origin, key: key, at: new Date(this.now()).toISOString() });
       if (full) {
         return full;
       }
+      // Used up once the key is bound. The Worker answers one request at a time, so two writes
+      // with the same seat can't both get here.
+      await this.drop(roomId, `${roomId}/seat/${origin}`, invited);
       return null;
     }
     if (bound.key !== key) {
