@@ -13,6 +13,12 @@ import { Relay } from "./relay.js";
 const RULES = {
   // Writes per minute from one address.
   writes_per_minute: 100,
+  // Reads per minute from one address: a read checks every signature in what it lists.
+  reads_per_minute: 600,
+  // New rooms per hour from one address.
+  rooms_per_hour: 5,
+  // Addresses tracked at once. Past this the relay answers "busy" rather than forget counts.
+  max_addresses: 20000,
   // How often ended rooms are deleted.
   sweep_ms: 86400000,
 };
@@ -55,15 +61,20 @@ export class RelayRooms {
     this.ctx = ctx;
     this.relay = new Relay(new DurableRelayStore(ctx.storage), { issuers: JSON.parse(env.RELAY_ISSUERS || "{}") });
     this.queue = Promise.resolve();
-    this.writes = new Map();
+    this.counts = new Map();
   }
 
   async fetch(request) {
     if (request.method === "OPTIONS") {
       return answer(204, null);
     }
-    if (request.method !== "GET" && this.tooMany(request.headers.get("cf-connecting-ip") ?? "")) {
-      return answer(429, { ok: false, code: "slow_down", reason: "Too many writes from this address; try again in a minute." });
+    const address = request.headers.get("cf-connecting-ip") ?? "";
+    const opening = request.method === "POST" && new URL(request.url).pathname === "/v1/rooms";
+    const limits = request.method === "GET" ? [["read", 60000, RULES.reads_per_minute]] : [["write", 60000, RULES.writes_per_minute], ...(opening ? [["room", 3600000, RULES.rooms_per_hour]] : [])];
+    for (const [kind, windowMs, limit] of limits) {
+      if (this.tooMany(`${kind}|${address}`, windowMs, limit)) {
+        return answer(429, { ok: false, code: "slow_down", reason: "Too many requests from this address; try again later." });
+      }
     }
     const text = await request.text();
     if (text.length > Relay.RULES.max_body_bytes) {
@@ -79,22 +90,30 @@ export class RelayRooms {
       }
       return answer(status, body);
     } catch (error) {
-      return answer(500, { ok: false, code: "relay_error", reason: String(error?.message ?? error) });
+      console.error("relay error", error);
+      return answer(500, { ok: false, code: "relay_error", reason: "The relay couldn't answer; try again." });
     }
   }
 
   /**
-   * Count a write from an address; true when it is over the minute's limit.
+   * Count a request against a limit; true when it is over the limit for its window. When too
+   * many addresses are tracked, old windows are dropped, and if that isn't enough the request
+   * is refused: counts are never reset to let a burst through.
    */
-  tooMany(address) {
-    const minute = Math.floor(Date.now() / 60000);
-    const seen = this.writes.get(address);
-    const count = seen?.minute === minute ? seen.count + 1 : 1;
-    if (this.writes.size > 10000) {
-      this.writes.clear();
+  tooMany(name, windowMs, limit) {
+    const window = Math.floor(Date.now() / windowMs);
+    const seen = this.counts.get(name);
+    if (!seen && this.counts.size >= RULES.max_addresses) {
+      for (const [key, value] of this.counts) {
+        if (value.window !== Math.floor(Date.now() / value.windowMs)) this.counts.delete(key);
+      }
+      if (this.counts.size >= RULES.max_addresses) {
+        return true;
+      }
     }
-    this.writes.set(address, { minute: minute, count: count });
-    return count > RULES.writes_per_minute;
+    const count = seen?.window === window ? seen.count + 1 : 1;
+    this.counts.set(name, { window: window, windowMs: windowMs, count: count });
+    return count > limit;
   }
 
   /**

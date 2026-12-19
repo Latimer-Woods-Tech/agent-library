@@ -264,12 +264,13 @@ export class RelayLink {
    * A line for the page: where its records go.
    */
   static line() {
+    const kept = `The relay at ${new URL(RULES.base).host} keeps the room's signed records (lots, times, request cards and device keys, never names) and deletes them when the room ends after 7 days.`;
     if (RelayLink.status === "shared") {
-      return `Room ${RelayLink.room()}: kitchen, shelter and driver phones in this room see the same runs.`;
+      return `Room ${RelayLink.room()}: kitchen, shelter and driver phones in this room see the same runs. ${kept}`;
     }
     if (RelayLink.status === "offline") {
       return `Room ${RelayLink.room()}: the relay isn't answering, so this page works on this browser alone for now.`;
     }
-    return "No room: this page works on this browser alone. Open a room to share runs with other phones.";
+    return `No room: this page works on this browser alone. Open a room to share runs with other phones. ${kept}`;
   }
 }

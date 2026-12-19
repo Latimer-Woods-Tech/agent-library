@@ -39,6 +39,9 @@ const RULES = {
   // Neighbour exchanges (protocol/exchange.js), and offers on each post.
   max_exchanges: 500,
   max_offers: 50,
+  // The whole relay: rooms open at once, and the bytes one room may hold.
+  max_open_rooms: 300,
+  max_room_bytes: 2 * 1024 * 1024,
 };
 // --- END RELAY RULES -------------------------------------------------------------------
 
@@ -158,12 +161,45 @@ export class Relay {
   }
 
   /**
+   * Write a record into a room, keeping count of the room's bytes.
+   *
+   * :return: A promise of null when written, or a 413 answer when the room would be over
+   *     max_room_bytes.
+   */
+  async keep(roomId, key, value) {
+    const room = await this.store.get(`room/${roomId}`);
+    const held = await this.store.get(key);
+    const bytes = (room.bytes ?? 0) + encoder.encode(JSON.stringify(value)).length - (held ? encoder.encode(JSON.stringify(held)).length : 0);
+    if (bytes > RULES.max_room_bytes) {
+      return { status: 413, body: { ok: false, code: "room_full", reason: "This room holds as much as it can." } };
+    }
+    await this.store.put(key, value);
+    await this.store.put(`room/${roomId}`, { ...room, bytes: bytes });
+    return null;
+  }
+
+  /**
+   * Whether a request card holds only the fields a shelter's form sends: lists of ids and
+   * whole numbers. There is nowhere to put a name, a phone number or a note.
+   */
+  static cardOk(card) {
+    const ids = (list) => Array.isArray(list) && list.length <= 20 && list.every((value) => typeof value === "string" && /^[a-z0-9_-]{1,40}$/.test(value));
+    const whole = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+    const fields = { takes: ids, diet: ids, avoid: ids, portions: (value) => whole(value, 10000), min_minutes_left: (value) => whole(value, 1440) };
+    return !!card && typeof card === "object" && !Array.isArray(card) && Object.entries(card).every(([name, value]) => Object.hasOwn(fields, name) && fields[name](value));
+  }
+
+  /**
    * Open a new room with a random id.
    */
   async openRoom() {
+    const open = (await this.store.list("room/")).filter((room) => Date.parse(room.expires_at) > this.now());
+    if (open.length >= RULES.max_open_rooms) {
+      return { status: 429, body: { ok: false, code: "relay_busy", reason: "The relay holds as many rooms as it can; try again later." } };
+    }
     const bytes = globalThis.crypto.getRandomValues(new Uint8Array(10));
     const id = Array.from(bytes, (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
-    const room = { id: id, opened_at: new Date(this.now()).toISOString(), expires_at: new Date(this.now() + RULES.room_days * 86400000).toISOString() };
+    const room = { id: id, opened_at: new Date(this.now()).toISOString(), expires_at: new Date(this.now() + RULES.room_days * 86400000).toISOString(), bytes: 0 };
     await this.store.put(`room/${id}`, room);
     return { status: 201, body: { ok: true, ...room } };
   }
@@ -198,7 +234,10 @@ export class Relay {
     }
     const bound = await this.store.get(`${roomId}/key/${origin}`);
     if (!bound) {
-      await this.store.put(`${roomId}/key/${origin}`, { origin: origin, key: key, at: new Date(this.now()).toISOString() });
+      const full = await this.keep(roomId, `${roomId}/key/${origin}`, { origin: origin, key: key, at: new Date(this.now()).toISOString() });
+      if (full) {
+        return full;
+      }
       return null;
     }
     if (bound.key !== key) {
@@ -256,7 +295,7 @@ export class Relay {
       return fail(400, "wrong_id", "A run's id is the hash of its ticket.");
     }
     const ticket = chain[0];
-    const meta = this.issuers[ticket.issuer_origin];
+    const meta = Object.hasOwn(this.issuers, ticket.issuer_origin) ? this.issuers[ticket.issuer_origin] : undefined;
     if (!meta) {
       return fail(403, "unknown_issuer", `This relay carries tickets from its listed kitchens only, not ${ticket.issuer_origin}.`);
     }
@@ -292,7 +331,10 @@ export class Relay {
         return refused;
       }
     }
-    await this.store.put(`${roomId}/chain/${id}`, chain);
+    const full = await this.keep(roomId, `${roomId}/chain/${id}`, chain);
+    if (full) {
+      return full;
+    }
     return { status: held ? 200 : 201, body: { ok: true, ...(await this.describe(chain)) } };
   }
 
@@ -345,7 +387,10 @@ export class Relay {
         return fail(409, "conflict", "This exchange moved on without this phone: here is the record that holds.", { chain: held });
       }
     }
-    await this.store.put(`${roomId}/exchange/${id}`, chain);
+    const full = await this.keep(roomId, `${roomId}/exchange/${id}`, chain);
+    if (full) {
+      return full;
+    }
     return { status: held ? 200 : 201, body: { ok: true, ...(await this.describeExchange(chain)) } };
   }
 
@@ -371,7 +416,10 @@ export class Relay {
     if (!(await this.store.get(key)) && (await this.store.list(`${roomId}/offer/${postId}|`)).length >= RULES.max_offers) {
       return fail(429, "full", `A post takes at most ${RULES.max_offers} offers.`);
     }
-    await this.store.put(key, note);
+    const full = await this.keep(roomId, key, note);
+    if (full) {
+      return full;
+    }
     return { status: 201, body: { ok: true } };
   }
 
@@ -418,7 +466,7 @@ export class Relay {
     let origin;
     let limit;
     if (kind === "card") {
-      if (!ORIGIN.test(body.to ?? "") || !(Date.parse(body.until) > this.now()) || !body.card || typeof body.card !== "object") {
+      if (!ORIGIN.test(body.to ?? "") || !(Date.parse(body.until) > this.now()) || !Relay.cardOk(body.card)) {
         return fail(400, "bad_card", "A card names the donor (to), its fields (card) and an until time still ahead.");
       }
       origin = body.from;
@@ -443,7 +491,10 @@ export class Relay {
     if (held && Date.parse(held.body.at) > at) {
       return fail(409, "stale", "A newer record from this site is already held.");
     }
-    await this.store.put(key, { body: body, key: envelope.key, sig: envelope.sig });
+    const full = await this.keep(roomId, key, { body: body, key: envelope.key, sig: envelope.sig });
+    if (full) {
+      return full;
+    }
     return { status: held ? 200 : 201, body: { ok: true } };
   }
 

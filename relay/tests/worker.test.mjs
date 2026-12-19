@@ -59,13 +59,38 @@ test("opens a room, answers through relay.js, and sets the sweep alarm", async (
   assert.equal((await call(rooms, "OPTIONS", "/v1/rooms")).status, 204);
 });
 
-test("refuses too many writes from one address, and too big a record", async () => {
+test("refuses too many writes, reads or new rooms from one address, and too big a record", async () => {
   const { rooms } = fresh();
-  for (let i = 0; i < 100; i += 1) await call(rooms, "POST", "/v1/rooms");
-  assert.equal((await call(rooms, "POST", "/v1/rooms")).status, 429);
+  for (let i = 0; i < 5; i += 1) assert.equal((await call(rooms, "POST", "/v1/rooms")).status, 201);
+  assert.equal((await call(rooms, "POST", "/v1/rooms")).status, 429, "five new rooms an hour from one address");
   assert.equal((await call(rooms, "POST", "/v1/rooms", undefined, "192.0.2.2")).status, 201);
   const { id } = await (await call(rooms, "POST", "/v1/rooms", undefined, "192.0.2.3")).json();
   assert.equal((await call(rooms, "PUT", `/v1/rooms/${id}/cards`, "x".repeat(70000), "192.0.2.3")).status, 413);
+  for (let i = 0; i < 98; i += 1) await call(rooms, "PUT", `/v1/rooms/${id}/cards`, "{}", "192.0.2.3");
+  assert.equal((await call(rooms, "PUT", `/v1/rooms/${id}/cards`, "{}", "192.0.2.3")).status, 429, "100 writes a minute");
+  for (let i = 0; i < 600; i += 1) await call(rooms, "GET", `/v1/rooms/${id}`, undefined, "192.0.2.4");
+  assert.equal((await call(rooms, "GET", `/v1/rooms/${id}`, undefined, "192.0.2.4")).status, 429, "600 reads a minute");
+  assert.equal((await call(rooms, "GET", `/v1/rooms/${id}`, undefined, "192.0.2.5")).status, 200);
+});
+
+test("past the addresses it can track, the relay says busy instead of forgetting counts", async () => {
+  const { rooms } = fresh();
+  for (let i = 0; i < 20000; i += 1) rooms.counts.set(`read|198.51.100.${i}`, { window: Math.floor(Date.now() / 60000), windowMs: 60000, count: 1 });
+  assert.equal((await call(rooms, "GET", "/v1/rooms/nosuchroom", undefined, "203.0.113.9")).status, 429);
+  assert.equal(rooms.counts.size, 20000, "no count was dropped");
+});
+
+test("an error inside the relay answers 500 with a fixed message, not the error's text", async () => {
+  const { rooms } = fresh();
+  rooms.relay.handle = async () => {
+    throw new Error("internal detail /srv/secret");
+  };
+  const quiet = console.error;
+  console.error = () => {};
+  const answer = await call(rooms, "GET", "/v1/rooms/nosuchroom");
+  console.error = quiet;
+  assert.equal(answer.status, 500);
+  assert.doesNotMatch(await answer.text(), /internal detail|secret/);
 });
 
 test("the alarm deletes ended rooms with what is in them and keeps open ones", async () => {

@@ -155,3 +155,44 @@ test("a room ends after a week, and the relay keeps no record that isn't signed"
   clock += 7 * 86400000 + 1;
   assert.equal((await call("GET", "")).body.code, "no_room");
 });
+
+test("the relay holds at most so many rooms, and a room at most so many bytes", async () => {
+  const { relay, call } = await fresh();
+  const max = Relay.RULES.max_open_rooms;
+  Relay.RULES.max_open_rooms = 3;
+  try {
+    assert.equal((await relay.handle("POST", "/v1/rooms")).status, 201);
+    assert.equal((await relay.handle("POST", "/v1/rooms")).status, 201);
+    assert.equal((await relay.handle("POST", "/v1/rooms")).body.code, "relay_busy");
+    clock += 8 * 86400000;
+    assert.equal((await relay.handle("POST", "/v1/rooms")).status, 201, "ended rooms don't count");
+  } finally {
+    Relay.RULES.max_open_rooms = max;
+  }
+  clock = START;
+  const bytes = Relay.RULES.max_room_bytes;
+  const { chain, id } = await offered();
+  Relay.RULES.max_room_bytes = 300;
+  try {
+    assert.equal((await call("PUT", `/chains/${id}`, { chain })).body.code, "room_full");
+  } finally {
+    Relay.RULES.max_room_bytes = bytes;
+  }
+  assert.equal((await call("PUT", `/chains/${id}`, { chain })).status, 201);
+});
+
+test("a request card holds only the form's fields: no free text, and no inherited issuer", async () => {
+  const { call } = await fresh();
+  const room = (await call("GET", "")).body.room;
+  const phone = await Custody.newDeviceKey();
+  const until = new Date(clock + 3600000).toISOString();
+  const send = async (card) => (await call("PUT", "/cards", await Relay.sign({ room, from: SHELTER, to: KITCHEN, at: new Date(clock).toISOString(), until, card }, phone))).body.code;
+  for (const card of [{ takes: ["hot"], note: "call Ana" }, { takes: ["Call Ana on 555-0100"] }, { takes: "hot" }, { portions: 2.5 }, { portions: -1 }, ["hot"]]) {
+    assert.equal(await send(card), "bad_card", JSON.stringify(card));
+  }
+  assert.equal(await send({ takes: ["hot", "shelf-stable"], diet: ["vegan"], avoid: ["tree_nuts"], portions: 30, min_minutes_left: 60 }), undefined);
+  const { chain } = await offered();
+  const odd = structuredClone(chain);
+  odd[0].issuer_origin = "constructor";
+  assert.equal((await call("PUT", `/chains/${await Custody.hash(odd[0])}`, { chain: odd })).body.code, "unknown_issuer");
+});
