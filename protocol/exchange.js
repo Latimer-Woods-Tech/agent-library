@@ -53,7 +53,9 @@ const PROFILES = {
   lend: {
     accept_by: "poster",
     lapse_minutes: 24 * 60,
-    post: { item: { one: ["tool", "kitchen", "outdoor", "kids", "books", "other"] }, days: { int: [1, 30] }, text_hash: { hash: true } },
+    // item_id: the hash of the owner's item record (Exchange.item), so every loan of one thing
+    // adds to that thing's care log.
+    post: { item: { one: ["tool", "kitchen", "outdoor", "kids", "books", "other"] }, days: { int: [1, 30] }, text_hash: { hash: true }, item_id: { hash: true } },
     events: {
       accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true }, spot: { id: true } } },
       handed_over: { by: "taker", after: ["accepted"], data: {} },
@@ -174,6 +176,70 @@ export class Exchange {
   static async post(profile, fields, until, key) {
     const body = { v: RULES.version, profile: profile, at: new Date(Custody.now()).toISOString(), until: until, fields: fields, key: key.public_x };
     return [await Exchange.signed(body, key)];
+  }
+
+  /**
+   * An item record: a thing the owner lends again and again. Each loan's post names its hash
+   * as item_id, and careLog() reads the loans back as the item's care log.
+   *
+   * :param item: The lend profile's item kind.
+   * :param textHash: The hash of the owner's description, kept on the owner's phone.
+   * :param key: The owner's device key.
+   * :return: A promise of the signed record.
+   */
+  static async item(item, textHash, key) {
+    return Exchange.signed({ v: RULES.version, item: item, text_hash: textHash, at: new Date(Custody.now()).toISOString(), key: key.public_x }, key);
+  }
+
+  /**
+   * An item's care log from its loans: how often it went out and how it came back, by month.
+   * Only loans that verify, were posted by the item's owner and name this item count. Each
+   * hand-over is signed by the borrower and each return by the owner.
+   *
+   * :param record: The item record.
+   * :param chains: Loan chains (others are skipped).
+   * :param options: nowMs.
+   * :return: A promise of {ok: true, item, since, loans, out, returned: {condition: count},
+   *     last, months: {YYYY-MM: loans}} or {ok: false, code, reason}. A care tag prints these
+   *     counts and months: no borrower, no dates.
+   */
+  static async careLog(record, chains, options = {}) {
+    if (!record || record.v !== RULES.version || !PROFILES.lend.post.item.one.includes(record.item) || !Custody.isKey(record.key) || !(await Exchange.signatureOk(record))) {
+      return { ok: false, code: "bad_item", reason: "That isn't an item record signed by its owner." };
+    }
+    const id = await Custody.hash(record);
+    const returned = Object.fromEntries(PROFILES.lend.events.returned.data.condition.one.map((condition) => [condition, 0]));
+    const months = {};
+    const seen = new Set();
+    let loans = 0;
+    let out = 0;
+    let last = null;
+    for (const chain of chains) {
+      const loanId = await Custody.hash(chain[0]);
+      if (seen.has(loanId)) {
+        continue;
+      }
+      seen.add(loanId);
+      const verified = await Exchange.verify(chain, options);
+      if (!verified.ok || verified.profile !== "lend" || chain[0].fields.item_id !== id || verified.poster_key !== record.key) {
+        continue;
+      }
+      const handed = chain.find((link) => link.event === "handed_over");
+      if (!handed) {
+        continue;
+      }
+      loans += 1;
+      const month = handed.at.slice(0, 7);
+      months[month] = (months[month] ?? 0) + 1;
+      last = !last || month > last ? month : last;
+      const back = chain.find((link) => link.event === "returned");
+      if (back) {
+        returned[back.data.condition] += 1;
+      } else {
+        out += 1;
+      }
+    }
+    return { ok: true, item: record.item, since: record.at.slice(0, 7), loans: loans, out: out, returned: returned, last: last, months: months };
   }
 
   /**

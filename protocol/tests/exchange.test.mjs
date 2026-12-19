@@ -113,3 +113,34 @@ test("a changed field, a dropped step or a post open too long doesn't verify", a
   assert.equal((await Exchange.verify(await Exchange.post("lend", { item: "books" }, new Date(clock + 31 * 86400000).toISOString(), poster))).code, "bad_time");
   await assert.rejects(Exchange.append(chain, "picked_up", {}, taker), /isn't a step/);
 });
+
+test("care log: one item across loans, counted from signed hand-overs and returns", async () => {
+  clock = START;
+  const { poster: owner, taker: ana, stranger: ben } = await people();
+  const drill = await Exchange.item("tool", HASH, owner);
+  const itemId = await Custody.hash(drill);
+  const loan = async (borrower, condition, fields = {}) => {
+    let chain = await Exchange.post("lend", { item: "tool", days: 2, item_id: itemId, ...fields }, until(), owner);
+    chain = await Exchange.append(chain, "accepted", { taker_key: borrower.public_x }, owner);
+    chain = await Exchange.append(chain, "handed_over", {}, borrower);
+    later(2 * 1440);
+    return condition ? Exchange.append(chain, "returned", { condition }, owner) : chain;
+  };
+  const first = await loan(ana, "as_lent");
+  later(30 * 1440);
+  const second = await loan(ben, "worn");
+  const third = await loan(ana, null);
+  const notMine = await Exchange.post("lend", { item: "tool", days: 2, item_id: itemId }, until(), ben);
+  const forged = structuredClone(second);
+  forged[forged.length - 1].data.condition = "as_lent";
+  const log = await Exchange.careLog(drill, [first, second, second, third, notMine, forged]);
+  assert.equal(log.ok, true, log.reason);
+  assert.equal(log.loans, 3, "a repeated, forged or someone else's loan isn't counted");
+  assert.equal(log.out, 1);
+  assert.deepEqual(log.returned, { as_lent: 1, worn: 1, damaged: 0, not_returned: 0 });
+  assert.deepEqual(log.months, { "2026-12": 1, "2027-01": 2 });
+  assert.equal(log.since, "2026-12");
+  assert.equal(JSON.stringify(log).includes(ana.public_x), false, "the care log names no borrower");
+  const changed = { ...drill, item: "books" };
+  assert.equal((await Exchange.careLog(changed, [first])).code, "bad_item");
+});
