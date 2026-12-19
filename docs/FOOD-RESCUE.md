@@ -7,7 +7,7 @@ This demo does it with two fictional sites on the same signed-slip protocol as t
 | Site | Works for | What it does |
 | --- | --- | --- |
 | Juniper Row Kitchen (`sites/kitchen`) | The restaurant | Lists tonight's surplus lots. Releases one only in its own window, after the person claiming it confirms, as a signed **pickup ticket**. |
-| Harbor Lane Shelter (`sites/shelter`) | The shelter | Asks the kitchen what it has, claims lots, checks each ticket against the kitchen's published key and its own intake rules, and expects the delivery. A box on the page checks the ticket a driver shows at the door. |
+| Harbor Lane Shelter (`sites/shelter`) | The shelter | Asks the kitchen what it has, claims lots, checks each ticket against the kitchen's published key and its own rules for what it takes, and expects the delivery. A box on the page checks the ticket a driver shows at the door. |
 
 Both are fictional. No real food, restaurant or shelter is involved.
 
@@ -73,12 +73,31 @@ Food turns up during the night, and some of it never does. Each donor's lots arr
 | All of it is lost | The driver records "lost". The run ends and the receiver knows before anyone waits. |
 | The receiver is full or closed | The driver reroutes to another listed receiver, with a fixed reason. The new receiver checks the whole record. |
 
+## Rooms: phones that never met, with no dispatcher
+A kitchen tablet, a shelter phone and a volunteer's phone usually share no app and no account. A **room** lets them see the same runs without pasting records: one link (`?room=...`) opened on each device. The relay at relay.altruist.work (`relay/`, a Cloudflare Worker with one SQLite Durable Object that handles requests one at a time) keeps the room's signed records. It can't change them.
+
+- **It stores and forwards, and can't forge.** Every record is signed by the device that made it. Every page checks each record it reads again with `custody.js`, so a relay that lies can hold a record back but can't change one.
+- **The relay decides one thing: which phone was first.** The first phone to accept a run holds it. A second phone is told so and signs nothing. A run accepted but not picked up within 30 minutes lapses, and another driver can take it.
+- **A site's first key holds.** Inside a room, the first device key to sign for a site's origin is bound to it, and no other key signs for that site in that room. A real deployment would pin the keys instead of trusting the first use.
+- **The driver can be told of new runs** while the driver page is open: a notification where the phone allows one, a buzz, a tone and the tab's title. There is no push server. With the page closed, nothing tells the driver, and the page says so.
+- **What the relay keeps:** chains, standing-request cards, and the donor's gone/collected marks. These hold lots, times, fixed reasons, counts and device keys, never names, phone numbers or places. Cards end at their `until` time, and everything else ends with the room after 7 days.
+- **Limits:**
+  - 5 new rooms an hour per address, 100 writes and 600 reads a minute per address;
+  - 300 open rooms;
+  - 2 MB per room.
+- **With no room, or with the relay down,** each page works on its own browser and says so. The record can travel by copy and paste or any other channel, and the door checks it the same way.
+
+## Phones whose browser can't sign Ed25519
+Chrome before 137, and older Android WebViews, refuse Ed25519 in WebCrypto. On those phones the pages sign with the vendored `@noble/ed25519` 3.2.0 (MIT, unmodified, `sites/*/noble-ed25519.js`). The signatures are the same bytes, so records from both kinds of phone check against each other.
+
+The cost: on such a phone the private key is kept as bytes in the browser's IndexedDB, where a native key can't be exported. The page says so under the room bar.
+
 ## What each site keeps
 - **No names and no places.** Records hold device keys, times, fixed reasons and readings. The driver's page has no location.
 - **A standing request is shared with that donor.** Its kinds, diet tags, allergens to avoid and portions sit in the donor's browser storage until the card's `until` time. They describe the organization's needs, never a person. A small receiver that would rather not say "avoid celery" to a kitchen can leave the allergen off and check each lot's `contains` list itself.
 
 ## What this does not do
-- **A ticket a receiver claims for itself is not exclusive.** With no server, two coordinators could each claim the same lot in the same window and both hold valid tickets, and anyone can copy one from the published slips. So the door doesn't hand over a self-claimed ticket unless the person there knows the receiver, and then only once. An offer the kitchen makes from its own page, on a standing request, needs no such judgment (see the fraud table above).
+- **A ticket a receiver claims for itself is not exclusive.** Outside a room's first-acceptance rule, two coordinators could each claim the same lot in the same window and both hold valid tickets, and anyone can copy one from the published slips. So the door doesn't hand over a self-claimed ticket unless the person there knows the receiver, and then only once. An offer the kitchen makes from its own page, on a standing request, needs no such judgment (see the fraud table above).
 - **A ticket can't be cancelled** once issued, for the same reason. Releasing it on the kitchen's page only removes it from that browser.
 - **Tickets are signed ahead of time,** one per lot per 30-minute window, because a static site cannot hold a secret key. A real kitchen would sign at release time. See [SLIPS.md](SLIPS.md).
 - **Safe times are the kitchen's own rule,** not food-safety advice. A real deployment follows its local health code.
