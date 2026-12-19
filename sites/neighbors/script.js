@@ -83,7 +83,7 @@ export class App {
       globalThis.history?.replaceState(null, "", globalThis.location.pathname + globalThis.location.search);
     }
     document.getElementById("room-open")?.addEventListener("click", async () => {
-      const opened = await RelayLink.open([]);
+      const opened = await RelayLink.open([], await Board.me());
       if (opened.ok) {
         const url = new URL(globalThis.location.href);
         url.searchParams.set("room", opened.room);

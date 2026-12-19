@@ -271,10 +271,15 @@ export class Relay {
    * nobody invited can't take a kitchen's place by signing for it first. Only the opener gets
    * the tokens, to hand out in each site's join link; the relay keeps their hashes.
    *
-   * @param body: {sites: [origin, ...]}, or nothing for a room nobody signs in yet.
+   * @param body: {sites: [origin, ...], steward?: device key}, or nothing for a room nobody
+   *     signs in yet. A steward named here is the only one who may make a new room key, so
+   *     nobody else can claim the room by sending one first.
    */
   async openRoom(body) {
     const sites = body?.sites ?? [];
+    if (body?.steward !== undefined && !Custody.isKey(body.steward)) {
+      return { status: 400, body: { ok: false, code: "bad_steward", reason: "A steward is a device's public key." } };
+    }
     if (!Array.isArray(sites) || sites.length > RULES.max_seats || !sites.every((site) => typeof site === "string" && ORIGIN.test(site))) {
       return { status: 400, body: { ok: false, code: "bad_sites", reason: `Send {sites: [origin, ...]}, at most ${RULES.max_seats} origins like https://shelter.example.` } };
     }
@@ -288,6 +293,9 @@ export class Relay {
     await this.store.put(`room/${id}`, room);
     const seats = await this.seat(id, [...new Set(sites)]);
     await this.keep(id, `${id}/invited`, { sites: Object.keys(seats) });
+    if (body?.steward) {
+      await this.keep(id, `${id}/steward`, { key: body.steward });
+    }
     return { status: 201, body: { ok: true, ...room, seats: seats } };
   }
 
@@ -610,8 +618,8 @@ export class Relay {
   }
 
   /**
-   * Store a new room key, sealed to the members the steward chose. The first one's signer is
-   * the room's steward from then on, and each one is the next epoch. (Phones also check the
+   * Store a new room key, sealed to the members the steward chose. The steward is the one
+   * named when the room opened, or else the first one's signer; each one is the next epoch. (Phones also check the
    * signer against the steward in their room link: the relay isn't trusted for that.)
    */
   async putRoomKey(roomId, note) {
@@ -623,7 +631,8 @@ export class Relay {
       return fail(400, "bad_time", "A note's time is the time it was signed.");
     }
     const held = (await this.store.list(`${roomId}/roomkey|`)).sort((a, b) => a.epoch - b.epoch);
-    if (held.length && held[0].key !== note.key) {
+    const steward = (await this.store.get(`${roomId}/steward`))?.key ?? held[0]?.key;
+    if (steward && steward !== note.key) {
       return fail(403, "not_steward", "Only the room's steward makes a new room key.");
     }
     if (note.epoch !== held.length + 1 || held.length >= RULES.max_room_keys) {

@@ -179,6 +179,13 @@ test("members, talk and room keys: the relay checks who may write, and holds not
   assert.equal((await call("PUT", "/room-keys", await Exchange.roomKey(room, 2, roomKey, cards, deeM, dee))).body.code, "not_steward", "the first key's signer is the steward");
   assert.equal((await call("GET", "/room-keys")).body.keys.length, 1);
 
+  // A room opened with its steward named: a stranger's key, even sent first, isn't the steward's.
+  const named = (await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [], steward: poster.public_x }))).body.id;
+  const inNamed = async (body) => relay.handle("PUT", `/v1/rooms/${named}/room-keys`, JSON.stringify(body));
+  assert.equal((await inNamed(await Exchange.roomKey(named, 1, roomKey, cards, deeM, dee))).body.code, "not_steward", "dee came first but isn't the steward");
+  assert.equal((await inNamed(await Exchange.roomKey(named, 1, roomKey, cards, posterM, poster))).status, 201);
+  assert.equal((await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [], steward: "not a key" }))).body.code, "bad_steward");
+
   const held = JSON.stringify([...store.values]);
   assert.ok(!held.includes("Gate code") && !held.includes("Thanks!"), "the relay never holds a message it can read");
 });

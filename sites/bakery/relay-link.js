@@ -257,11 +257,12 @@ export class RelayLink {
    * Open a new room and join it, with a seat for this site and each of the others.
    *
    * :param sites: The other sites' origins.
+   * :param steward: This device's key, when it alone may make the room's new room keys.
    * :return: A promise of {ok: true, room, expires_at} or {ok: false, reason}.
    */
-  static async open(sites = []) {
+  static async open(sites = [], steward = null) {
     const here = globalThis.location?.origin;
-    const answer = await RelayLink.call("POST", "/v1/rooms", { sites: [...new Set([here, ...sites].filter(Boolean))] });
+    const answer = await RelayLink.call("POST", "/v1/rooms", { sites: [...new Set([here, ...sites].filter(Boolean))], ...(steward ? { steward: steward } : {}) });
     if (answer.ok) {
       RelayLink.keep(answer.id);
       RelayLink.keepSeats(answer.id, RelayLink.goodSeats(answer.seats));

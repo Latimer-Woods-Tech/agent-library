@@ -64,7 +64,7 @@ async function fresh() {
   };
   const room = async (...phones) => {
     be(phones[0]);
-    const opened = await RelayLink.open([]);
+    const opened = await RelayLink.open([], await Board.me());
     assert.equal(opened.ok, true, opened.reason);
     // The room link, key and all, as the page shares it.
     const hash = await Board.newRoomKey(opened.room);
