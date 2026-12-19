@@ -192,6 +192,25 @@ export class Board {
   }
 
   /**
+   * What in a post's words looks like a way to find or reach someone, or null. Contact details
+   * wait for the private message after a pick, so the whole room never sees them. This only
+   * catches the plain cases; the confirm box still shows the words before they're sent.
+   */
+  static contactIn(text) {
+    if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(text)) {
+      return "an email address";
+    }
+    if (/(?:\d[\s().-]*){7,}/.test(text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, " "))) {
+      return "a phone number";
+    }
+    // A number, a capitalised name, a kind of street: "12 Juniper Row", not "2 hours either way".
+    if (/\b\d{1,5}[A-Za-z]?\s+(?:[A-Z][A-Za-z'-]*\s+){1,3}(?:[Ss]treet|St|[Aa]venue|Ave|[Rr]oad|Rd|[Ll]ane|Ln|[Dd]rive|Dr|[Ww]ay|[Cc]ourt|Ct|[Rr]ow|[Pp]lace|Pl|[Bb]oulevard|Blvd|[Tt]errace|[Cc]lose)\b/.test(text)) {
+      return "a street address";
+    }
+    return null;
+  }
+
+  /**
    * Check a post before it is signed: a known kind, every field on its list and given, the
    * words short, the days in range.
    *
@@ -206,6 +225,10 @@ export class Board {
     }
     if (typeof text !== "string" || text.length > RULES.text_max) {
       return refuse("bad_text", `A post's words are at most ${RULES.text_max} characters. They go sealed to the room.`);
+    }
+    const contact = Board.contactIn(text);
+    if (contact) {
+      return refuse("contact_in_words", `The post's words look like they hold ${contact}. Everyone in the room reads them, so leave it out: once you pick someone, send it in a private message only your two phones can read.`);
     }
     for (const field of Board.postFields(profile)) {
       if (field.required && !(field.name in (fields ?? {}))) {

@@ -196,11 +196,15 @@ test("posts are checked before they are signed, and their words never reach the 
   assert.equal((await Board.post("ride", { purpose: "work", seats: 2, cost_share: true, fare: 10 }, "", 2)).code, "bad_field", "a ride has no fare");
   assert.equal((await Board.post("childcare", {}, "", 2)).code, "bad_kind");
   assert.equal((await Board.post("help", { task: "yard" }, "", 31)).code, "bad_days");
-  const words = "Leaves in the yard at 12 Example Lane, call 555-0100";
+  // The whole room reads a post's words: contact details wait for the private message.
+  assert.equal((await Board.post("help", { task: "yard" }, "Leaves in the yard at 12 Example Lane", 2)).code, "contact_in_words");
+  assert.equal((await Board.post("help", { task: "yard" }, "Leaves in the yard, call 555 010 0100", 2)).code, "contact_in_words");
+  assert.equal((await Board.post("help", { task: "yard" }, "Leaves in the yard, mail ana@example.org", 2)).code, "contact_in_words");
+  const words = "Leaves in the yard by the old shed, 2 hours either way";
   const posted = await Board.post("help", { task: "yard" }, words, 2);
-  assert.equal(posted.ok, true);
+  assert.equal(posted.ok, true, posted.reason);
   assert.equal(posted.exchange.text, words, "the poster's phone keeps the words");
-  assert.ok(!JSON.stringify([...store.values.entries()]).includes("Example Lane"), "the relay holds only the hash and the sealed note");
+  assert.ok(!JSON.stringify([...store.values.entries()]).includes("old shed"), "the relay holds only the hash and the sealed note");
   be(dee);
   const seen = await Board.get(posted.id);
   assert.equal(seen.text, null, "a phone given the room without its key can't read the words");
