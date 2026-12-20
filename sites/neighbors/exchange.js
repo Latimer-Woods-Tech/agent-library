@@ -51,7 +51,8 @@ import { Custody } from "./custody.js";
 const CHAIN_ID = /^[0-9a-f]{64}$/;
 
 // --- EXCHANGE PROFILES -----------------------------------------------------------------
-const STARS = { stars: { int: [1, 5] } };
+// "need": the step or post isn't whole without it.
+const STARS = { stars: { int: [1, 5], need: true } };
 const RATED = { by: "either", after: "closed", data: STARS };
 const MINUTES = { minutes: { int: [15, 720] } };
 const BACKED_OUT = { reason: { one: ["cant_make_it", "not_safe", "other"] } };
@@ -62,7 +63,7 @@ const PROFILES = {
     lapse_minutes: 24 * 60,
     post: { task: { one: ["groceries", "errand", "yard", "moving", "tech", "company", "other"] }, text_hash: { hash: true } },
     events: {
-      accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true } } },
+      accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true, need: true } } },
       done: { by: "taker", after: ["accepted"], data: MINUTES },
       confirmed: { by: "poster", after: ["done"], data: {} },
       withdrawn: { by: "poster", after: ["post", "accepted"], data: { reason: { one: ["not_needed", "found_help", "no_show", "other"] } } },
@@ -79,7 +80,7 @@ const PROFILES = {
     // adds to that thing's care log.
     post: { item: { one: ["tool", "kitchen", "outdoor", "kids", "books", "other"] }, days: { int: [1, 30] }, text_hash: { hash: true }, item_id: { hash: true } },
     events: {
-      accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true }, spot: { id: true } } },
+      accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true, need: true }, spot: { id: true } } },
       handed_over: { by: "taker", after: ["accepted"], data: {} },
       returned: { by: "poster", after: ["handed_over"], data: { condition: { one: ["as_lent", "worn", "damaged", "not_returned"] } } },
       withdrawn: { by: "poster", after: ["post", "accepted"], data: { reason: { one: ["not_needed", "lent_elsewhere", "no_show", "other"] } } },
@@ -94,7 +95,7 @@ const PROFILES = {
     lapse_minutes: 60,
     post: { purpose: { one: ["medical", "groceries", "work", "school", "errand", "other"] }, seats: { int: [1, 6] }, cost_share: { bool: true }, text_hash: { hash: true } },
     events: {
-      accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true }, spot: { id: true } } },
+      accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true, need: true }, spot: { id: true } } },
       met: { by: "taker", after: ["accepted"], data: {} },
       completed: { by: "poster", after: ["met"], data: {} },
       confirmed: { by: "taker", after: ["completed"], data: {} },
@@ -110,7 +111,7 @@ const PROFILES = {
     lapse_minutes: 12 * 60,
     post: { care: { one: ["walk", "feed", "visit", "overnight", "other"] }, pets: { int: [1, 6] }, days: { int: [1, 14] }, text_hash: { hash: true } },
     events: {
-      accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true }, spot: { id: true } } },
+      accepted: { by: "poster", after: ["post"], data: { taker_key: { key: true, need: true }, spot: { id: true } } },
       done: { by: "taker", after: ["accepted"], data: MINUTES },
       confirmed: { by: "poster", after: ["done"], data: {} },
       withdrawn: { by: "poster", after: ["post", "accepted"], data: { reason: { one: ["not_needed", "found_help", "no_show", "other"] } } },
@@ -141,7 +142,7 @@ const PROFILES = {
   ring: {
     strands: "legs",
     lapse_minutes: 48 * 60,
-    post: { legs: { legs: 8 }, text_hash: { hash: true } },
+    post: { legs: { legs: 8, need: true }, text_hash: { hash: true } },
     events: {
       joined: { by: "member", after: ["post"], whole: true, data: {} },
       handed_over: { by: "receiver", after: ["set"], data: { leg: { int: [0, 7] } } },
@@ -309,7 +310,7 @@ export class Exchange {
       return "(not an object)";
     }
     for (const [name, value] of Object.entries(fields)) {
-      const rule = rules[name];
+      const rule = Object.hasOwn(rules, name) ? rules[name] : null;
       const fits = rule && (
         (rule.one && rule.one.includes(value)) ||
         (rule.int && Number.isInteger(value) && value >= rule.int[0] && value <= rule.int[1]) ||
@@ -322,7 +323,7 @@ export class Exchange {
         return name;
       }
     }
-    return null;
+    return Object.keys(rules).find((name) => rules[name].need && fields[name] === undefined) ?? null;
   }
 
   /**
@@ -360,7 +361,7 @@ export class Exchange {
       return fail("bad_chain", 0, `An exchange is a post and at most ${RULES.max_links - 1} steps.`);
     }
     const post = chain[0];
-    const profile = PROFILES[post?.profile];
+    const profile = typeof post?.profile === "string" && Object.hasOwn(PROFILES, post.profile) ? PROFILES[post.profile] : null;
     if (!profile || post.v !== RULES.version || !Custody.isKey(post.key) || "prev" in post) {
       return fail("bad_post", 0, "The first record isn't a post of a known kind.");
     }
@@ -368,8 +369,9 @@ export class Exchange {
     if (field) {
       return fail("bad_field", 0, `The post's "${field}" isn't one the ${post.profile} list allows.`);
     }
-    const openFor = Date.parse(post.until) - Date.parse(post.at);
-    if (!(openFor > 0 && openFor <= RULES.max_open_days * 86400000) || Date.parse(post.at) > nowMs + RULES.max_skew_ms) {
+    const postAt = Custody.time(post.at);
+    const openFor = Custody.time(post.until) - postAt;
+    if (!(openFor > 0 && openFor <= RULES.max_open_days * 86400000) || postAt > nowMs + RULES.max_skew_ms) {
       return fail("bad_time", 0, `A post is open for more than nothing and at most ${RULES.max_open_days} days.`);
     }
     if (!(await Exchange.signatureOk(post))) {
@@ -390,10 +392,10 @@ export class Exchange {
       strands[`leg:${n}`] = { state: "post", taker: leg.to, at: null, ratings: {}, minutes: 0 };
     });
     const minutes = [];
-    let lastAt = Date.parse(post.at);
+    let lastAt = postAt;
     for (let i = 1; i < chain.length; i += 1) {
       const link = chain[i];
-      const rule = profile.events[link?.event];
+      const rule = typeof link?.event === "string" && Object.hasOwn(profile.events, link.event) ? profile.events[link.event] : null;
       if (!rule || link.v !== RULES.version) {
         return fail("bad_step", i, `Step ${i} isn't a step of a ${post.profile} exchange.`);
       }
@@ -403,7 +405,7 @@ export class Exchange {
       if (!(await Exchange.signatureOk(link))) {
         return fail("bad_signature", i, `Step ${i}'s signature doesn't match its key.`);
       }
-      const at = Date.parse(link.at);
+      const at = Custody.time(link.at);
       if (!(at >= lastAt) || at > nowMs + RULES.max_skew_ms) {
         return fail("bad_time", i, `Step ${i}'s time is out of order.`);
       }
@@ -450,7 +452,7 @@ export class Exchange {
         if (joined.has(link.key)) {
           return fail("joined_twice", i, "Each member joins a ring once.");
         }
-        if (Date.parse(post.at) + profile.lapse_minutes * 60000 < at) {
+        if (postAt + profile.lapse_minutes * 60000 < at) {
           return fail("lapsed", i, "This ring lapsed before everyone joined.");
         }
         joined.add(link.key);
@@ -479,7 +481,7 @@ export class Exchange {
     }
     const main = strands.main;
     const shown = Object.fromEntries(Object.entries(strands).map(([key, strand]) => [key, { state: strand.state, taker: strand.taker, ratings: strand.ratings }]));
-    const lapsedRing = profile.strands === "legs" && joined.size < members.size && Date.parse(post.at) + profile.lapse_minutes * 60000 < nowMs;
+    const lapsedRing = profile.strands === "legs" && joined.size < members.size && postAt + profile.lapse_minutes * 60000 < nowMs;
     const state = lapsedRing ? "lapsed" : main.state;
     const others = Object.entries(strands).filter(([key]) => key !== "main");
     const allClosed = others.length > 0 && others.every(([, strand]) => profile.closed.includes(strand.state));
@@ -496,7 +498,7 @@ export class Exchange {
       joined: [...joined],
       last_at: new Date(lastAt).toISOString(),
       closed: lapsedRing || profile.closed.includes(main.state) || allClosed,
-      open: state === "post" && Date.parse(post.until) > nowMs && !allClosed,
+      open: state === "post" && Custody.time(post.until) > nowMs && !allClosed,
     };
   }
 
@@ -540,7 +542,7 @@ export class Exchange {
     if (!profile || !["accepted", "taken"].includes(last?.event)) {
       return -1;
     }
-    return nowMs - Date.parse(last.at) > profile.lapse_minutes * 60000 ? chain.length - 2 : -1;
+    return nowMs - Custody.time(last.at) > profile.lapse_minutes * 60000 ? chain.length - 2 : -1;
   }
 
   // Links whose signature checked out, by their whole canonical text (signature included), so a

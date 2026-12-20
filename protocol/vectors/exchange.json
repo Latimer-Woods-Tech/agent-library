@@ -2,7 +2,7 @@
   "suite": "exchange",
   "protocol": "docs/TICKET-PROTOCOL.md",
   "generated_by": "protocol/vectors/gen-vectors.mjs",
-  "count": 67,
+  "count": 71,
   "vectors": [
     {
       "name": "help_post",
@@ -489,6 +489,113 @@
         "last_at": "2026-12-24T17:00:00.000Z",
         "closed": false,
         "open": false
+      }
+    },
+    {
+      "name": "bad_field_accepted_no_taker",
+      "description": "An acceptance that names no taker.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "help",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-23T17:00:00.000Z",
+            "fields": {
+              "task": "groceries",
+              "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+          },
+          {
+            "v": 1,
+            "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "event": "accepted",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {},
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "VpBZHJk1ue1itF7yYz_qvLloj0LuWcCYL4jfraXtjDHIVPr3kF1ZZmQxMKNZ5ou9GZ8IIPuynJrM6Kfi7bK2BA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T17:15:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_field",
+        "at": 1,
+        "reason": "Step 1's \"taker_key\" isn't one the help list allows."
+      }
+    },
+    {
+      "name": "bad_field_rated_no_stars",
+      "description": "A rating with no stars.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "help",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-23T17:00:00.000Z",
+            "fields": {
+              "task": "groceries",
+              "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+          },
+          {
+            "v": 1,
+            "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "event": "accepted",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {
+              "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "XQTEZhFpqAsS9lZimddXCvuLk6o7GDGnRGBlmANl5kK0O2yU_gN3aU3jZSX5YaJOV8aW7n7KzPwfcRnvrtGbAg"
+          },
+          {
+            "v": 1,
+            "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
+            "event": "done",
+            "at": "2026-12-20T19:00:00.000Z",
+            "data": {
+              "minutes": 45
+            },
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "HpXfgZCeXCMj0QMJyn_510KJmfTiJokH43Um7Nli7jX69PqG8H0kDoa3gYVeu7Set51jcWuO3bYT-Gks4tkIBw"
+          },
+          {
+            "v": 1,
+            "prev": "9ed9428cd1336142f4bf5fdfe96859aaf8809079024c5a0fff582bdd06bfaed6",
+            "event": "confirmed",
+            "at": "2026-12-20T19:10:00.000Z",
+            "data": {},
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "JGnN7op_uOUENvqwcUYcWUTcemigkya76oeB6_6NMsbCGP4cxyI0i7G1SqF6InVmg35X81_xqbxP6j2dIyiGDA"
+          },
+          {
+            "v": 1,
+            "prev": "0b67471bcd9d1e4ca9365dd187ee5d591021b816f27495a241298a0b44eba610",
+            "event": "rated",
+            "at": "2026-12-20T19:11:00.000Z",
+            "data": {},
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "7cznlQM1-Ylcn3S0gQbHnONug4WeYV5t_OznOWMcJCU6AihWsUNVeNkztk4S1CxvLglpHgs6SVlZLct6p5WgDQ"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T19:15:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_field",
+        "at": 4,
+        "reason": "Step 4's \"stars\" isn't one the help list allows."
       }
     },
     {
@@ -2086,6 +2193,63 @@
           "given": 0,
           "received": 135
         }
+      }
+    },
+    {
+      "name": "bad_field_ring_no_legs",
+      "description": "A ring post that lists no hand-offs.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "ring",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-27T17:00:00.000Z",
+            "fields": {
+              "text_hash": "099c76f6516c426addd07ad605c45bdccae6f9c42329aa98948b8b25f5a5ddf3"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "0XJYUlR3MYG0ScTwMiVBGS6CoqxvwKH5IJF8ym9fEi6ihqwHIv3PpGDG3JaQDtf9avDozHL0Go83Dslik9_PCQ"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T17:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_field",
+        "at": 0,
+        "reason": "The post's \"legs\" isn't one the ring list allows."
+      }
+    },
+    {
+      "name": "bad_post_profile_prototype",
+      "description": "A post whose profile is named after an object built-in.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "constructor",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-23T17:00:00.000Z",
+            "fields": {
+              "task": "groceries",
+              "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T17:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_post",
+        "at": 0,
+        "reason": "The first record isn't a post of a known kind."
       }
     },
     {

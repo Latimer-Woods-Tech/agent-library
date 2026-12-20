@@ -86,10 +86,27 @@ export class Custody {
       return `[${value.map(Custody.canonical).join(",")}]`;
     }
     if (value && typeof value === "object") {
-      const keys = Object.keys(value).sort();
+      // As JSON reads it back: a key with no value isn't there, so it isn't hashed either.
+      const keys = Object.keys(value).filter((k) => value[k] !== undefined).sort();
       return `{${keys.map((k) => `${JSON.stringify(k)}:${Custody.canonical(value[k])}`).join(",")}}`;
     }
-    return JSON.stringify(value);
+    return JSON.stringify(value) ?? "null";
+  }
+
+  /**
+   * A link's time: only UTC written as toISOString writes it (seconds, optional
+   * milliseconds, "Z"), so every verifier reads the same instant whatever its engine or zone.
+   *
+   * :param text: The time as written.
+   * :return: Milliseconds since the epoch, or NaN.
+   */
+  static time(text) {
+    if (typeof text !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(text)) {
+      return NaN;
+    }
+    const ms = Date.parse(text);
+    // No February 30th or 24:00: the date must be the one written.
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 19) === text.slice(0, 19) ? ms : NaN;
   }
 
   /**
@@ -341,7 +358,7 @@ export class Custody {
     let problem = null;
     for (let i = 1; i < chain.length; i += 1) {
       const link = chain[i];
-      const rule = RULES.events[link?.event];
+      const rule = typeof link?.event === "string" && Object.hasOwn(RULES.events, link.event) ? RULES.events[link.event] : null;
       if (!rule || link.v !== RULES.version) {
         return fail("bad_link", i, `Link ${i} is not a custody link this site knows.`);
       }
@@ -357,7 +374,7 @@ export class Custody {
       if (link.event === "problem" && problem) {
         return fail("bad_order", i, "A run takes one problem report.");
       }
-      const at = Date.parse(link.at);
+      const at = Custody.time(link.at);
       if (!(at >= lastAt) || at > nowMs + RULES.max_skew_ms) {
         return fail("bad_time", i, `Link ${i}'s time ${link.at} runs backwards or into the future.`);
       }
@@ -417,7 +434,7 @@ export class Custody {
         }
         if (link.event === "short") {
           const left = link.data?.portions_left;
-          if (!Number.isInteger(left) || left < 1 || (portionsLeft !== null && left >= portionsLeft) || typeof link.data?.reason !== "string") {
+          if (!Number.isInteger(left) || left < 1 || (portionsLeft !== null && left >= portionsLeft) || typeof link.data?.reason !== "string" || !link.data.reason) {
             return fail("bad_link", i, "A short delivery says how many portions are left (fewer than before, at least 1) and why.");
           }
           portionsLeft = left;
@@ -451,7 +468,7 @@ export class Custody {
           if (link.key !== receivedLink.key) {
             return fail("wrong_signer", i, "Only the device that signed received can report a problem.");
           }
-          if (at > Date.parse(receivedLink.at) + RULES.problem_hours * 3600000) {
+          if (at > Custody.time(receivedLink.at) + RULES.problem_hours * 3600000) {
             return fail("too_late", i, `A problem is reported within ${RULES.problem_hours} hours of received.`);
           }
           if (!RULES.problem_reasons.includes(link.data?.reason)) {

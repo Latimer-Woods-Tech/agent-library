@@ -278,23 +278,22 @@ def stringify(value):
 def canonical(value) -> str:
     """Custody.canonical: arrays in order, object keys sorted by UTF-16 code units, everything
     else as JSON.stringify writes it."""
-    # undefined (never in parsed JSON, only in values built in memory) is written as the
-    # reference writes it: the bare word `undefined` as an object value (a template string),
-    # an empty slot in an array (Array.join), and no text at all at the top (JSON.stringify).
+    # undefined (never in parsed JSON, only in values built in memory) is read as JSON reads it
+    # back: an object key with no value isn't there, and undefined anywhere else is null.
     if isinstance(value, list):
-        return "[" + ",".join("" if v is UNDEF else canonical(v) for v in value) + "]"
+        return "[" + ",".join(canonical(v) for v in value) + "]"
     if isinstance(value, dict):
-        keys = sorted(value.keys(), key=utf16_key)
-        return "{" + ",".join(quote(k) + ":" + ("undefined" if value[k] is UNDEF else canonical(value[k])) for k in keys) + "}"
+        keys = sorted((k for k in value.keys() if value[k] is not UNDEF), key=utf16_key)
+        return "{" + ",".join(quote(k) + ":" + canonical(value[k]) for k in keys) + "}"
     if value is UNDEF:
-        raise TypeError("canonical(undefined) has no text")
-    return stringify(value)
+        return "null"
+    text = stringify(value)
+    return "null" if text is UNDEF else text
 
 
 def link_hash(link) -> str:
     """Custody.hash: SHA-256 hex of the canonical text as UTF-8."""
-    # The reference hashes undefined as the empty text (TextEncoder.encode(undefined)).
-    text = "" if link is UNDEF else canonical(link)
+    text = canonical(link)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -481,6 +480,18 @@ def date_parse(value) -> float:
     if abs(t) > _MAX_TIME:
         return math.nan
     return float(t)
+
+
+_LINK_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z")
+
+
+def link_time(value) -> float:
+    """Custody.time: a chain time only in UTC as toISOString writes it (milliseconds
+    optional), and only for a date that exists."""
+    if not isinstance(value, str) or _LINK_TIME.fullmatch(value) is None:
+        return math.nan
+    ms = date_parse(value)
+    return ms if not math.isnan(ms) and iso_string(ms)[:19] == value[:19] else math.nan
 
 
 def iso_string(ms: float) -> str:
@@ -688,7 +699,7 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
             return fail("bad_order", i, f'"{event}" can\'t come after "{previous}".')
         if event == "problem" and problem is not None:
             return fail("bad_order", i, "A run takes one problem report.")
-        at = date_parse(get(link, "at"))
+        at = link_time(get(link, "at"))
         if not (at >= last_at) or at > now + rules["max_skew_ms"]:
             return fail("bad_time", i, f"Link {i}'s time {js_string(get(link, 'at'))} runs backwards or into the future.")
         key = get(link, "key")
@@ -739,7 +750,7 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
                     return fail("bad_link", i, "A loss says what happened.")
             if event == "short":
                 left = get(data, "portions_left")
-                if not is_integer(left) or left < 1 or (portions_left is not None and left >= portions_left) or not isinstance(get(data, "reason"), str):
+                if not is_integer(left) or left < 1 or (portions_left is not None and left >= portions_left) or not isinstance(get(data, "reason"), str) or not get(data, "reason"):
                     return fail("bad_link", i, "A short delivery says how many portions are left (fewer than before, at least 1) and why.")
                 portions_left = left
             if event == "checkpoint" and get(data, "temp_c") is not UNDEF:
@@ -762,7 +773,7 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
                 received_link = chain[i - 1]
                 if not strict_eq(key, get(received_link, "key")):
                     return fail("wrong_signer", i, "Only the device that signed received can report a problem.")
-                if at > date_parse(get(received_link, "at")) + rules["problem_hours"] * 3600000:
+                if at > link_time(get(received_link, "at")) + rules["problem_hours"] * 3600000:
                     return fail("too_late", i, f"A problem is reported within {rules['problem_hours']} hours of received.")
                 if get(data, "reason") not in rules["problem_reasons"]:
                     return fail("bad_link", i, f"A problem is one of: {', '.join(rules['problem_reasons'])}.")
@@ -865,7 +876,7 @@ def temperature_ok(tags, readings) -> dict:
 
 # --- exchange -------------------------------------------------------------------------------
 
-_STARS = {"stars": {"int": [1, 5]}}
+_STARS = {"stars": {"int": [1, 5], "need": True}}
 _RATED = {"by": "either", "after": "closed", "data": _STARS}
 _MINUTES = {"minutes": {"int": [15, 720]}}
 _BACKED_OUT = {"reason": {"one": ["cant_make_it", "not_safe", "other"]}}
@@ -877,7 +888,7 @@ PROFILES = {
         "lapse_minutes": 24 * 60,
         "post": {"task": {"one": ["groceries", "errand", "yard", "moving", "tech", "company", "other"]}, "text_hash": {"hash": True}},
         "events": {
-            "accepted": {"by": "poster", "after": ["post"], "data": {"taker_key": {"key": True}}},
+            "accepted": {"by": "poster", "after": ["post"], "data": {"taker_key": {"key": True, "need": True}}},
             "done": {"by": "taker", "after": ["accepted"], "data": _MINUTES},
             "confirmed": {"by": "poster", "after": ["done"], "data": {}},
             "withdrawn": {"by": "poster", "after": ["post", "accepted"], "data": {"reason": {"one": ["not_needed", "found_help", "no_show", "other"]}}},
@@ -891,7 +902,7 @@ PROFILES = {
         "lapse_minutes": 24 * 60,
         "post": {"item": {"one": ["tool", "kitchen", "outdoor", "kids", "books", "other"]}, "days": {"int": [1, 30]}, "text_hash": {"hash": True}, "item_id": {"hash": True}},
         "events": {
-            "accepted": {"by": "poster", "after": ["post"], "data": {"taker_key": {"key": True}, "spot": {"id": True}}},
+            "accepted": {"by": "poster", "after": ["post"], "data": {"taker_key": {"key": True, "need": True}, "spot": {"id": True}}},
             "handed_over": {"by": "taker", "after": ["accepted"], "data": {}},
             "returned": {"by": "poster", "after": ["handed_over"], "data": {"condition": {"one": ["as_lent", "worn", "damaged", "not_returned"]}}},
             "withdrawn": {"by": "poster", "after": ["post", "accepted"], "data": {"reason": {"one": ["not_needed", "lent_elsewhere", "no_show", "other"]}}},
@@ -905,7 +916,7 @@ PROFILES = {
         "lapse_minutes": 60,
         "post": {"purpose": {"one": ["medical", "groceries", "work", "school", "errand", "other"]}, "seats": {"int": [1, 6]}, "cost_share": {"bool": True}, "text_hash": {"hash": True}},
         "events": {
-            "accepted": {"by": "poster", "after": ["post"], "data": {"taker_key": {"key": True}, "spot": {"id": True}}},
+            "accepted": {"by": "poster", "after": ["post"], "data": {"taker_key": {"key": True, "need": True}, "spot": {"id": True}}},
             "met": {"by": "taker", "after": ["accepted"], "data": {}},
             "completed": {"by": "poster", "after": ["met"], "data": {}},
             "confirmed": {"by": "taker", "after": ["completed"], "data": {}},
@@ -920,7 +931,7 @@ PROFILES = {
         "lapse_minutes": 12 * 60,
         "post": {"care": {"one": ["walk", "feed", "visit", "overnight", "other"]}, "pets": {"int": [1, 6]}, "days": {"int": [1, 14]}, "text_hash": {"hash": True}},
         "events": {
-            "accepted": {"by": "poster", "after": ["post"], "data": {"taker_key": {"key": True}, "spot": {"id": True}}},
+            "accepted": {"by": "poster", "after": ["post"], "data": {"taker_key": {"key": True, "need": True}, "spot": {"id": True}}},
             "done": {"by": "taker", "after": ["accepted"], "data": _MINUTES},
             "confirmed": {"by": "poster", "after": ["done"], "data": {}},
             "withdrawn": {"by": "poster", "after": ["post", "accepted"], "data": {"reason": {"one": ["not_needed", "found_help", "no_show", "other"]}}},
@@ -946,7 +957,7 @@ PROFILES = {
     "ring": {
         "strands": "legs",
         "lapse_minutes": 48 * 60,
-        "post": {"legs": {"legs": 8}, "text_hash": {"hash": True}},
+        "post": {"legs": {"legs": 8, "need": True}, "text_hash": {"hash": True}},
         "events": {
             "joined": {"by": "member", "after": ["post"], "whole": True, "data": {}},
             "handed_over": {"by": "receiver", "after": ["set"], "data": {"leg": {"int": [0, 7]}}},
@@ -999,7 +1010,7 @@ def misfit(fields, rules):
         return "(not an object)"
     for name in own_keys(fields):
         value = fields[name]
-        rule = rules.get(name)
+        rule = rules[name] if name in rules else None
         fits = rule is not None and (
             ("one" in rule and includes(rule["one"], value))
             or ("int" in rule and is_integer(value) and rule["int"][0] <= value <= rule["int"][1])
@@ -1011,7 +1022,7 @@ def misfit(fields, rules):
         )
         if not fits:
             return name
-    return None
+    return next((name for name, rule in rules.items() if rule.get("need") and name not in fields), None)
 
 
 def exchange_verify(chain, now=None) -> dict:
@@ -1033,8 +1044,8 @@ def exchange_verify(chain, now=None) -> dict:
     bad = misfit(fields, profile["post"])
     if bad is not None:
         return fail("bad_field", 0, f'The post\'s "{bad}" isn\'t one the {profile_name} list allows.')
-    post_at = date_parse(get(post, "at"))
-    open_for = date_parse(get(post, "until")) - post_at
+    post_at = link_time(get(post, "at"))
+    open_for = link_time(get(post, "until")) - post_at
     if not (open_for > 0 and open_for <= rules["max_open_days"] * 86400000) or post_at > now + rules["max_skew_ms"]:
         return fail("bad_time", 0, f"A post is open for more than nothing and at most {rules['max_open_days']} days.")
     if not signature_ok(post):
@@ -1079,7 +1090,7 @@ def exchange_verify(chain, now=None) -> dict:
             return fail("broken_chain", i, f"Step {i} doesn't follow the one before it.")
         if not signature_ok(link):
             return fail("bad_signature", i, f"Step {i}'s signature doesn't match its key.")
-        at = date_parse(get(link, "at"))
+        at = link_time(get(link, "at"))
         if not (at >= last_at) or at > now + rules["max_skew_ms"]:
             return fail("bad_time", i, f"Step {i}'s time is out of order.")
         data = get(link, "data")
@@ -1167,7 +1178,7 @@ def exchange_verify(chain, now=None) -> dict:
         "joined": list(joined),
         "last_at": iso_string(last_at),
         "closed": lapsed_ring or main["state"] in profile["closed"] or all_closed,
-        "open": state == "post" and date_parse(get(post, "until")) > now and not all_closed,
+        "open": state == "post" and link_time(get(post, "until")) > now and not all_closed,
     }
 
 
@@ -1193,7 +1204,7 @@ def lapsed_at(chain, now=None):
     last = chain[-1] if isinstance(chain, list) and chain else UNDEF
     if profile is None or get(last, "event") not in ("accepted", "taken"):
         return -1
-    return len(chain) - 2 if now - date_parse(get(last, "at")) > profile["lapse_minutes"] * 60000 else -1
+    return len(chain) - 2 if now - link_time(get(last, "at")) > profile["lapse_minutes"] * 60000 else -1
 
 
 def care_log(record, chains, now=None) -> dict:

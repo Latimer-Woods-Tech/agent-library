@@ -146,9 +146,10 @@ These run when a ticket is presented to the kitchen that issued it:
 `canonical(value)` (`Custody.canonical`):
 
 - An array is `[` + the canonical form of each item, joined by `,` + `]`.
-- An object (not null) is `{` + `JSON.stringify(key) + ":" + canonical(value)` for each own key,
-  sorted with the JavaScript default sort (UTF-16 code units), joined by `,` + `}`.
-- Anything else is `JSON.stringify(value)`.
+- An object (not null) is `{` + `JSON.stringify(key) + ":" + canonical(value)` for each own key
+  whose value isn't `undefined`, sorted with the JavaScript default sort (UTF-16 code units),
+  joined by `,` + `}`.
+- Anything else is `JSON.stringify(value)`, and `null` where that gives nothing (`undefined`).
 
 There is no whitespace. Strings are escaped as `JSON.stringify` escapes them, and numbers are
 written in ECMAScript form (`3.5`, `1e+21`, `-0` → `0`).
@@ -156,8 +157,10 @@ written in ECMAScript form (`3.5`, `1e+21`, `-0` → `0`).
 For any value that came out of `JSON.parse`, this gives the same bytes as RFC 8785 (JCS)
 **as far as this code has been checked**. An open issue tracks proving it.
 
-A value that did not come from JSON can make the output invalid: an object property whose
-value is `undefined` is written as `"k":undefined`. A signer MUST NOT sign such a value.
+So `undefined` is read the way JSON reads it back: a key with no value isn't there. A link
+built in memory with `{note: undefined}` hashes and signs the same as the link that arrives
+after a JSON round trip. (Before 2026-12-20 it was written as `"note":undefined`, which no JSON
+link could match. Vector: `custody/hash_skips_undefined`.)
 
 `hash(x)` is the lowercase hex SHA-256 of the UTF-8 bytes of `canonical(x)`. Notes on what it
 covers:
@@ -524,6 +527,7 @@ it (`Relay.bind`):
 | Lapse | The relay's `lapse_minutes` = 30: an `accepted` with no `picked_up` or final link 30 min later may be replaced from the link before `accepted`. | The profile's `lapse_minutes`: a last link `accepted`/`taken` older than that may be replaced from the link before it (`Exchange.lapsedAt`, relay). A ring's join and a shifts retake are checked inside `verify`. |
 | Problem window | `problem` `at` ≤ received `at` + 24 h | — |
 | Ticket | `Slips.verify`: `due_at` > now. Kitchen door: `issued_at` ≤ now < `pickup_by`. | — |
+| Form | Every chain time (`at`, `until`) is read by `Custody.time`: `YYYY-MM-DDTHH:MM:SS(.sss)?Z`, a real date, UTC only. Anything else is `bad_time`, so no verdict depends on the engine or the checker's time zone. | Same. |
 
 Every `at` is the signer's own claim. A signer can backdate a link as far as the link before
 it. For example, a late problem report can be dated inside the 24-hour window. Only a relay
@@ -792,9 +796,10 @@ a deliberate, visible change to the vectors.
    - A help or lend acceptance can sit forever as far as `verify` is concerned. Only
      `lapsedAt` and the relay act on it.
    - The custody lapse (30 min) exists only in the relay.
-7. **All listed exchange fields are optional.** A post with no `task` or no `text_hash`
-   verifies. An `accepted` with no `taker_key` verifies, and then no one can sign the
-   taker's steps.
+7. **Most listed exchange fields are optional.** A post with no `task` or no `text_hash`
+   verifies. Fixed 2026-12-20 for the fields a chain can't work without (marked `need`):
+   `accepted` needs `taker_key`, `rated` needs `stars`, a ring post needs `legs` (vectors
+   `exchange/bad_field_*`).
 8. **A ring poster who isn't a member can't withdraw their own post.** `withdrawn` is
    member-only.
 9. **Rating a post withdrawn before acceptance is `wrong_signer`.** There is no taker, so
@@ -806,6 +811,12 @@ a deliberate, visible change to the vectors.
     "seen at"). That is a candidate extension.
 13. **Canonical JSON vs RFC 8785.** Prove that they are equal for parsed JSON, or adopt JCS by
     name.
+
+14. **Strict reading (fixed 2026-12-20).** Event and profile names are strings that are own keys
+    of the rules table (a one-element array or `constructor` is `bad_link`/`bad_step`/`bad_post`,
+    not a crash). Chain times have one form (section 9). `short` needs a reason. The JS and the
+    Python verifier now agree on every custody and exchange case in the differential run
+    (2,759 of 2,759).
 
 ## 17. Test vectors
 

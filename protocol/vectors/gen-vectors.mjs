@@ -309,6 +309,22 @@ export async function build() {
     await verify("wrong_destination", "Received names another site.", await step(check2, "received", { site: FRIDGE, bag: BAG }, ed.receiver, 60), {}, NOW, "wrong_destination");
     await verify("wrong_bag", "Received names another bag code.", await step(check2, "received", { site: SHELTER, bag: "ZZZZ" }, ed.receiver, 60), {}, NOW, "wrong_bag");
     await verify("too_late", "A problem 24 hours and a minute after received.", await step(received, "problem", { site: SHELTER, reason: "spoiled" }, ed.receiver, 60 + 1441), {}, at(60 + 1445), "too_late");
+    // Links Custody.append wouldn't write, signed as written, for the strict-reading rules.
+    const signed = async (chain, fields, key) => {
+      const body = { v: 1, prev: await Custody.hash(chain.at(-1)), key: key.public_x, ...fields };
+      const sig = new Uint8Array(await globalThis.crypto.subtle.sign({ name: "Ed25519" }, key.privateKey, encoder.encode(Custody.canonical(body))));
+      return [...chain, { ...body, sig: Custody.toBase64Url(sig) }];
+    };
+    const pickup = (fields) => signed(accepted, { event: "picked_up", at: iso(at(20)), data: { challenge: CHALLENGE }, ...fields }, ed.driver);
+    await verify("bad_link_event_array", "An event name in a one-element array: names are strings.", await pickup({ event: ["picked_up"] }), {}, NOW, "bad_link");
+    await verify("bad_link_event_prototype", "An event named after an object built-in.", await pickup({ event: "constructor" }), {}, NOW, "bad_link");
+    await verify("bad_time_not_utc", "A time with an offset instead of Z: one form, so every verifier reads one instant.", await pickup({ at: "2026-12-20T12:20:00-05:00" }), {}, NOW, "bad_time");
+    await verify("bad_time_no_zone", "A time with no zone, which engines read as their own local time.", await pickup({ at: "2026-12-20T17:20:00" }), {}, NOW, "bad_time");
+    await verify("bad_time_not_iso", "A date written in words.", await pickup({ at: "Dec 20 2026 17:20 UTC" }), {}, NOW, "bad_time");
+    await verify("bad_time_no_such_day", "February 30th, which some engines roll into March.", await signed([ticket], { event: "offered", at: "2026-02-30T17:20:00.000Z", data: { to: SHELTER } }, ed.donor), {}, NOW, "bad_time");
+    await verify("time_without_ms", "Seconds without milliseconds is the same form.", await pickup({ at: "2026-12-20T17:20:00Z" }), {}, NOW, "picked_up");
+    await verify("bad_link_short_no_reason", "A short delivery with an empty reason.", await signed(pickedUp, { event: "short", at: iso(at(30)), data: { portions_left: 9, reason: "" } }, ed.driver), {}, NOW, "bad_link");
+    await verify("hash_skips_undefined", "A field with no value isn't part of the link: it hashes as JSON reads it back.", await step(offered, "accepted", { note: undefined }, ed.driver, 5), {}, NOW, "accepted");
     const temp = (name, description, tags, readings, want) => add("custody", name, description, "Custody.temperatureOk", { tags: tags, readings: readings }, {}, NOW, want);
     await temp("temperature_cold_ok", "Chilled at 5 °C exactly.", ["cold"], [{ at: iso(at(35)), temp_c: 5, source: "sensor" }], true);
     await temp("temperature_breach_cold", "Chilled at 5.5 °C.", ["cold"], [{ at: iso(at(35)), temp_c: 4, source: "sensor" }, { at: iso(at(50)), temp_c: 5.5, source: "manual" }], "temperature_breach");
@@ -356,6 +372,8 @@ export async function build() {
     await xv("help_backed_out", "The taker backs out.", await xstep(helpAccepted, "backed_out", { reason: "cant_make_it" }, taker, 20), at(25), "backed_out");
     await xv("help_withdrawn", "The poster withdraws an accepted request.", await xstep(helpAccepted, "withdrawn", { reason: "found_help" }, poster, 20), at(25), "withdrawn");
     await xv("help_after_until", "Nothing stops a step after the post's until: only open turns false.", await xstep(helpAccepted, "done", { minutes: 30 }, taker, 4 * 1440), DAYS(4) + 60000, "done");
+    await xv("bad_field_accepted_no_taker", "An acceptance that names no taker.", await xstep(helpPost, "accepted", {}, poster, 10), at(15), "bad_field");
+    await xv("bad_field_rated_no_stars", "A rating with no stars.", await xstep(helpConfirmed, "rated", {}, poster, 131), at(135), "bad_field");
     await xv("help_closed_by_until", "A post past until is no longer open.", helpPost, DAYS(3) + 1, "post");
     // lend, with an item record and its care log
     clock(at(-1440));
@@ -398,6 +416,8 @@ export async function build() {
     const ringPost = await xpost("ring", { legs: legs, text_hash: textHash("Three-way swap: books, kids' boots, a saw.") }, DAYS(7), poster);
     const joined2 = await xstep(await xstep(ringPost, "joined", {}, m1, 10), "joined", {}, m2, 20);
     const ringSet = await xstep(joined2, "joined", {}, m3, 30);
+    await xv("bad_field_ring_no_legs", "A ring post that lists no hand-offs.", await xpost("ring", { text_hash: textHash("A ring with no one in it.") }, DAYS(7), poster), at(5), "bad_field");
+    await xv("bad_post_profile_prototype", "A post whose profile is named after an object built-in.", [{ ...helpPost[0], profile: "constructor" }], at(5), "bad_post");
     await xv("ring_waiting", "Two of three members joined.", joined2, at(35), "post");
     await xv("ring_set", "Everyone joined: the ring is set.", ringSet, at(35), "set");
     await xv("ring_done", "Every hand-off signed by its receiver.", await xstep(await xstep(await xstep(ringSet, "handed_over", { leg: 0 }, m2, 60), "handed_over", { leg: 1 }, m3, 70), "handed_over", { leg: 2 }, m1, 80), at(85), "done");
