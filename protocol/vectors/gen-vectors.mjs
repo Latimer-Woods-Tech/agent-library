@@ -83,6 +83,8 @@ export async function replay(vector, keys) {
       return plain(await Custody.verify(input.chain, options));
     case "Custody.doorCheck":
       return plain(await Custody.doorCheck(input.chain, { ...options, collected: asSet(options.collected), withdrawn: asSet(options.withdrawn) }));
+    case "Custody.doubleOffer":
+      return plain(await Custody.doubleOffer(input.a, input.b));
     case "Custody.lotKey":
       return plain(Custody.lotKey(input.ticket));
     case "Custody.temperatureOk":
@@ -330,6 +332,19 @@ export async function build() {
     await verify("time_without_ms", "Seconds without milliseconds is the same form.", await pickup({ at: "2026-12-20T17:20:00Z" }), {}, NOW, "picked_up");
     await verify("bad_link_short_no_reason", "A short delivery with an empty reason.", await signed(pickedUp, { event: "short", at: iso(at(30)), data: { portions_left: 9, reason: "" } }, ed.driver), {}, NOW, "bad_link");
     await verify("hash_skips_undefined", "A field with no value isn't part of the link: it hashes as JSON reads it back.", await step(offered, "accepted", { note: undefined }, ed.driver, 5), {}, NOW, "accepted");
+    await verify("bad_link_part_zero", "An offer's part is 1 to 20.", await step([ticket], "offered", { ...offer, part: 0 }, ed.donor, 2), {}, NOW, "bad_link");
+    await verify("offered_part", "A lot split between two sites: this offer is part 2.", await step([ticket], "offered", { ...offer, part: 2 }, ed.donor, 2), {}, NOW, "offered");
+    // --- A donor offering one lot twice ---
+    const twice = (name, description, a, b, want) => add("custody", name, description, "Custody.doubleOffer", { a: a, b: b }, {}, NOW, want);
+    const toFridge = await step([ticket], "offered", { to: FRIDGE, kind: ["cold"], portions: 12 }, ed.donor, 3);
+    const ticket2 = { ...(await signSlip({ ...fields, issued_at: iso(at(1)) }, ed.issuer)), key_id: "test-kitchen-1" };
+    await twice("double_offer_same_ticket", "One ticket offered to the shelter and to the fridge: the two offers prove it.", received, toFridge, undefined);
+    await twice("double_offer_second_ticket", "A second ticket for the same lot and day, offered elsewhere: the lot key ties them.", offered, await step([ticket2], "offered", { to: FRIDGE, portions: 12 }, ed.donor, 3), undefined);
+    await twice("double_offer_not_parts", "Part 1 to the shelter and part 2 to the fridge is a split, not a second offer.", await step([ticket], "offered", { ...offer, part: 1 }, ed.donor, 2), await step([ticket], "offered", { to: FRIDGE, part: 2 }, ed.donor, 3), null);
+    await twice("double_offer_not_same_offer", "Two copies of one run hold one offer.", offered, received, null);
+    await twice("double_offer_not_withdrawn", "The donor withdrew the first offer (the shelter is told), then offered again.", await step(offered, "withdrawn", { reason: "reoffered" }, ed.donor, 3), toFridge, null);
+    await twice("double_offer_not_other_key", "An offer signed by another key isn't the donor's second offer.", offered, await step([ticket], "offered", { to: FRIDGE }, ed.driver, 3), null);
+    await twice("double_offer_not_bad_offer", "An offer that doesn't verify proves nothing.", offered, [ticket, { ...toFridge[1], data: { ...toFridge[1].data, portions: 99 } }], null);
     const temp = (name, description, tags, readings, want) => add("custody", name, description, "Custody.temperatureOk", { tags: tags, readings: readings }, {}, NOW, want);
     await temp("temperature_cold_ok", "Chilled at 5 °C exactly.", ["cold"], [{ at: iso(at(35)), temp_c: 5, source: "sensor" }], true);
     await temp("temperature_breach_cold", "Chilled at 5.5 °C.", ["cold"], [{ at: iso(at(35)), temp_c: 4, source: "sensor" }, { at: iso(at(50)), temp_c: 5.5, source: "manual" }], "temperature_breach");

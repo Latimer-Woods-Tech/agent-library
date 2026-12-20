@@ -203,7 +203,7 @@ export class App {
       const li = document.createElement("li");
       const counted = run.verified.received_portions;
       const sent = run.verified.portions_left ?? run.verified.portions;
-      li.textContent = `${run.chain[0].item_id}${run.verified.portions ? `, ${run.verified.portions} portions` : ""}, safe until ${run.chain[0].due_at}: ${run.lapsed ? "the driver never picked it up; open to another driver" : steps[run.state] ?? run.state}${run.verified.ended?.reason ? ` (${String(run.verified.ended.reason).replace(/_/g, " ")})` : ""}${counted && sent && counted < sent ? `, ${counted} of ${sent} portions counted` : ""}${run.verified.problem ? `. Problem reported: ${run.verified.problem.reason.replaceAll("_", " ")}` : ""}.${note} `;
+      li.textContent = `${run.chain[0].item_id}${run.verified.portions ? `, ${run.verified.portions} portions` : ""}, safe until ${run.chain[0].due_at}: ${run.lapsed ? "the driver never picked it up; open to another driver" : steps[run.state] ?? run.state}${run.verified.ended?.reason ? ` (${String(run.verified.ended.reason).replace(/_/g, " ")})` : ""}${counted && sent && counted < sent ? `, ${counted} of ${sent} portions counted` : ""}${run.verified.problem ? `. Problem reported: ${run.verified.problem.reason.replaceAll("_", " ")}` : ""}.${run.double_offer ? " The donor's device offered this same lot to another site too; only one gets it. Ask the donor before you count on it." : ""}${note} `;
       if (["picked_up", "checkpoint", "rerouted", "short"].includes(run.state)) {
         const button = document.createElement("button");
         button.type = "button";

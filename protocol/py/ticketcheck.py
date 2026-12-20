@@ -634,6 +634,7 @@ CUSTODY_RULES = {
     "bag_letters": "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
     "bag_length": 4,
     "max_links": 40,
+    "max_parts": 20,
     "ended": ["received", "refused", "withdrawn", "lost", "problem"],
     "max_skew_ms": 5 * 60000,
     "chilled_max_c": 5,
@@ -714,6 +715,9 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
                 return fail("bad_link", i, "An offer's receiver key is a device key.")
             if get(data, "bag") is not UNDEF and not is_bag_code(get(data, "bag")):
                 return fail("bad_link", i, f"A bag code is {rules['bag_length']} of {rules['bag_letters']}.")
+            part = get(data, "part")
+            if part is not UNDEF and not (is_integer(part) and 1 <= part <= rules["max_parts"]):
+                return fail("bad_link", i, f"A lot split between sites is offered in parts 1 to {rules['max_parts']}.")
             offered_to = data["to"]
             offer_key = key
             receiver_key = nullish(get(data, "to_key"), None)
@@ -807,6 +811,24 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
         "received_portions": ended["portions"] if previous == "received" and is_integer(get(ended, "portions")) else None,
         "problem": problem,
     }
+
+
+def double_offer(a, b, now=None):
+    """Custody.doubleOffer: proof that one donor key offered one lot and part twice, else None."""
+
+    def offer(chain):
+        if not isinstance(chain, list) or len(chain) < 2 or get(chain[1], "event") != "offered":
+            return None
+        prefix = custody_verify(chain[:2], now=now)
+        whole = custody_verify(chain, now=now)
+        if not prefix["ok"] or (whole["ok"] and whole["state"] == "withdrawn"):
+            return None
+        return {"lot_key": lot_key(chain[0]), "part": nullish(get(chain[1]["data"], "part"), 1), "key": chain[1]["key"], "hash": link_hash(chain[1])}
+
+    x, y = offer(a), offer(b)
+    if not x or not y or x["key"] != y["key"] or x["lot_key"] != y["lot_key"] or x["part"] != y["part"] or x["hash"] == y["hash"]:
+        return None
+    return {"lot_key": x["lot_key"], "part": x["part"], "key": x["key"], "offers": sorted([x["hash"], y["hash"]])}
 
 
 def lot_key(ticket) -> str:

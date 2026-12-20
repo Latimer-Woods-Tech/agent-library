@@ -178,7 +178,7 @@ export class DriverRun {
     for (const run of await RelayLink.runs(null)) {
       const open = run.state === "offered" || run.lapsed;
       if (open && Date.parse(run.chain[0].due_at) > Custody.now()) {
-        out.push({ id: run.id, lot: run.chain[0].item_id, from: run.chain[0].issuer_origin, to: run.verified.offered_to ?? run.verified.destination, safe_until: run.chain[0].due_at, portions: run.verified.portions, lapsed: run.lapsed, chain: run.chain });
+        out.push({ id: run.id, lot: run.chain[0].item_id, from: run.chain[0].issuer_origin, to: run.verified.offered_to ?? run.verified.destination, safe_until: run.chain[0].due_at, portions: run.verified.portions, lapsed: run.lapsed, double_offer: run.double_offer, chain: run.chain });
       }
     }
     return out;
@@ -558,7 +558,7 @@ class App {
     }
     for (const run of runs) {
       const li = document.createElement("li");
-      li.textContent = `${run.lot}${run.portions ? `, ${run.portions} portions` : ""}: from ${run.from} to ${run.to}, safe until ${run.safe_until}.${run.lapsed ? " The last driver didn't pick it up." : ""} `;
+      li.textContent = `${run.lot}${run.portions ? `, ${run.portions} portions` : ""}: from ${run.from} to ${run.to}, safe until ${run.safe_until}.${run.lapsed ? " The last driver didn't pick it up." : ""}${run.double_offer ? " The donor offered this lot to another site too: the door may say it's already collected." : ""} `;
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = `Take ${run.lot}`;

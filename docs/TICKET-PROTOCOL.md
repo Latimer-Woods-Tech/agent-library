@@ -231,7 +231,7 @@ Then, for each link `i ≥ 1`, these checks run in order. The first failure retu
 
 | Event | Signed by | May follow | Data rules (failure: `bad_link` unless shown) |
 |---|---|---|---|
-| `offered` | donor (any key; must equal `donorKey` if given, else **`not_our_offer`**) | ticket | `to` string (site) required. `to_key`, if present, is a key. `bag`, if present, is 4 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`. `kind` (array) and `portions` (int) are optional. |
+| `offered` | donor (any key; must equal `donorKey` if given, else **`not_our_offer`**) | ticket | `to` string (site) required. `to_key`, if present, is a key. `bag`, if present, is 4 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`. `kind` (array) and `portions` (int) are optional. `part`, if present, is an int 1–20: one share of a lot split between sites (default 1). |
 | `accepted` | driver: any key ≠ the offer's key (else **`wrong_signer`**). This key becomes the driver key. | ticket, offered | `to` is optional when an offer exists and MUST equal it. It is required when there is no offer. |
 | `picked_up` | driver key | accepted | `challenge` (section 9). |
 | `checkpoint` | driver key | picked_up, checkpoint, rerouted, short | `temp_c` is optional. `source` is `"sensor"`; anything else counts as `"manual"`. |
@@ -301,6 +301,34 @@ code typed off the bag) or `bad_count`.
 
 Refuse reasons are: `too_warm`, `too_cold`, `past_safe_until`, `wrong_contents`, `damaged`,
 `no_room`, `not_expected`, `other`.
+
+### 6.6 A lot offered twice: `Custody.doubleOffer(a, b)`
+
+One lot can only go to one door, which hands it over once (section 10). A donor device that
+offers the same lot to two sites leaves two receivers each holding a valid-looking offer, and
+the losing driver learns of it only from the door's `already_collected`. `doubleOffer` turns
+the two offers into a proof anyone can check:
+
+- Each chain's link 1 is an `offered` that verifies as `[ticket, offered]`.
+- Both are signed by the same key, for the same `lotKey` (so a second ticket for the same lot
+  and day counts) and the same `part`.
+- The two `offered` links differ (two copies of one run hold one offer).
+- Neither chain verifies to `withdrawn`: a donor who withdrew and offered again said so.
+
+It returns `{lot_key, part, key, offers: [hash, hash]}` (sorted), or `null`. A split is not a
+double offer: part 1 to one site and part 2 to another is fine.
+
+**The relay.** Each run's `[ticket, offered]` is kept under its lot key, outside any room, until
+a day after `due_at` (at most 4 per lot). A run's listing and write reply carry
+`double_offer: {...proof, other: [ticket, offered]}` when another held offer makes a proof.
+Pages don't take the relay's word: they run `doubleOffer` on the two signed offers themselves
+(`relay-link.js`), and the shelter and driver pages say so on the run. The other offer shows
+its destination, receiver key and bag code to the other receiver; both were offered the lot by
+the same device.
+
+This detects a double offer; it doesn't prevent one. The donor's door still hands the lot over
+once, so the food is never in two places; what's fixed is that nobody counts on food that is
+promised elsewhere without being told.
 
 ## 7. Exchange chain
 
@@ -839,14 +867,19 @@ a deliberate, visible change to the vectors.
     Python verifier now agree on every custody and exchange case in the differential run
     (2,759 of 2,759).
 
+15. **Double offers are seen, not stopped (2026-12-20).** See 6.6. Two relays don't share their
+    lot indexes, so a donor offering through two relays is caught only by the door.
+    `lotKey` is by UTC day of `due_at`, so a lot whose two tickets fall either side of midnight
+    UTC gets two keys.
+
 ## 17. Test vectors
 
-`protocol/vectors/` holds 216 vectors:
+`protocol/vectors/` holds 225 vectors:
 
 | File | Count | Covers |
 |---|---|---|
 | `slips.json` | 17 | Every `Slips.verify` state, and the edges: `due_at` exactly now, 1 ms before, `key_id` not signed, `issued_at` not checked. |
-| `custody.json` | 81 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, and `lotKey`. |
+| `custody.json` | 90 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, `lotKey`, and `doubleOffer`. |
 | `door.json` | 10 | Every `doorCheck` outcome, vouching, and a copied chain. |
 | `exchange.json` | 78 | A valid path for every profile, ring lapse/set/done, shifts retake and release, every `Exchange.verify` code, `careLog`, `timebank` and `lapsedAt`. |
 | `notes.json` | 30 | offer, words, member, talk, room key, report (with and without a message), hide, and the envelope. |

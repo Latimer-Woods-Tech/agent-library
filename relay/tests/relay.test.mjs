@@ -96,6 +96,33 @@ test("two phones accept the same run: the first holds it, the second gets the wi
   assert.equal((await call("PUT", `/chains/${id}`, { chain: chain })).status, 409, "a shorter record can't roll it back");
 });
 
+test("a donor who offers one lot in two rooms is shown to both, with both signed offers", async () => {
+  const { relay, call } = await fresh();
+  const { chain, id, donor } = await offered();
+  assert.equal((await call("PUT", `/chains/${id}`, { chain })).body.double_offer, null);
+  const other = await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [KITCHEN, BAKERY] }));
+  const again = await Custody.append([chain[0]], "offered", { to: BAKERY, kind: ["hot"], portions: 40 }, donor);
+  const put = await relay.handle("PUT", `/v1/rooms/${other.body.id}/chains/${id}`, JSON.stringify({ chain: again, seat: other.body.seats[KITCHEN] }));
+  assert.equal(put.status, 201);
+  assert.equal(put.body.double_offer.key, donor.public_x);
+  const { other: shown, ...proof } = put.body.double_offer;
+  assert.deepEqual(await Custody.doubleOffer(again, shown), proof, "the receiver checks the proof itself");
+  // The first room's receiver sees it too, on its next read.
+  const listed = (await call("GET", `/chains?site=${encodeURIComponent(SHELTER)}`)).body.chains;
+  assert.equal(listed[0].double_offer.lot_key, Custody.lotKey(chain[0]));
+  assert.equal((await Custody.hash(listed[0].double_offer.other[1])), await Custody.hash(again[1]));
+  // A split into parts, or the same offer read twice, proves nothing.
+  const split = await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [KITCHEN] }));
+  const salad = (await Kitchen.checkout({ item_id: "green-salad" })).slip;
+  const partId = await Custody.hash(salad);
+  const part = await Custody.append([salad], "offered", { to: SHELTER, part: 1 }, donor);
+  const p2 = await Custody.append([salad], "offered", { to: BAKERY, part: 2 }, donor);
+  assert.equal((await call("PUT", `/chains/${partId}`, { chain: part })).status, 201);
+  assert.equal((await relay.handle("PUT", `/v1/rooms/${split.body.id}/chains/${partId}`, JSON.stringify({ chain: p2, seat: split.body.seats[KITCHEN] }))).body.double_offer, null);
+  const reread = await call("PUT", `/chains/${partId}`, { chain: part });
+  assert.equal(reread.body.double_offer, null, JSON.stringify(reread.body));
+});
+
 test("an accept with no pickup lapses after 30 minutes, and another phone may take the run", async () => {
   const { call } = await fresh();
   const { chain, id } = await offered();

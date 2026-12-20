@@ -35,6 +35,8 @@ const RULES = {
   lapse_minutes: 30,
   max_body_bytes: 64 * 1024,
   max_chains: 200,
+  // Offers kept per lot key, across rooms, so a donor's second offer of a lot can be shown.
+  max_lot_offers: 4,
   max_cards: 50,
   max_marks: 500,
   // How far a signed card or mark's time may be from the relay's clock.
@@ -418,7 +420,55 @@ export class Relay {
   async describe(chain) {
     const verified = await Custody.verify(chain);
     const sites = [chain[0]?.issuer_origin, verified.offered_to, verified.destination].filter(Boolean);
-    return { id: await Custody.hash(chain[0]), state: verified.ok ? verified.state : "bad", item_id: chain[0]?.item_id ?? null, sites: [...new Set(sites)], lapsed: this.lapsedAt(chain) !== -1 };
+    return { id: await Custody.hash(chain[0]), state: verified.ok ? verified.state : "bad", item_id: chain[0]?.item_id ?? null, sites: [...new Set(sites)], lapsed: this.lapsedAt(chain) !== -1, double_offer: await this.doubleOffer(chain) };
+  }
+
+  /**
+   * Keep a run's offer (its ticket and offered link) under its lot key, in no room, until a day
+   * after the ticket's due_at. A donor who offers the lot again, here or in another room, is
+   * then shown to both receivers with the two signed offers, which they can check themselves.
+   */
+  async noteOffer(chain) {
+    if (chain[1]?.event !== "offered") {
+      return;
+    }
+    const key = `lot/${Custody.lotKey(chain[0])}`;
+    const held = await this.lotOffers(key);
+    const hash = await Custody.hash(chain[1]);
+    for (const other of held.offers) {
+      if ((await Custody.hash(other[1])) === hash) {
+        return;
+      }
+    }
+    if (held.offers.length < RULES.max_lot_offers) {
+      await this.store.put(key, { until: Date.parse(chain[0].due_at) + 86400000, offers: [...held.offers, chain.slice(0, 2)] });
+    }
+  }
+
+  async lotOffers(key) {
+    const held = await this.store.get(key);
+    if (held && !(held.until > this.now())) {
+      await this.store.delete(key);
+      return { offers: [] };
+    }
+    return held ?? { offers: [] };
+  }
+
+  /**
+   * Proof that this run's donor offered its lot twice (Custody.doubleOffer), with the other
+   * offer, or null.
+   */
+  async doubleOffer(chain) {
+    if (chain[1]?.event !== "offered") {
+      return null;
+    }
+    for (const other of (await this.lotOffers(`lot/${Custody.lotKey(chain[0])}`)).offers) {
+      const proof = await Custody.doubleOffer(chain, other);
+      if (proof) {
+        return { ...proof, other: other };
+      }
+    }
+    return null;
   }
 
   /**
@@ -501,6 +551,7 @@ export class Relay {
     if (full) {
       return full;
     }
+    await this.noteOffer(chain);
     return { status: held ? 200 : 201, body: { ok: true, ...(await this.describe(chain)) } };
   }
 

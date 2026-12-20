@@ -48,6 +48,8 @@ def run(vector):
             vouched=opt.get("vouched", tc.UNDEF),
             now=now,
         )
+    if fn == "Custody.doubleOffer":
+        return tc.double_offer(inp["a"], inp["b"], now=now)
     if fn == "Custody.lotKey":
         return tc.lot_key(inp["ticket"])
     if fn == "Custody.temperatureOk":

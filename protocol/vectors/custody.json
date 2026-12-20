@@ -2,7 +2,7 @@
   "suite": "custody",
   "protocol": "docs/TICKET-PROTOCOL.md",
   "generated_by": "protocol/vectors/gen-vectors.mjs",
-  "count": 81,
+  "count": 90,
   "vectors": [
     {
       "name": "ticket_only",
@@ -6445,6 +6445,721 @@
         "received_portions": null,
         "problem": null
       }
+    },
+    {
+      "name": "bad_link_part_zero",
+      "description": "An offer's part is 1 to 20.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12,
+              "part": 0
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "MrjOsYkBtTk5jMFPfqEJQ1Kf71I57ccN_HJr6zThCQDW5qmosUXnLcmsFHHpWK3GsOCejVIuqz6mNT40wV3oBg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_link",
+        "at_link": 1,
+        "reason": "A lot split between sites is offered in parts 1 to 20."
+      }
+    },
+    {
+      "name": "offered_part",
+      "description": "A lot split between two sites: this offer is part 2.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12,
+              "part": 2
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "Ighxz83Li2Bwq20ATTU9UBjmKYcozkb_M6Zf3uz_Mi4wSF-TJIPSNOBENS-JmTjI154bTaiDXzGZhzAFeX9lBA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": true,
+        "state": "offered",
+        "destination": null,
+        "driver_key": null,
+        "offered_to": "https://shelter.example.test",
+        "kind": [
+          "cold"
+        ],
+        "portions": 12,
+        "last_at": "2026-12-20T17:02:00.000Z",
+        "lapsed": false,
+        "readings": [],
+        "portions_left": null,
+        "receiver_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+        "receiver_named_by": "donor",
+        "ended": null,
+        "bag": "K7QM",
+        "received_portions": null,
+        "problem": null
+      }
+    },
+    {
+      "name": "double_offer_same_ticket",
+      "description": "One ticket offered to the shelter and to the fridge: the two offers prove it.",
+      "fn": "Custody.doubleOffer",
+      "input": {
+        "a": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:50:00.000Z",
+            "data": {
+              "temp_c": 3.5
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "S2woI3yUIBxRIQtCQVqrfsS6VKjEE9cywfUDoLn1TiTIAa4pdSUcijqoKuCKc12L5g5IflFV4LogmrkGKdWmBA"
+          },
+          {
+            "v": 1,
+            "prev": "858ece8b9a7945e28f281a29157851251fc82b3ab36a32eab9383186503ea9a0",
+            "event": "received",
+            "at": "2026-12-20T18:00:00.000Z",
+            "data": {
+              "site": "https://shelter.example.test",
+              "bag": "K7QM",
+              "portions": 12
+            },
+            "key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+            "sig": "MIapjn4oYkrirvZuliIoNl_Twk4kR9Eu40XQ0WULaUes0Koof_dtu0cNaqrPic-fyZewhSnKLSJqho3HF5jgAg"
+          }
+        ],
+        "b": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:03:00.000Z",
+            "data": {
+              "to": "https://fridge.example.test",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "mD9hJCLC7mqNtYIVDL5Tm_tyCb4GMKWQRYOO8sDb5CM-kmSwrW4JUrTLVBDuAwLvgSBwkqrqRzOjr6965S_iBw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "lot_key": "veg-soup@2026-12-20",
+        "part": 1,
+        "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "offers": [
+          "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+          "ccc8efe371b6ff420de15a75f42b07f206ec47cbe309d8f585879dd9861bfc04"
+        ]
+      }
+    },
+    {
+      "name": "double_offer_second_ticket",
+      "description": "A second ticket for the same lot and day, offered elsewhere: the lot key ties them.",
+      "fn": "Custody.doubleOffer",
+      "input": {
+        "a": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          }
+        ],
+        "b": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:01:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "431b03d29380600ac1a8a2275716c5887247361d9859fc4464828ad6b0caef58a9ecae399106e440e7543ca47056db33e2737856f04a1309a7308f85a0c93b03",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "b1bc1eee9dcbfa401cba8381ea4d7766cdb2177743873391009ebbdc8e64be4f",
+            "event": "offered",
+            "at": "2026-12-20T17:03:00.000Z",
+            "data": {
+              "to": "https://fridge.example.test",
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "JqZmndTaMVdbJDMQzLS2GHPObfKmG1PJ8eN3vaO4LabdJAqdlQoa4U439abSQwN8D_VDN9M83JJ4N9G_4jdZCA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "lot_key": "veg-soup@2026-12-20",
+        "part": 1,
+        "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "offers": [
+          "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+          "e58d27700d57e047167d21983db778be6e2f3722b36c0527dc0c0aaf00db3af6"
+        ]
+      }
+    },
+    {
+      "name": "double_offer_not_parts",
+      "description": "Part 1 to the shelter and part 2 to the fridge is a split, not a second offer.",
+      "fn": "Custody.doubleOffer",
+      "input": {
+        "a": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12,
+              "part": 1
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "9l1MzB2MpxICgb-TQZO8ThtUPHa8oW3wEerCMZNsl48YHUbeoiGLVOcwz-ga0_TyPRabnO72nzjQr7CsMtODAQ"
+          }
+        ],
+        "b": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:03:00.000Z",
+            "data": {
+              "to": "https://fridge.example.test",
+              "part": 2
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "1sIbDQJqoD5YFTAgXANWoJUVtbhFT8EDtq-Ff-pOo7RYjiMWUat3hZabskudxujq7dkBUvksNJWY7dsrs821Aw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "double_offer_not_same_offer",
+      "description": "Two copies of one run hold one offer.",
+      "fn": "Custody.doubleOffer",
+      "input": {
+        "a": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          }
+        ],
+        "b": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:50:00.000Z",
+            "data": {
+              "temp_c": 3.5
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "S2woI3yUIBxRIQtCQVqrfsS6VKjEE9cywfUDoLn1TiTIAa4pdSUcijqoKuCKc12L5g5IflFV4LogmrkGKdWmBA"
+          },
+          {
+            "v": 1,
+            "prev": "858ece8b9a7945e28f281a29157851251fc82b3ab36a32eab9383186503ea9a0",
+            "event": "received",
+            "at": "2026-12-20T18:00:00.000Z",
+            "data": {
+              "site": "https://shelter.example.test",
+              "bag": "K7QM",
+              "portions": 12
+            },
+            "key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+            "sig": "MIapjn4oYkrirvZuliIoNl_Twk4kR9Eu40XQ0WULaUes0Koof_dtu0cNaqrPic-fyZewhSnKLSJqho3HF5jgAg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "double_offer_not_withdrawn",
+      "description": "The donor withdrew the first offer (the shelter is told), then offered again.",
+      "fn": "Custody.doubleOffer",
+      "input": {
+        "a": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "withdrawn",
+            "at": "2026-12-20T17:03:00.000Z",
+            "data": {
+              "reason": "reoffered"
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "CDxyPaCuQscjhfMIJVCtnZTB0HSUX5mnElqRtl5URGM0LNz6gVg8Cg_duQ1VkKEKGkfJFeYZy8f2tzAQlz9pBQ"
+          }
+        ],
+        "b": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:03:00.000Z",
+            "data": {
+              "to": "https://fridge.example.test",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "mD9hJCLC7mqNtYIVDL5Tm_tyCb4GMKWQRYOO8sDb5CM-kmSwrW4JUrTLVBDuAwLvgSBwkqrqRzOjr6965S_iBw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "double_offer_not_other_key",
+      "description": "An offer signed by another key isn't the donor's second offer.",
+      "fn": "Custody.doubleOffer",
+      "input": {
+        "a": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          }
+        ],
+        "b": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:03:00.000Z",
+            "data": {
+              "to": "https://fridge.example.test"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "m_V5UhLOwuO43Ag5Ol6MlB8MPIqM7AzzO7agmukr7mlGlSfK53qlLNqGYWr5XNiQFWYSHs2wL3eaiq2i0SkPBA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "double_offer_not_bad_offer",
+      "description": "An offer that doesn't verify proves nothing.",
+      "fn": "Custody.doubleOffer",
+      "input": {
+        "a": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          }
+        ],
+        "b": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:03:00.000Z",
+            "data": {
+              "to": "https://fridge.example.test",
+              "kind": [
+                "cold"
+              ],
+              "portions": 99
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "mD9hJCLC7mqNtYIVDL5Tm_tyCb4GMKWQRYOO8sDb5CM-kmSwrW4JUrTLVBDuAwLvgSBwkqrqRzOjr6965S_iBw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": null
     },
     {
       "name": "temperature_cold_ok",

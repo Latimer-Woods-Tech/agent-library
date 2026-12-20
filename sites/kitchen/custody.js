@@ -47,6 +47,8 @@ const RULES = {
   bag_letters: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
   bag_length: 4,
   max_links: 40,
+  // A donor splitting one lot between sites offers each share as its own part.
+  max_parts: 20,
   // Events a run may still end on: once the ticket's due_at passes, a run not ended this way has
   // lapsed. Its food is past safe, and a pickup the door refused has nothing true left to sign.
   ended: ["received", "refused", "withdrawn", "lost", "problem"],
@@ -396,6 +398,9 @@ export class Custody {
         if (link.data.bag !== undefined && !Custody.isBagCode(link.data.bag)) {
           return fail("bad_link", i, `A bag code is ${RULES.bag_length} of ${RULES.bag_letters}.`);
         }
+        if (link.data.part !== undefined && !(Number.isInteger(link.data.part) && link.data.part >= 1 && link.data.part <= RULES.max_parts)) {
+          return fail("bad_link", i, `A lot split between sites is offered in parts 1 to ${RULES.max_parts}.`);
+        }
         offeredTo = link.data.to;
         offerKey = link.key;
         receiverKey = link.data.to_key ?? null;
@@ -502,6 +507,36 @@ export class Custody {
    */
   static lotKey(ticket) {
     return `${ticket.item_id}@${String(ticket.due_at).slice(0, 10)}`;
+  }
+
+  /**
+   * Proof that a donor offered one lot twice: two offers its one device key signed, for the
+   * same lot key and part, that aren't the same offer. Each receiver holds a valid-looking
+   * offer and one of them will meet a door that says "already collected"; with the proof,
+   * both can see it before the drive. A run the donor withdrew isn't a second offer: it said
+   * the lot was gone.
+   *
+   * :param a: A chain (or its first two links: the ticket and the offer).
+   * :param b: Another.
+   * :return: A promise of {lot_key, part, key, offers: [hash, hash]}, or null.
+   */
+  static async doubleOffer(a, b) {
+    const offer = async (chain) => {
+      if (!Array.isArray(chain) || chain[1]?.event !== "offered") {
+        return null;
+      }
+      const prefix = await Custody.verify(chain.slice(0, 2));
+      const whole = await Custody.verify(chain);
+      if (!prefix.ok || (whole.ok && whole.state === "withdrawn")) {
+        return null;
+      }
+      return { lot_key: Custody.lotKey(chain[0]), part: chain[1].data.part ?? 1, key: chain[1].key, hash: await Custody.hash(chain[1]) };
+    };
+    const [x, y] = [await offer(a), await offer(b)];
+    if (!x || !y || x.key !== y.key || x.lot_key !== y.lot_key || x.part !== y.part || x.hash === y.hash) {
+      return null;
+    }
+    return { lot_key: x.lot_key, part: x.part, key: x.key, offers: [x.hash, y.hash].sort() };
   }
 
   /**

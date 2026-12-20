@@ -495,7 +495,10 @@ export class RelayLink {
     if (!verified.ok || (run.id && run.id !== (await Custody.hash(run.chain[0])))) {
       return { ok: false, code: "bad_record", reason: "The relay sent a record that doesn't verify. Ignored." };
     }
-    return { ok: true, id: run.id, chain: run.chain, state: verified.state, lapsed: run.lapsed === true, verified: verified };
+    // The relay's word that the donor offered this lot elsewhere too, checked here from the
+    // two signed offers: a relay can't make it up, only pass it on.
+    const twice = run.double_offer?.other ? await Custody.doubleOffer(run.chain, run.double_offer.other) : null;
+    return { ok: true, id: run.id, chain: run.chain, state: verified.state, lapsed: run.lapsed === true, double_offer: twice, verified: verified };
   }
 
   /**
