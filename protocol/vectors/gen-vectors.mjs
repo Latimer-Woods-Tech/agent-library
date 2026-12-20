@@ -296,7 +296,9 @@ export async function build() {
     await verify("bad_order_after_final", "A checkpoint after received.", await step(received, "checkpoint", {}, ed.driver, 61), {}, NOW, "bad_order");
     await verify("bad_order_second_problem", "A run takes one problem report.", await step(problem, "problem", { site: SHELTER, reason: "other" }, ed.receiver, 121), {}, at(125), "bad_order");
     await verify("bad_order_offer_twice", "An offer after an offer.", await step(offered, "offered", { to: FRIDGE }, ed.donor, 3), {}, NOW, "bad_order");
-    await verify("bad_time_backwards", "A link earlier than the one before.", await step(accepted, "picked_up", { challenge: CHALLENGE }, ed.driver, 1), {}, NOW, "bad_time");
+    await verify("bad_time_backwards", "A link more than 5 minutes earlier than the one before.", await step(accepted, "picked_up", { challenge: CHALLENGE }, ed.driver, -1), {}, NOW, "bad_time");
+    await verify("skew_behind", "The driver's clock runs 3 minutes behind the donor's: picked_up reads earlier than accepted, within the 5-minute skew.", await step(accepted, "picked_up", { challenge: CHALLENGE }, ed.driver, 2), {}, NOW, "picked_up");
+    await verify("bad_time_skew_compounds", "Skew is measured from the latest time seen, so it can't add up: 4 minutes back, then 4 more.", await step(await step(accepted, "picked_up", { challenge: CHALLENGE }, ed.driver, 1), "checkpoint", {}, ed.driver, -3), {}, NOW, "bad_time");
     await verify("bad_time_future", "A link more than 5 minutes ahead of the checker's clock.", await step(accepted, "picked_up", { challenge: CHALLENGE }, ed.driver, 71), {}, NOW, "bad_time");
     await verify("time_skew_edge", "A link exactly 5 minutes ahead is allowed.", await step(accepted, "picked_up", { challenge: CHALLENGE }, ed.driver, 70), {}, NOW, "picked_up");
     await verify("not_our_offer", "The donor checks a chain offered from another device.", received, { donorKey: ed.stranger.public_x }, NOW, "not_our_offer");
@@ -411,6 +413,7 @@ export async function build() {
     await xv("shifts_all_closed", "Every slot confirmed: the post is closed.", await xstep(await xstep(await xstep(await xstep(await xstep(await xstep(slot1Confirmed, "done", { slot: 2, minutes: 60 }, neighbour, 1500), "confirmed", { slot: 2 }, poster, 1501), "took", { slot: 3 }, stranger, 1502), "done", { slot: 3, minutes: 30 }, stranger, 1600), "confirmed", { slot: 3 }, poster, 1601), "rated", { slot: 3, stars: 5 }, poster, 1602), at(1605), "post");
     await xv("shifts_withdrawn_after_confirmed", "The poster can withdraw a shifts post after slots were done and confirmed; their minutes stay.", await xstep(slot1Confirmed, "withdrawn", { reason: "not_needed" }, poster, 1460), at(1465), "withdrawn");
     await add("exchange", "timebank", "Minutes from confirmed done steps only.", "Exchange.timebank", { chains: [helpConfirmed, slot1Confirmed, helpDone] }, {}, at(1455), undefined);
+    await add("exchange", "timebank_copies", "One exchange handed in three times, as a copy, a prefix and a longer copy: its 45 minutes count once.", "Exchange.timebank", { chains: [helpConfirmed, helpConfirmed, helpDone, helpRated] }, {}, at(1455), undefined);
     // ring
     const legs = [{ from: m1.public_x, to: m2.public_x, item: "books" }, { from: m2.public_x, to: m3.public_x, item: "kids" }, { from: m3.public_x, to: m1.public_x, item: "tool" }];
     const ringPost = await xpost("ring", { legs: legs, text_hash: textHash("Three-way swap: books, kids' boots, a saw.") }, DAYS(7), poster);
@@ -438,7 +441,8 @@ export async function build() {
     await xv("bad_time_open_too_long", "A post open for 31 days.", await xpost("help", { task: "yard" }, DAYS(31), poster), at(5), "bad_time");
     await xv("bad_time_until_not_after", "until equal to at.", await xpost("help", { task: "yard" }, at(0), poster), at(5), "bad_time");
     await xv("bad_time_post_future", "A post more than 5 minutes ahead of the checker.", await xpost("help", { task: "yard" }, DAYS(3), poster, 20), at(14), "bad_time");
-    await xv("bad_time_step_backwards", "A step earlier than the one before.", await xstep(helpAccepted, "done", { minutes: 15 }, taker, 5), at(15), "bad_time");
+    await xv("bad_time_step_backwards", "A step more than 5 minutes earlier than the one before.", await xstep(helpAccepted, "done", { minutes: 15 }, taker, 4), at(15), "bad_time");
+    await xv("step_skew_behind", "The taker's clock runs 3 minutes behind the poster's: done reads earlier than accepted, within the skew.", await xstep(helpAccepted, "done", { minutes: 15 }, taker, 7), at(15), "done");
     await xv("bad_time_step_before_post", "A step earlier than the post.", await xstep(helpPost, "accepted", { taker_key: taker.public_x }, poster, -10), at(15), "bad_time");
     await xv("bad_signature_post", "The post's task changed after signing.", [{ ...helpPost[0], fields: { ...helpPost[0].fields, task: "moving" } }], at(5), "bad_signature");
     await xv("bad_signature_step", "The minutes changed after signing.", [...helpAccepted, { ...helpDone[2], data: { minutes: 600 } }], at(125), "bad_signature");

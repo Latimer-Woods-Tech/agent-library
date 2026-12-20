@@ -2,7 +2,7 @@
   "suite": "exchange",
   "protocol": "docs/TICKET-PROTOCOL.md",
   "generated_by": "protocol/vectors/gen-vectors.mjs",
-  "count": 71,
+  "count": 73,
   "vectors": [
     {
       "name": "help_post",
@@ -28,6 +28,7 @@
       "now": "2026-12-20T17:05:00.000Z",
       "expected": {
         "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
         "profile": "help",
         "state": "post",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -83,6 +84,7 @@
       "now": "2026-12-20T17:15:00.000Z",
       "expected": {
         "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
         "profile": "help",
         "state": "accepted",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -158,6 +160,7 @@
       "now": "2026-12-20T19:15:00.000Z",
       "expected": {
         "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
         "profile": "help",
         "state": "confirmed",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -261,6 +264,7 @@
       "now": "2026-12-20T19:15:00.000Z",
       "expected": {
         "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
         "profile": "help",
         "state": "confirmed",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -339,6 +343,7 @@
       "now": "2026-12-20T17:25:00.000Z",
       "expected": {
         "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
         "profile": "help",
         "state": "backed_out",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -405,6 +410,7 @@
       "now": "2026-12-20T17:25:00.000Z",
       "expected": {
         "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
         "profile": "help",
         "state": "withdrawn",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -471,6 +477,7 @@
       "now": "2026-12-24T17:01:00.000Z",
       "expected": {
         "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
         "profile": "help",
         "state": "done",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -622,6 +629,7 @@
       "now": "2026-12-23T17:00:00.001Z",
       "expected": {
         "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
         "profile": "help",
         "state": "post",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -689,6 +697,7 @@
       "now": "2026-12-20T18:05:00.000Z",
       "expected": {
         "ok": true,
+        "id": "26a4c5b5c78adaf8339d653cef6d682fae35b0cd1c6892f00f17d446884abb6c",
         "profile": "lend",
         "state": "handed_over",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -767,6 +776,7 @@
       "now": "2026-12-23T17:01:00.000Z",
       "expected": {
         "ok": true,
+        "id": "26a4c5b5c78adaf8339d653cef6d682fae35b0cd1c6892f00f17d446884abb6c",
         "profile": "lend",
         "state": "returned",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1059,6 +1069,7 @@
       "now": "2026-12-20T18:20:00.000Z",
       "expected": {
         "ok": true,
+        "id": "89f30d399f868ae4af603617f6e380d18492ba985534730261960a5c8be50525",
         "profile": "ride",
         "state": "confirmed",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1137,6 +1148,7 @@
       "now": "2026-12-20T17:35:00.000Z",
       "expected": {
         "ok": true,
+        "id": "89f30d399f868ae4af603617f6e380d18492ba985534730261960a5c8be50525",
         "profile": "ride",
         "state": "backed_out",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1214,6 +1226,7 @@
       "now": "2026-12-20T18:40:00.000Z",
       "expected": {
         "ok": true,
+        "id": "4353af4d7c9390065650eef0a56940d7ca14c96913658f2a2729051fa2e5c60a",
         "profile": "pet_care",
         "state": "confirmed",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1274,6 +1287,7 @@
       "now": "2026-12-20T17:15:00.000Z",
       "expected": {
         "ok": true,
+        "id": "7b749c8d0e39481984afbaff02385e0449cc35d7e0e87073d6b5ab66f6315da6",
         "profile": "sale",
         "state": "taken",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1368,6 +1382,7 @@
       "now": "2026-12-20T18:05:00.000Z",
       "expected": {
         "ok": true,
+        "id": "7b749c8d0e39481984afbaff02385e0449cc35d7e0e87073d6b5ab66f6315da6",
         "profile": "sale",
         "state": "confirmed",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1462,6 +1477,7 @@
       "now": "2026-12-21T17:15:00.000Z",
       "expected": {
         "ok": true,
+        "id": "e02c8a2a3d5d9c2315991be02d6d8e7bf7e38fdd5a30bbc8449a36b5cee22f2b",
         "profile": "shifts",
         "state": "post",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1596,6 +1612,7 @@
       "now": "2026-12-21T17:35:00.000Z",
       "expected": {
         "ok": true,
+        "id": "e02c8a2a3d5d9c2315991be02d6d8e7bf7e38fdd5a30bbc8449a36b5cee22f2b",
         "profile": "shifts",
         "state": "post",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1684,6 +1701,7 @@
       "now": "2026-12-21T05:15:00.000Z",
       "expected": {
         "ok": true,
+        "id": "e02c8a2a3d5d9c2315991be02d6d8e7bf7e38fdd5a30bbc8449a36b5cee22f2b",
         "profile": "shifts",
         "state": "post",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1858,6 +1876,7 @@
       "now": "2026-12-21T19:45:00.000Z",
       "expected": {
         "ok": true,
+        "id": "e02c8a2a3d5d9c2315991be02d6d8e7bf7e38fdd5a30bbc8449a36b5cee22f2b",
         "profile": "shifts",
         "state": "post",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -1992,6 +2011,7 @@
       "now": "2026-12-21T17:25:00.000Z",
       "expected": {
         "ok": true,
+        "id": "e02c8a2a3d5d9c2315991be02d6d8e7bf7e38fdd5a30bbc8449a36b5cee22f2b",
         "profile": "shifts",
         "state": "withdrawn",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -2196,6 +2216,220 @@
       }
     },
     {
+      "name": "timebank_copies",
+      "description": "One exchange handed in three times, as a copy, a prefix and a longer copy: its 45 minutes count once.",
+      "fn": "Exchange.timebank",
+      "input": {
+        "chains": [
+          [
+            {
+              "v": 1,
+              "profile": "help",
+              "at": "2026-12-20T17:00:00.000Z",
+              "until": "2026-12-23T17:00:00.000Z",
+              "fields": {
+                "task": "groceries",
+                "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+              },
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+            },
+            {
+              "v": 1,
+              "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+              "event": "accepted",
+              "at": "2026-12-20T17:10:00.000Z",
+              "data": {
+                "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+              },
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "XQTEZhFpqAsS9lZimddXCvuLk6o7GDGnRGBlmANl5kK0O2yU_gN3aU3jZSX5YaJOV8aW7n7KzPwfcRnvrtGbAg"
+            },
+            {
+              "v": 1,
+              "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
+              "event": "done",
+              "at": "2026-12-20T19:00:00.000Z",
+              "data": {
+                "minutes": 45
+              },
+              "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "sig": "HpXfgZCeXCMj0QMJyn_510KJmfTiJokH43Um7Nli7jX69PqG8H0kDoa3gYVeu7Set51jcWuO3bYT-Gks4tkIBw"
+            },
+            {
+              "v": 1,
+              "prev": "9ed9428cd1336142f4bf5fdfe96859aaf8809079024c5a0fff582bdd06bfaed6",
+              "event": "confirmed",
+              "at": "2026-12-20T19:10:00.000Z",
+              "data": {},
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "JGnN7op_uOUENvqwcUYcWUTcemigkya76oeB6_6NMsbCGP4cxyI0i7G1SqF6InVmg35X81_xqbxP6j2dIyiGDA"
+            }
+          ],
+          [
+            {
+              "v": 1,
+              "profile": "help",
+              "at": "2026-12-20T17:00:00.000Z",
+              "until": "2026-12-23T17:00:00.000Z",
+              "fields": {
+                "task": "groceries",
+                "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+              },
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+            },
+            {
+              "v": 1,
+              "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+              "event": "accepted",
+              "at": "2026-12-20T17:10:00.000Z",
+              "data": {
+                "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+              },
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "XQTEZhFpqAsS9lZimddXCvuLk6o7GDGnRGBlmANl5kK0O2yU_gN3aU3jZSX5YaJOV8aW7n7KzPwfcRnvrtGbAg"
+            },
+            {
+              "v": 1,
+              "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
+              "event": "done",
+              "at": "2026-12-20T19:00:00.000Z",
+              "data": {
+                "minutes": 45
+              },
+              "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "sig": "HpXfgZCeXCMj0QMJyn_510KJmfTiJokH43Um7Nli7jX69PqG8H0kDoa3gYVeu7Set51jcWuO3bYT-Gks4tkIBw"
+            },
+            {
+              "v": 1,
+              "prev": "9ed9428cd1336142f4bf5fdfe96859aaf8809079024c5a0fff582bdd06bfaed6",
+              "event": "confirmed",
+              "at": "2026-12-20T19:10:00.000Z",
+              "data": {},
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "JGnN7op_uOUENvqwcUYcWUTcemigkya76oeB6_6NMsbCGP4cxyI0i7G1SqF6InVmg35X81_xqbxP6j2dIyiGDA"
+            }
+          ],
+          [
+            {
+              "v": 1,
+              "profile": "help",
+              "at": "2026-12-20T17:00:00.000Z",
+              "until": "2026-12-23T17:00:00.000Z",
+              "fields": {
+                "task": "groceries",
+                "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+              },
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+            },
+            {
+              "v": 1,
+              "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+              "event": "accepted",
+              "at": "2026-12-20T17:10:00.000Z",
+              "data": {
+                "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+              },
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "XQTEZhFpqAsS9lZimddXCvuLk6o7GDGnRGBlmANl5kK0O2yU_gN3aU3jZSX5YaJOV8aW7n7KzPwfcRnvrtGbAg"
+            },
+            {
+              "v": 1,
+              "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
+              "event": "done",
+              "at": "2026-12-20T19:00:00.000Z",
+              "data": {
+                "minutes": 45
+              },
+              "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "sig": "HpXfgZCeXCMj0QMJyn_510KJmfTiJokH43Um7Nli7jX69PqG8H0kDoa3gYVeu7Set51jcWuO3bYT-Gks4tkIBw"
+            }
+          ],
+          [
+            {
+              "v": 1,
+              "profile": "help",
+              "at": "2026-12-20T17:00:00.000Z",
+              "until": "2026-12-23T17:00:00.000Z",
+              "fields": {
+                "task": "groceries",
+                "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+              },
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+            },
+            {
+              "v": 1,
+              "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+              "event": "accepted",
+              "at": "2026-12-20T17:10:00.000Z",
+              "data": {
+                "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+              },
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "XQTEZhFpqAsS9lZimddXCvuLk6o7GDGnRGBlmANl5kK0O2yU_gN3aU3jZSX5YaJOV8aW7n7KzPwfcRnvrtGbAg"
+            },
+            {
+              "v": 1,
+              "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
+              "event": "done",
+              "at": "2026-12-20T19:00:00.000Z",
+              "data": {
+                "minutes": 45
+              },
+              "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "sig": "HpXfgZCeXCMj0QMJyn_510KJmfTiJokH43Um7Nli7jX69PqG8H0kDoa3gYVeu7Set51jcWuO3bYT-Gks4tkIBw"
+            },
+            {
+              "v": 1,
+              "prev": "9ed9428cd1336142f4bf5fdfe96859aaf8809079024c5a0fff582bdd06bfaed6",
+              "event": "confirmed",
+              "at": "2026-12-20T19:10:00.000Z",
+              "data": {},
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "JGnN7op_uOUENvqwcUYcWUTcemigkya76oeB6_6NMsbCGP4cxyI0i7G1SqF6InVmg35X81_xqbxP6j2dIyiGDA"
+            },
+            {
+              "v": 1,
+              "prev": "0b67471bcd9d1e4ca9365dd187ee5d591021b816f27495a241298a0b44eba610",
+              "event": "rated",
+              "at": "2026-12-20T19:11:00.000Z",
+              "data": {
+                "stars": 5
+              },
+              "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+              "sig": "fnN39K3qfur8kfmkkpUTD6s_MXjDohfHlMZk2-k1_yTxoujBZyCwN1PFLzkpBb273EOcfLF_wH7I-vFEg0l4Ag"
+            },
+            {
+              "v": 1,
+              "prev": "60eb4484c2506a03c9aba8a5ec8d14c6ec4bf66939044221f9dd41804ebe7ecf",
+              "event": "rated",
+              "at": "2026-12-20T19:12:00.000Z",
+              "data": {
+                "stars": 4
+              },
+              "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "sig": "0MAWgppXQaI63zv7O0GBjkSEG16JvLBMqHAHg7QPJKtUNQzdDxx1fI3OKUEUVSVdRLCE4wRu6emqn4Evuc-NBg"
+            }
+          ]
+        ]
+      },
+      "options": {},
+      "now": "2026-12-21T17:15:00.000Z",
+      "expected": {
+        "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ": {
+          "given": 45,
+          "received": 0
+        },
+        "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY": {
+          "given": 0,
+          "received": 45
+        }
+      }
+    },
+    {
       "name": "bad_field_ring_no_legs",
       "description": "A ring post that lists no hand-offs.",
       "fn": "Exchange.verify",
@@ -2310,6 +2544,7 @@
       "now": "2026-12-20T17:35:00.000Z",
       "expected": {
         "ok": true,
+        "id": "9c30ea619591e393b9b91489b1a54d957cd998115b806e167f8c7067335d49c2",
         "profile": "ring",
         "state": "post",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -2419,6 +2654,7 @@
       "now": "2026-12-20T17:35:00.000Z",
       "expected": {
         "ok": true,
+        "id": "9c30ea619591e393b9b91489b1a54d957cd998115b806e167f8c7067335d49c2",
         "profile": "ring",
         "state": "set",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -2562,6 +2798,7 @@
       "now": "2026-12-20T18:25:00.000Z",
       "expected": {
         "ok": true,
+        "id": "9c30ea619591e393b9b91489b1a54d957cd998115b806e167f8c7067335d49c2",
         "profile": "ring",
         "state": "done",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -2674,6 +2911,7 @@
       "now": "2026-12-20T17:35:00.000Z",
       "expected": {
         "ok": true,
+        "id": "9c30ea619591e393b9b91489b1a54d957cd998115b806e167f8c7067335d49c2",
         "profile": "ring",
         "state": "withdrawn",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -2774,6 +3012,7 @@
       "now": "2026-12-22T17:01:00.000Z",
       "expected": {
         "ok": true,
+        "id": "9c30ea619591e393b9b91489b1a54d957cd998115b806e167f8c7067335d49c2",
         "profile": "ring",
         "state": "lapsed",
         "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
@@ -4173,7 +4412,7 @@
     },
     {
       "name": "bad_time_step_backwards",
-      "description": "A step earlier than the one before.",
+      "description": "A step more than 5 minutes earlier than the one before.",
       "fn": "Exchange.verify",
       "input": {
         "chain": [
@@ -4204,12 +4443,12 @@
             "v": 1,
             "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
             "event": "done",
-            "at": "2026-12-20T17:05:00.000Z",
+            "at": "2026-12-20T17:04:00.000Z",
             "data": {
               "minutes": 15
             },
             "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
-            "sig": "jlQnpotyRNwT0eD9gWQqomYtIZ6Htdc1HVnZgPYkne4b8SZU3aOyPfy_8r9v80FNT3idlkwK-uTaSaclYYxtCw"
+            "sig": "hkYp3nJ-irhCbO_2Dvu-ij1TqFpij-t5FPRrJCxJzEGo10CiYdxIWuBWMED3RtfW4M-ck9GJXaW-1jbyw_iiAg"
           }
         ]
       },
@@ -4220,6 +4459,73 @@
         "code": "bad_time",
         "at": 2,
         "reason": "Step 2's time is out of order."
+      }
+    },
+    {
+      "name": "step_skew_behind",
+      "description": "The taker's clock runs 3 minutes behind the poster's: done reads earlier than accepted, within the skew.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "help",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-23T17:00:00.000Z",
+            "fields": {
+              "task": "groceries",
+              "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+          },
+          {
+            "v": 1,
+            "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "event": "accepted",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {
+              "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "XQTEZhFpqAsS9lZimddXCvuLk6o7GDGnRGBlmANl5kK0O2yU_gN3aU3jZSX5YaJOV8aW7n7KzPwfcRnvrtGbAg"
+          },
+          {
+            "v": 1,
+            "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
+            "event": "done",
+            "at": "2026-12-20T17:07:00.000Z",
+            "data": {
+              "minutes": 15
+            },
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "l4vHnhDnmOEekymaASJRw98aTXZNDuN3f8Isp_YanpzNZ1KpIJBU8pTOrLqqziqBTeYsH-Uxs5xTeC9eKEfTCA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T17:15:00.000Z",
+      "expected": {
+        "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+        "profile": "help",
+        "state": "done",
+        "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+        "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "ratings": {},
+        "strands": {
+          "main": {
+            "state": "done",
+            "taker": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "ratings": {}
+          }
+        },
+        "minutes": [],
+        "members": [],
+        "joined": [],
+        "last_at": "2026-12-20T17:10:00.000Z",
+        "closed": false,
+        "open": false
       }
     },
     {

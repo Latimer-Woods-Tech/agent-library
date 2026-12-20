@@ -375,7 +375,9 @@ export class Custody {
         return fail("bad_order", i, "A run takes one problem report.");
       }
       const at = Custody.time(link.at);
-      if (!(at >= lastAt) || at > nowMs + RULES.max_skew_ms) {
+      // Each device signs on its own clock: a link may read up to max_skew earlier than the
+      // one before it, which another device signed, and never later than this verifier's now.
+      if (!(at >= lastAt - RULES.max_skew_ms) || at > nowMs + RULES.max_skew_ms) {
         return fail("bad_time", i, `Link ${i}'s time ${link.at} runs backwards or into the future.`);
       }
       if (link.event === "offered") {
@@ -475,7 +477,7 @@ export class Custody {
             return fail("bad_link", i, `A problem is one of: ${RULES.problem_reasons.join(", ")}.`);
           }
           problem = { reason: link.data.reason, at: link.at };
-          lastAt = at;
+          lastAt = Math.max(lastAt, at);
           continue;
         }
       }
@@ -483,7 +485,7 @@ export class Custody {
         ended = link.data;
       }
       previous = link.event;
-      lastAt = at;
+      lastAt = Math.max(lastAt, at);
     }
     return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, kind: Array.isArray(offer?.kind) ? offer.kind : null, portions: Number.isInteger(offer?.portions) ? offer.portions : null, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings, portions_left: portionsLeft, receiver_key: receiverKey, receiver_named_by: receiverNamedBy, ended: ended, bag: offer?.bag ?? null, received_portions: previous === "received" && Number.isInteger(ended?.portions) ? ended.portions : null, problem: problem };
   }

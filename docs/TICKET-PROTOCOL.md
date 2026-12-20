@@ -219,8 +219,10 @@ Then, for each link `i ≥ 1`, these checks run in order. The first failure retu
 4. The previous state is final and this event isn't `problem`, or the event's `after` list
    doesn't contain the previous state: **`bad_order`**. A second `problem` is also
    **`bad_order`**.
-5. `at` is earlier than the last link's `at`, can't be parsed, or is more than 5 minutes after
-   now: **`bad_time`**.
+5. `at` is more than 5 minutes earlier than the latest `at` so far, can't be parsed, or is more
+   than 5 minutes after now: **`bad_time`**. Each device signs on its own clock, so a link may
+   read a little earlier than the one before it. The allowance is measured from the latest time
+   seen, so it can't add up over several links.
 6. The event's own rules (6.2) are applied.
 
 ### 6.2 Events
@@ -334,8 +336,9 @@ The clock is `nowMs`, else `Custody.now()`. Failures return `{ok: false, code, a
 1. The event isn't in the profile, or `v ≠ 1`: **`bad_step`**.
 2. `prev ≠ hash(chain[i-1])`: **`broken_chain`**.
 3. The signature fails: **`bad_signature`**.
-4. `at` is earlier than the last record's `at` (the post's, to begin with), or more than 5
-   minutes ahead: **`bad_time`**.
+4. `at` is more than 5 minutes earlier than the latest `at` so far (the post's, to begin with),
+   or more than 5 minutes ahead: **`bad_time`**. The allowance is for other devices' clocks, as
+   in 6.1.
 5. A data field doesn't fit: **`bad_field`**.
 6. The strand is found: `main` for whole-post steps, `slot:<data.slot>` or `leg:<data.leg>` when
    given, `main` for two-person profiles. If the strand doesn't exist: **`bad_field`**.
@@ -363,7 +366,7 @@ strand's state to the event:
 - `confirmed` with minutes adds `{from: taker, to: poster, minutes}` to the time bank.
 - `released` clears the taker.
 
-**Result:** `{ok: true, profile, state, poster_key, taker_key, ratings, strands, minutes, members,
+**Result:** `{ok: true, id, profile, state, poster_key, taker_key, ratings, strands, minutes, members,
 joined, last_at, closed, open}`.
 
 - **`state`** is the main strand's state, with two exceptions for a ring:
@@ -491,6 +494,9 @@ withdrawn, backed_out.
 
 **`Exchange.timebank(results)`.** Sums `{given, received}` minutes per key over verified results.
 Only `done` minutes that the other side `confirmed` count. No step moves minutes to anyone else.
+Each verified result carries `id`, the hash of its post. Results with the same `id` are copies of
+one exchange (a copy, a prefix, or a fork), and only the one with the most confirmed entries
+counts, so handing in a chain twice credits its minutes once.
 
 **`Exchange.careLog(record, chains)`.** Reads an item's loans back. Only verified lend chains
 count, and only those whose `item_id` is `hash(record)`, whose poster is the record's key, and
@@ -825,9 +831,9 @@ a deliberate, visible change to the vectors.
 | File | Count | Covers |
 |---|---|---|
 | `slips.json` | 17 | Every `Slips.verify` state, and the edges: `due_at` exactly now, 1 ms before, `key_id` not signed, `issued_at` not checked. |
-| `custody.json` | 63 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, and `lotKey`. |
+| `custody.json` | 78 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, and `lotKey`. |
 | `door.json` | 10 | Every `doorCheck` outcome, vouching, and a copied chain. |
-| `exchange.json` | 67 | A valid path for every profile, ring lapse/set/done, shifts retake and release, every `Exchange.verify` code, `careLog`, `timebank` and `lapsedAt`. |
+| `exchange.json` | 73 | A valid path for every profile, ring lapse/set/done, shifts retake and release, every `Exchange.verify` code, `careLog`, `timebank` and `lapsedAt`. |
 | `notes.json` | 30 | offer, words, member, talk, room key, report (with and without a message), hide, and the envelope. |
 | `keys.json` | — | The fixed **test** keys and how they are made from public seeds. Never use them for anything real. |
 

@@ -406,7 +406,8 @@ export class Exchange {
         return fail("bad_signature", i, `Step ${i}'s signature doesn't match its key.`);
       }
       const at = Custody.time(link.at);
-      if (!(at >= lastAt) || at > nowMs + RULES.max_skew_ms) {
+      // As in a food run: up to max_skew behind the step before, signed on another clock.
+      if (!(at >= lastAt - RULES.max_skew_ms) || at > nowMs + RULES.max_skew_ms) {
         return fail("bad_time", i, `Step ${i}'s time is out of order.`);
       }
       const field = Exchange.misfit(link.data, rule.data);
@@ -456,7 +457,7 @@ export class Exchange {
           return fail("lapsed", i, "This ring lapsed before everyone joined.");
         }
         joined.add(link.key);
-        lastAt = at;
+        lastAt = Math.max(lastAt, at);
         continue;
       }
       if (link.event === "rated") {
@@ -477,7 +478,7 @@ export class Exchange {
         strand.state = link.event;
         strand.at = at;
       }
-      lastAt = at;
+      lastAt = Math.max(lastAt, at);
     }
     const main = strands.main;
     const shown = Object.fromEntries(Object.entries(strands).map(([key, strand]) => [key, { state: strand.state, taker: strand.taker, ratings: strand.ratings }]));
@@ -487,6 +488,7 @@ export class Exchange {
     const allClosed = others.length > 0 && others.every(([, strand]) => profile.closed.includes(strand.state));
     return {
       ok: true,
+      id: await Custody.hash(post),
       profile: post.profile,
       state: profile.strands === "legs" && joined.size === members.size ? (allClosed ? "done" : "set") : state,
       poster_key: post.key,
@@ -514,13 +516,22 @@ export class Exchange {
   /**
    * Hours given and received per key, from chains that verify: only "done" steps the other side
    * confirmed count. Hours can't be moved: there is no step that gives them to anyone else.
+   * Copies of one exchange count once: a copy and its extension, or two forks, give the minutes
+   * of the one with the most confirmed.
    *
    * :param verified: Results of verify().
    * :return: {key: {given, received}} in minutes.
    */
   static timebank(verified) {
     const out = {};
+    const best = new Map();
     for (const result of verified.filter((r) => r.ok)) {
+      const held = best.get(result.id);
+      if (!held || result.minutes.length > held.minutes.length) {
+        best.set(result.id, result);
+      }
+    }
+    for (const result of best.values()) {
       for (const { from, to, minutes } of result.minutes) {
         out[from] = { given: (out[from]?.given ?? 0) + minutes, received: out[from]?.received ?? 0 };
         out[to] = { given: out[to]?.given ?? 0, received: (out[to]?.received ?? 0) + minutes };

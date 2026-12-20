@@ -700,7 +700,7 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
         if event == "problem" and problem is not None:
             return fail("bad_order", i, "A run takes one problem report.")
         at = link_time(get(link, "at"))
-        if not (at >= last_at) or at > now + rules["max_skew_ms"]:
+        if not (at >= last_at - rules["max_skew_ms"]) or at > now + rules["max_skew_ms"]:
             return fail("bad_time", i, f"Link {i}'s time {js_string(get(link, 'at'))} runs backwards or into the future.")
         key = get(link, "key")
         data = get(link, "data")
@@ -778,12 +778,12 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
                 if get(data, "reason") not in rules["problem_reasons"]:
                     return fail("bad_link", i, f"A problem is one of: {', '.join(rules['problem_reasons'])}.")
                 problem = {"reason": data["reason"], "at": get(link, "at")}
-                last_at = at
+                last_at = max(last_at, at)
                 continue
         if event in rules["final"]:
             ended = data
         previous = event
-        last_at = at
+        last_at = max(last_at, at)
     kind = get(offer, "kind")
     portions = get(offer, "portions")
     return {
@@ -1091,7 +1091,7 @@ def exchange_verify(chain, now=None) -> dict:
         if not signature_ok(link):
             return fail("bad_signature", i, f"Step {i}'s signature doesn't match its key.")
         at = link_time(get(link, "at"))
-        if not (at >= last_at) or at > now + rules["max_skew_ms"]:
+        if not (at >= last_at - rules["max_skew_ms"]) or at > now + rules["max_skew_ms"]:
             return fail("bad_time", i, f"Step {i}'s time is out of order.")
         data = get(link, "data")
         bad = misfit(data, rule["data"])
@@ -1139,7 +1139,7 @@ def exchange_verify(chain, now=None) -> dict:
             if post_at + profile["lapse_minutes"] * 60000 < at:
                 return fail("lapsed", i, "This ring lapsed before everyone joined.")
             joined.append(key)
-            last_at = at
+            last_at = max(last_at, at)
             continue
         if event == "rated":
             if get(current["ratings"], key) is not UNDEF:
@@ -1156,7 +1156,7 @@ def exchange_verify(chain, now=None) -> dict:
                 current["taker"] = None
             current["state"] = event
             current["at"] = at
-        last_at = at
+        last_at = max(last_at, at)
     main = strands["main"]
     shown = {k: {"state": s["state"], "taker": s["taker"], "ratings": s["ratings"]} for k, s in strands.items()}
     lapse_ms = profile["lapse_minutes"] * 60000
@@ -1167,6 +1167,7 @@ def exchange_verify(chain, now=None) -> dict:
     ring_set = by_legs and len(joined) == len(members)
     return {
         "ok": True,
+        "id": link_hash(post),
         "profile": profile_name,
         "state": ("done" if all_closed else "set") if ring_set else state,
         "poster_key": poster_key,
@@ -1184,10 +1185,16 @@ def exchange_verify(chain, now=None) -> dict:
 
 def timebank(verified) -> dict:
     """Exchange.timebank: minutes given and received per key, from results that verify."""
-    out = {}
+    best = {}
     for result in verified:
         if not (isinstance(result, dict) and result.get("ok") is True):
             continue
+        # Copies of one exchange count once: the one with the most confirmed.
+        held = best.get(result["id"])
+        if held is None or len(result["minutes"]) > len(held["minutes"]):
+            best[result["id"]] = result
+    out = {}
+    for result in best.values():
         for entry in result["minutes"]:
             giver, taker, minutes = entry["from"], entry["to"], entry["minutes"]
             out[giver] = {"given": out.get(giver, {}).get("given", 0) + minutes, "received": out.get(giver, {}).get("received", 0)}
