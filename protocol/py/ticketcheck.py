@@ -634,6 +634,7 @@ CUSTODY_RULES = {
     "bag_letters": "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
     "bag_length": 4,
     "max_links": 40,
+    "ended": ["received", "refused", "withdrawn", "lost", "problem"],
     "max_skew_ms": 5 * 60000,
     "chilled_max_c": 5,
     "hot_min_c": 57,
@@ -795,6 +796,8 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
         "kind": kind if isinstance(kind, list) else None,
         "portions": portions if is_integer(portions) else None,
         "last_at": get(chain[-1], "at") if len(chain) > 1 else None,
+        # Past the ticket's due_at, a run that hasn't ended has lapsed.
+        "lapsed": previous not in rules["ended"] and link_time(get(chain[0], "due_at")) < now,
         "readings": readings,
         "portions_left": portions_left,
         "receiver_key": receiver_key,
@@ -982,7 +985,7 @@ PROFILES = {
     },
 }
 ITEMS = ["tool", "kitchen", "outdoor", "kids", "books", "clothes", "furniture", "food", "other"]
-EXCHANGE_RULES = {"version": 1, "max_links": 80, "max_skew_ms": 5 * 60000, "max_open_days": 30}
+EXCHANGE_RULES = {"version": 1, "max_links": 80, "max_skew_ms": 5 * 60000, "max_open_days": 30, "settle_days": 14}
 _HASH64 = re.compile(r"[0-9a-f]{64}")
 _ID = re.compile(r"[a-z0-9-]{1,40}")
 
@@ -1165,6 +1168,11 @@ def exchange_verify(chain, now=None) -> dict:
     others = [s for k, s in strands.items() if k != "main"]
     all_closed = len(others) > 0 and all(s["state"] in profile["closed"] for s in others)
     ring_set = by_legs and len(joined) == len(members)
+
+    def stalled(s):
+        # A step the other side never answered: the record stops waiting; nothing is credited.
+        return s["state"] in ("done", "met", "completed") and now - s["at"] > rules["settle_days"] * 86400000
+
     return {
         "ok": True,
         "id": link_hash(post),
@@ -1178,7 +1186,8 @@ def exchange_verify(chain, now=None) -> dict:
         "members": list(members),
         "joined": list(joined),
         "last_at": iso_string(last_at),
-        "closed": lapsed_ring or main["state"] in profile["closed"] or all_closed,
+        "closed": lapsed_ring or main["state"] in profile["closed"] or all_closed or stalled(main),
+        "lapsed": lapsed_ring or any(stalled(s) for s in strands.values()),
         "open": state == "post" and link_time(get(post, "until")) > now and not all_closed,
     }
 

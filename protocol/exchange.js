@@ -174,6 +174,8 @@ const RULES = {
   max_skew_ms: 5 * 60000,
   // How long a post may stay open, at most.
   max_open_days: 30,
+  // How long a step that waits on one side (done, met, completed) waits before it lapses.
+  settle_days: 14,
 };
 // --- END EXCHANGE PROFILES -------------------------------------------------------------
 
@@ -486,6 +488,9 @@ export class Exchange {
     const state = lapsedRing ? "lapsed" : main.state;
     const others = Object.entries(strands).filter(([key]) => key !== "main");
     const allClosed = others.length > 0 && others.every(([, strand]) => profile.closed.includes(strand.state));
+    // A step the other side never answered lapses: the record stops waiting and nothing is
+    // credited. A late answer still verifies, and then counts.
+    const stalled = (strand) => ["done", "met", "completed"].includes(strand.state) && nowMs - strand.at > RULES.settle_days * 86400000;
     return {
       ok: true,
       id: await Custody.hash(post),
@@ -499,7 +504,8 @@ export class Exchange {
       members: [...members],
       joined: [...joined],
       last_at: new Date(lastAt).toISOString(),
-      closed: lapsedRing || profile.closed.includes(main.state) || allClosed,
+      closed: lapsedRing || profile.closed.includes(main.state) || allClosed || stalled(main),
+      lapsed: lapsedRing || Object.values(strands).some(stalled),
       open: state === "post" && Custody.time(post.until) > nowMs && !allClosed,
     };
   }

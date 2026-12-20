@@ -47,6 +47,9 @@ const RULES = {
   bag_letters: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
   bag_length: 4,
   max_links: 40,
+  // Events a run may still end on: once the ticket's due_at passes, a run not ended this way has
+  // lapsed. Its food is past safe, and a pickup the door refused has nothing true left to sign.
+  ended: ["received", "refused", "withdrawn", "lost", "problem"],
   // How far a link's time may run ahead of the checker's clock.
   max_skew_ms: 5 * 60000,
   // The demo's temperature rule, in degrees Celsius.
@@ -487,7 +490,7 @@ export class Custody {
       previous = link.event;
       lastAt = Math.max(lastAt, at);
     }
-    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, kind: Array.isArray(offer?.kind) ? offer.kind : null, portions: Number.isInteger(offer?.portions) ? offer.portions : null, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, readings: readings, portions_left: portionsLeft, receiver_key: receiverKey, receiver_named_by: receiverNamedBy, ended: ended, bag: offer?.bag ?? null, received_portions: previous === "received" && Number.isInteger(ended?.portions) ? ended.portions : null, problem: problem };
+    return { ok: true, state: previous, destination: destination, driver_key: driverKey, offered_to: offeredTo, kind: Array.isArray(offer?.kind) ? offer.kind : null, portions: Number.isInteger(offer?.portions) ? offer.portions : null, last_at: chain.length > 1 ? chain[chain.length - 1].at : null, lapsed: !RULES.ended.includes(previous) && Custody.time(chain[0].due_at) < nowMs, readings: readings, portions_left: portionsLeft, receiver_key: receiverKey, receiver_named_by: receiverNamedBy, ended: ended, bag: offer?.bag ?? null, received_portions: previous === "received" && Number.isInteger(ended?.portions) ? ended.portions : null, problem: problem };
   }
 
   /**

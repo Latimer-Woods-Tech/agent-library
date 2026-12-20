@@ -2,7 +2,7 @@
   "suite": "exchange",
   "protocol": "docs/TICKET-PROTOCOL.md",
   "generated_by": "protocol/vectors/gen-vectors.mjs",
-  "count": 73,
+  "count": 78,
   "vectors": [
     {
       "name": "help_post",
@@ -46,6 +46,7 @@
         "joined": [],
         "last_at": "2026-12-20T17:00:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": true
       }
     },
@@ -102,6 +103,7 @@
         "joined": [],
         "last_at": "2026-12-20T17:10:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": false
       }
     },
@@ -184,6 +186,7 @@
         "joined": [],
         "last_at": "2026-12-20T19:10:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -294,6 +297,7 @@
         "joined": [],
         "last_at": "2026-12-20T19:12:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -361,6 +365,7 @@
         "joined": [],
         "last_at": "2026-12-20T17:20:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -428,6 +433,7 @@
         "joined": [],
         "last_at": "2026-12-20T17:20:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -495,6 +501,7 @@
         "joined": [],
         "last_at": "2026-12-24T17:00:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": false
       }
     },
@@ -647,6 +654,7 @@
         "joined": [],
         "last_at": "2026-12-20T17:00:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": false
       }
     },
@@ -715,6 +723,7 @@
         "joined": [],
         "last_at": "2026-12-20T18:00:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": false
       }
     },
@@ -794,6 +803,7 @@
         "joined": [],
         "last_at": "2026-12-23T17:00:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -1087,6 +1097,7 @@
         "joined": [],
         "last_at": "2026-12-20T18:15:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -1166,6 +1177,7 @@
         "joined": [],
         "last_at": "2026-12-20T17:31:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -1250,6 +1262,7 @@
         "joined": [],
         "last_at": "2026-12-20T18:35:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -1305,6 +1318,83 @@
         "joined": [],
         "last_at": "2026-12-20T17:10:00.000Z",
         "closed": false,
+        "lapsed": false,
+        "open": false
+      }
+    },
+    {
+      "name": "sale_completed_lapsed",
+      "description": "A sale the taker never confirmed lapses after 14 days.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "sale",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-25T17:00:00.000Z",
+            "fields": {
+              "item": "furniture",
+              "free": true,
+              "text_hash": "a1dbbe410eff36ba5d5d01fa2384b190a3d6ccbb5b0685c0d7c6da6d2d6b3c9d"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "0XO8kFHXYZ00YziH_psanz4dYE6q6RjquXH6-zncDIFVHTmHYn7thCUwMCKe3xnpQwL3HzJM-uMOKZihZqPCDA"
+          },
+          {
+            "v": 1,
+            "prev": "7b749c8d0e39481984afbaff02385e0449cc35d7e0e87073d6b5ab66f6315da6",
+            "event": "taken",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {},
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "sUvDv_CehuhUG2k_hEoKZ1gKL9qwTwWdA-FO2_fLPrtiEs1L7W-8xjQV-NZcqVkuBH-Cjx6uh3nwuh3JQbC0CQ"
+          },
+          {
+            "v": 1,
+            "prev": "fb39dfc5c70591f06f984c1bed57a5d3637d3bef726abd7e68ce00273cbf9d76",
+            "event": "met",
+            "at": "2026-12-20T18:00:00.000Z",
+            "data": {
+              "spot": "corner-shop"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "vMixAgRm5CP6_dKnrC4yRVvs_SqxwYs4Ydemqejc-Wd0mV9eKWCNKIW8cEbSEqt-h8lybgI6_EAHRzrZyaXRCw"
+          },
+          {
+            "v": 1,
+            "prev": "76e1aeab9efa93f631eec605fc7de259e9085dfb30555a952c84ac08e2b03516",
+            "event": "completed",
+            "at": "2026-12-20T18:01:00.000Z",
+            "data": {},
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "4uB40cCs78HEbigURYA-Gc_3T4tG5aCtgrl02mXK-Z2-C-loUErPK9U9dNBUA-_oDvDgBRRWlh-h-szd9fLUCg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2027-01-04T17:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "id": "7b749c8d0e39481984afbaff02385e0449cc35d7e0e87073d6b5ab66f6315da6",
+        "profile": "sale",
+        "state": "completed",
+        "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+        "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "ratings": {},
+        "strands": {
+          "main": {
+            "state": "completed",
+            "taker": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "ratings": {}
+          }
+        },
+        "minutes": [],
+        "members": [],
+        "joined": [],
+        "last_at": "2026-12-20T18:01:00.000Z",
+        "closed": true,
+        "lapsed": true,
         "open": false
       }
     },
@@ -1404,6 +1494,7 @@
         "joined": [],
         "last_at": "2026-12-20T18:03:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -1516,6 +1607,7 @@
         "joined": [],
         "last_at": "2026-12-21T17:10:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": true
       }
     },
@@ -1651,6 +1743,7 @@
         "joined": [],
         "last_at": "2026-12-21T17:30:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": true
       }
     },
@@ -1734,6 +1827,7 @@
         "joined": [],
         "last_at": "2026-12-21T05:11:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": true
       }
     },
@@ -1927,6 +2021,7 @@
         "joined": [],
         "last_at": "2026-12-21T19:42:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -2050,6 +2145,7 @@
         "joined": [],
         "last_at": "2026-12-21T17:20:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -2584,6 +2680,7 @@
         ],
         "last_at": "2026-12-20T17:20:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": true
       }
     },
@@ -2695,6 +2792,7 @@
         ],
         "last_at": "2026-12-20T17:30:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": true
       }
     },
@@ -2839,6 +2937,7 @@
         ],
         "last_at": "2026-12-20T18:20:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -2951,6 +3050,7 @@
         ],
         "last_at": "2026-12-20T17:25:00.000Z",
         "closed": true,
+        "lapsed": false,
         "open": false
       }
     },
@@ -3052,6 +3152,7 @@
         ],
         "last_at": "2026-12-20T17:20:00.000Z",
         "closed": true,
+        "lapsed": true,
         "open": false
       }
     },
@@ -4462,6 +4563,294 @@
       }
     },
     {
+      "name": "done_waiting",
+      "description": "Done 13 days ago and not yet confirmed: still waiting on the poster.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "help",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-23T17:00:00.000Z",
+            "fields": {
+              "task": "groceries",
+              "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+          },
+          {
+            "v": 1,
+            "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "event": "accepted",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {
+              "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "XQTEZhFpqAsS9lZimddXCvuLk6o7GDGnRGBlmANl5kK0O2yU_gN3aU3jZSX5YaJOV8aW7n7KzPwfcRnvrtGbAg"
+          },
+          {
+            "v": 1,
+            "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
+            "event": "done",
+            "at": "2026-12-20T19:00:00.000Z",
+            "data": {
+              "minutes": 45
+            },
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "HpXfgZCeXCMj0QMJyn_510KJmfTiJokH43Um7Nli7jX69PqG8H0kDoa3gYVeu7Set51jcWuO3bYT-Gks4tkIBw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2027-01-02T17:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+        "profile": "help",
+        "state": "done",
+        "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+        "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "ratings": {},
+        "strands": {
+          "main": {
+            "state": "done",
+            "taker": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "ratings": {}
+          }
+        },
+        "minutes": [],
+        "members": [],
+        "joined": [],
+        "last_at": "2026-12-20T19:00:00.000Z",
+        "closed": false,
+        "lapsed": false,
+        "open": false
+      }
+    },
+    {
+      "name": "done_lapsed",
+      "description": "Done and never confirmed for over 14 days: it lapses and closes, with no minutes.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "help",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-23T17:00:00.000Z",
+            "fields": {
+              "task": "groceries",
+              "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+          },
+          {
+            "v": 1,
+            "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "event": "accepted",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {
+              "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "XQTEZhFpqAsS9lZimddXCvuLk6o7GDGnRGBlmANl5kK0O2yU_gN3aU3jZSX5YaJOV8aW7n7KzPwfcRnvrtGbAg"
+          },
+          {
+            "v": 1,
+            "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
+            "event": "done",
+            "at": "2026-12-20T19:00:00.000Z",
+            "data": {
+              "minutes": 45
+            },
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "HpXfgZCeXCMj0QMJyn_510KJmfTiJokH43Um7Nli7jX69PqG8H0kDoa3gYVeu7Set51jcWuO3bYT-Gks4tkIBw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2027-01-04T17:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+        "profile": "help",
+        "state": "done",
+        "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+        "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "ratings": {},
+        "strands": {
+          "main": {
+            "state": "done",
+            "taker": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "ratings": {}
+          }
+        },
+        "minutes": [],
+        "members": [],
+        "joined": [],
+        "last_at": "2026-12-20T19:00:00.000Z",
+        "closed": true,
+        "lapsed": true,
+        "open": false
+      }
+    },
+    {
+      "name": "done_confirmed_late",
+      "description": "A confirmation after the lapse still verifies, and the minutes count.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "help",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-23T17:00:00.000Z",
+            "fields": {
+              "task": "groceries",
+              "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+          },
+          {
+            "v": 1,
+            "prev": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "event": "accepted",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {
+              "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "XQTEZhFpqAsS9lZimddXCvuLk6o7GDGnRGBlmANl5kK0O2yU_gN3aU3jZSX5YaJOV8aW7n7KzPwfcRnvrtGbAg"
+          },
+          {
+            "v": 1,
+            "prev": "c24a5f209c885ef679a8c3155458b5af9b0f86d88ff801c2c5a4a5f743a23e4d",
+            "event": "done",
+            "at": "2026-12-20T19:00:00.000Z",
+            "data": {
+              "minutes": 45
+            },
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "HpXfgZCeXCMj0QMJyn_510KJmfTiJokH43Um7Nli7jX69PqG8H0kDoa3gYVeu7Set51jcWuO3bYT-Gks4tkIBw"
+          },
+          {
+            "v": 1,
+            "prev": "9ed9428cd1336142f4bf5fdfe96859aaf8809079024c5a0fff582bdd06bfaed6",
+            "event": "confirmed",
+            "at": "2027-01-09T17:00:00.000Z",
+            "data": {},
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "LJ0UHE9u2p7QCGXCiL2d1FTYCdMt4P0YasDGpv63_9Bew__uQjJuKQfrySUixyCqMZ-kToZH6EUTgy97WLVlBg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2027-01-09T17:01:00.000Z",
+      "expected": {
+        "ok": true,
+        "id": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+        "profile": "help",
+        "state": "confirmed",
+        "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+        "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "ratings": {},
+        "strands": {
+          "main": {
+            "state": "confirmed",
+            "taker": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "ratings": {}
+          }
+        },
+        "minutes": [
+          {
+            "from": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "to": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "minutes": 45
+          }
+        ],
+        "members": [],
+        "joined": [],
+        "last_at": "2027-01-09T17:00:00.000Z",
+        "closed": true,
+        "lapsed": false,
+        "open": false
+      }
+    },
+    {
+      "name": "ride_met_lapsed",
+      "description": "A ride met and never completed lapses after 14 days.",
+      "fn": "Exchange.verify",
+      "input": {
+        "chain": [
+          {
+            "v": 1,
+            "profile": "ride",
+            "at": "2026-12-20T17:00:00.000Z",
+            "until": "2026-12-22T17:00:00.000Z",
+            "fields": {
+              "purpose": "medical",
+              "seats": 1,
+              "cost_share": true,
+              "text_hash": "d4a42a397a4074c74840fba4b2b3caf62371aae879940942f0eb14d6c98543ed"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "LseyOiELo0rUwBUUI5-018cZsvC2PCLzaPSEVQn8NLpB5bqhf1bI34qGjwtsgyiTnW_g9GmoEOEIKPP_kIzKCA"
+          },
+          {
+            "v": 1,
+            "prev": "89f30d399f868ae4af603617f6e380d18492ba985534730261960a5c8be50525",
+            "event": "accepted",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {
+              "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "spot": "corner-shop"
+            },
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "sig": "Zm_RdUSFjzTm94xqglvlLkONXeuQMAf9OBv2XsZmVxFFcYJm7pgnD2NemUfzUSH8Ji3SvVj3lg9O7DMTZ1ACBw"
+          },
+          {
+            "v": 1,
+            "prev": "8ce7e18282619b607c650eb36aa5fd9b7824c9b58e2aa1045480ddb186334916",
+            "event": "met",
+            "at": "2026-12-20T17:30:00.000Z",
+            "data": {},
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "fuANXS4xmpq4PQ8dnC0B38oDBRCa_wsq-0UXMJakcHM73EBFjMHRSTf2n5-YZL20QIqnbc6l3_caF1eWY0J1DQ"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2027-01-04T17:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "id": "89f30d399f868ae4af603617f6e380d18492ba985534730261960a5c8be50525",
+        "profile": "ride",
+        "state": "met",
+        "poster_key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+        "taker_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "ratings": {},
+        "strands": {
+          "main": {
+            "state": "met",
+            "taker": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "ratings": {}
+          }
+        },
+        "minutes": [],
+        "members": [],
+        "joined": [],
+        "last_at": "2026-12-20T17:30:00.000Z",
+        "closed": true,
+        "lapsed": true,
+        "open": false
+      }
+    },
+    {
       "name": "step_skew_behind",
       "description": "The taker's clock runs 3 minutes behind the poster's: done reads earlier than accepted, within the skew.",
       "fn": "Exchange.verify",
@@ -4525,6 +4914,7 @@
         "joined": [],
         "last_at": "2026-12-20T17:10:00.000Z",
         "closed": false,
+        "lapsed": false,
         "open": false
       }
     },

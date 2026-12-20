@@ -254,8 +254,14 @@ state.
 
 ### 6.3 Result
 
-`{ok: true, state, destination, driver_key, offered_to, kind, portions, last_at, readings,
+`{ok: true, state, destination, driver_key, offered_to, kind, portions, last_at, lapsed, readings,
 portions_left, receiver_key, receiver_named_by, ended, bag, received_portions, problem}`.
+
+- `lapsed` is true when the ticket's `due_at` is before now and the run hasn't ended
+  (`received`, `refused`, `withdrawn`, `lost`, or a `problem` after `received`). The food is past
+  safe, so nobody waits on the run any more. This covers a `picked_up` the donor's door refused
+  afterwards: the driver has no food and nothing true to sign, and the run no longer reads as
+  open. The chain still takes a late ending, which clears `lapsed`.
 
 - `readings` lists `{at, temp_c, source}`, one per checkpoint that has a `temp_c`.
 - `ended` is the final link's `data`.
@@ -373,7 +379,11 @@ joined, last_at, closed, open}`.
   - when everyone has joined, it is `set`, or `done` once every leg is closed;
   - when the ring wasn't complete by `post.at` + the lapse time, it is `lapsed`.
 - **`closed`** is true when the main state is in the closed set, every slot or leg is closed,
-  or the ring lapsed.
+  the ring lapsed, or the main strand lapsed waiting.
+- **`lapsed`** is true when the ring lapsed, or a strand has sat in `done`, `met` or `completed`
+  for more than `settle_days` (14) after that step. Each of these waits on one side (`confirmed`
+  or `completed`), and a side that never signs would leave the record waiting forever. Nothing
+  is credited for a lapsed `done`. A late answer still verifies, and its minutes count.
 - **`open`** is true only when the main state is `post`, `until` is after now, and not every
   strand is closed.
 
@@ -831,9 +841,9 @@ a deliberate, visible change to the vectors.
 | File | Count | Covers |
 |---|---|---|
 | `slips.json` | 17 | Every `Slips.verify` state, and the edges: `due_at` exactly now, 1 ms before, `key_id` not signed, `issued_at` not checked. |
-| `custody.json` | 78 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, and `lotKey`. |
+| `custody.json` | 81 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, and `lotKey`. |
 | `door.json` | 10 | Every `doorCheck` outcome, vouching, and a copied chain. |
-| `exchange.json` | 73 | A valid path for every profile, ring lapse/set/done, shifts retake and release, every `Exchange.verify` code, `careLog`, `timebank` and `lapsedAt`. |
+| `exchange.json` | 78 | A valid path for every profile, ring lapse/set/done, shifts retake and release, every `Exchange.verify` code, `careLog`, `timebank` and `lapsedAt`. |
 | `notes.json` | 30 | offer, words, member, talk, room key, report (with and without a message), hide, and the envelope. |
 | `keys.json` | — | The fixed **test** keys and how they are made from public seeds. Never use them for anything real. |
 
