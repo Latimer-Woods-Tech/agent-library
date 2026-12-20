@@ -47,8 +47,16 @@ for f in custody.js relay-link.js ed25519.js noble-ed25519.js noble-ed25519.LICE
 done
 sed 's#"../sites/kitchen/custody.js"#"./custody.js"#' protocol/exchange.js | cmp - sites/neighbors/exchange.js || { echo "sites/neighbors/exchange.js isn't protocol/exchange.js"; exit 1; }
 cmp sites/desk/slips.js sites/shelter/slips.js || { echo "sites/desk/slips.js and sites/shelter/slips.js differ"; exit 1; }
+# The city runs the same protocol in one page: the same custody, slips and Ed25519 code, the
+# exchange protocol as the board carries it, and the relay with only its import paths changed.
+for f in custody.js ed25519.js noble-ed25519.js noble-ed25519.LICENSE; do
+  cmp "sites/kitchen/$f" "sites/city/$f" || { echo "sites/kitchen/$f and sites/city/$f differ"; exit 1; }
+done
+cmp sites/shelter/slips.js sites/city/slips.js || { echo "sites/shelter/slips.js and sites/city/slips.js differ"; exit 1; }
+cmp sites/neighbors/exchange.js sites/city/exchange.js || { echo "sites/neighbors/exchange.js and sites/city/exchange.js differ"; exit 1; }
+sed -e 's#"../sites/kitchen/custody.js"#"./custody.js"#' -e 's#"../sites/shelter/slips.js"#"./slips.js"#' -e 's#"../protocol/exchange.js"#"./exchange.js"#' relay/relay.js | cmp - sites/city/relay.js || { echo "sites/city/relay.js isn't relay/relay.js"; exit 1; }
 echo "== shared shelf files identical"
-for s in desk mimir reference kitchen bakery shelter pantry driver neighbors; do
+for s in desk mimir reference kitchen bakery shelter pantry driver neighbors city; do
   echo "== $s"
   node --test "sites/$s/tests/*.test.mjs"
 done

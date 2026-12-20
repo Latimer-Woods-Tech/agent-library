@@ -1,0 +1,191 @@
+// The city's engine (city.js) run headless for one seed: thirty hours of donors, drivers,
+// receivers and neighbours against the real relay in this process, with every forger act, a
+// donor who releases one lot twice, and the relay down for a while. Every check here is the
+// real code's: the test reads the city's ledger and the relay's store and asks the protocol
+// again.
+// Run from the repo: node --test "sites/city/tests/*.test.mjs"
+import assert from "node:assert/strict";
+import test from "node:test";
+
+const { City, FORGER_ACTS, HOUR, MIN } = await import("../city.js");
+const { Custody } = await import("../custody.js");
+const { Exchange } = await import("../exchange.js");
+const { Slips } = await import("../slips.js");
+
+const SEED = 4242;
+
+/**
+ * Run a city for a seed: the trouble and forgeries at fixed times, so a second run of the
+ * same seed does exactly the same.
+ *
+ * :param seed: The seed.
+ * :param hours: How long.
+ * :return: A promise of {city, forged, double, sybil}.
+ */
+async function runCity(seed, hours) {
+  const city = await City.create(seed);
+  const forged = [];
+  let double = null;
+  let sybil = null;
+  const marks = [
+    [2, async () => {
+      double = await city.doubleRelease();
+    }],
+    [5, async () => {
+      for (const act of ["tamper", "copied", "weak_key", "respelled", "safe_until", "phantom", "withdraw"]) forged.push(await city.forge(act));
+    }],
+    [6, async () => city.setRelayDown(true)],
+    [7, async () => city.setRelayDown(false)],
+    [9, async () => {
+      forged.push(await city.forge("replay"));
+    }],
+    [hours - 1, async () => {
+      for (const act of ["inflate", "confirm"]) forged.push(await city.forge(act));
+      sybil = await city.sybil();
+    }],
+  ];
+  let at = 0;
+  for (const [hour, fn] of marks) {
+    if (hour > hours) continue;
+    await city.advance((hour - at) * HOUR);
+    at = hour;
+    // A task is an event: it runs when the clock does.
+    const done = city.task(fn);
+    await city.advance(0);
+    await done;
+  }
+  await city.advance((hours - at) * HOUR);
+  await city.timebank();
+  return { city, forged, double, sybil };
+}
+
+const run = runCity(SEED, 30);
+
+test("every link an honest phone signed verifies with the real code, in the ledger and at the relay", async () => {
+  const { city } = await run;
+  assert.equal(city.honestFailures.length, 0, JSON.stringify(city.honestFailures.slice(0, 5)));
+  assert.ok(city.invariants().honest_links.ok);
+  const signed = city.ledger.filter((e) => e.check === "Custody.verify" && e.role !== "forger");
+  assert.ok(signed.length > 100, `only ${signed.length} run links`);
+  // Each run the relay holds checks again, here, with its donor's key: ticket and chain.
+  Custody.now = () => city.clock.t;
+  let held = 0;
+  for (const room of city.rooms.filter((x) => x.kind === "food")) {
+    for (const chain of await city.store.list(`${room.id}/chain/`)) {
+      const donor = city.byOrigin.get(chain[0].issuer_origin);
+      const v = await Custody.verify(chain, { donorKey: donor.key.public_x });
+      assert.ok(v.ok, `${v.code}: ${v.reason}`);
+      const slip = await Slips.verify(chain[0], donor.meta, { nowMs: Date.parse(chain[0].issued_at), expectedOrigin: donor.origin });
+      assert.equal(slip.state, "verified");
+      held += 1;
+    }
+  }
+  assert.ok(held > 20, `the relay holds only ${held} runs`);
+  for (const chain of await city.store.list(`${city.boardRoom.id}/exchange/`)) {
+    const v = await Exchange.verify(chain, { nowMs: city.clock.t });
+    assert.ok(v.ok, `${v.code}: ${v.reason}`);
+  }
+  // The city ran: runs ended in more than one way, and exchanges were confirmed.
+  const s = city.stats();
+  assert.ok(s.ended.received > 15, JSON.stringify(s));
+  assert.ok(s.portions > 300);
+  assert.ok(s.confirmed > 3, JSON.stringify(s));
+});
+
+test("each lot leaves a door at most once, and never after its lease or safe-until", async () => {
+  const { city } = await run;
+  for (const [lot, list] of city.handovers) assert.equal(list.length, 1, `${lot} left a door ${list.length} times`);
+  assert.ok(city.handovers.size > 15);
+  assert.equal(city.safeViolations.length, 0);
+  const inv = city.invariants();
+  assert.ok(inv.door_once.ok && inv.safe_until.ok);
+  // Each handover was a door's real doorCheck saying ok.
+  assert.equal(city.ledger.filter((e) => e.check === "Custody.doorCheck" && e.verdict === "ok" && e.kind === "door").length, city.handovers.size);
+});
+
+test("every forger act is refused, each by the code that should refuse it", async () => {
+  const { forged } = await run;
+  const tried = forged.filter((f) => !f.skipped);
+  assert.deepEqual(tried.map((f) => f.act).sort(), Object.keys(FORGER_ACTS).sort(), JSON.stringify(forged.filter((f) => f.skipped)));
+  for (const f of tried) assert.ok(f.refused, `${f.act} got through: ${JSON.stringify(f.checks)}`);
+  const by = Object.fromEntries(tried.map((f) => [f.act, f.checks.map((c) => c.verdict)]));
+  assert.deepEqual(by.tamper, ["bad_signature", "bad_signature"]);
+  assert.deepEqual(by.copied, ["wrong_signer", "wrong_signer"]);
+  // A weak key or a respelled one fails isKey, so its signature never checks.
+  assert.deepEqual(by.weak_key, ["bad_signature", "bad_signature"]);
+  assert.deepEqual(by.respelled, ["bad_signature", "bad_signature"]);
+  // The ticket's own signature, then the offer's link to the ticket, then the relay's ticket check.
+  assert.deepEqual(by.safe_until, ["bad_signature", "broken_chain", "bad_ticket"]);
+  assert.equal(by.phantom[0], "not_our_offer");
+  // The relay already holds the donor's honest record of this ticket: 409, it keeps that one.
+  assert.ok(["not_our_offer", "conflict"].includes(by.phantom[1]));
+  assert.equal(by.withdraw[0], "wrong_signer");
+  assert.ok(["wrong_challenge", "not_collected", "already_collected"].includes(by.replay[0]), by.replay.join());
+  assert.equal(by.replay[1], "already_collected");
+  assert.equal(by.inflate[0], "bad_signature");
+  assert.equal(by.confirm[0], "wrong_signer");
+});
+
+test("the time bank counts only minutes both sides signed", async () => {
+  const { city, sybil } = await run;
+  const bank = city.timebankView;
+  assert.ok(bank.ok, JSON.stringify({ minutes: bank.minutes, truth: bank.truth }));
+  assert.ok(bank.minutes > 0);
+  // Again from the relay's store: each done step with minutes, counted only if its strand was
+  // confirmed by the other side.
+  let confirmed = 0;
+  let unconfirmed = 0;
+  const verified = [];
+  for (const room of city.rooms.filter((x) => x.kind === "board")) {
+    for (const chain of await city.store.list(`${room.id}/exchange/`)) {
+      const v = await Exchange.verify(chain, { nowMs: city.clock.t });
+      verified.push(v);
+      for (const link of chain) {
+        if (link.event !== "done" || !link.data.minutes) continue;
+        const strand = v.strands[link.data.slot ? `slot:${link.data.slot}` : "main"];
+        if (["confirmed", "rated"].includes(strand.state) || chain.some((l) => l.event === "confirmed" && (l.data.slot ?? null) === (link.data.slot ?? null))) {
+          confirmed += link.data.minutes;
+        } else {
+          unconfirmed += link.data.minutes;
+        }
+      }
+    }
+  }
+  const given = Object.values(Exchange.timebank(verified)).reduce((s, x) => s + x.given, 0);
+  assert.equal(given, confirmed);
+  assert.equal(bank.minutes, confirmed);
+  assert.equal(bank.waiting, unconfirmed);
+  // The open issue: two keys one person holds can mint hours, and the protocol can't tell.
+  assert.equal(sybil.verdict, "ok");
+  assert.equal(sybil.minutes, 720);
+});
+
+test("a donor's double release: both records verify, the door refuses the second, the relay proves it", async () => {
+  const { city, double } = await run;
+  assert.ok(double, "no double release was set up");
+  assert.ok(double.sameKey);
+  const runs = double.runs.map((id) => city.runs.get(id));
+  // Both tickets and offers verify on their own.
+  for (const r of runs) {
+    const v = await Custody.verify(r.local);
+    assert.ok(v.ok);
+  }
+  // The relay passes on proof of the double offer, which anyone can check from the two offers.
+  const proof = await Custody.doubleOffer(runs[0].local, runs[1].local);
+  assert.ok(proof);
+  assert.equal(proof.lot_key, double.lotKey);
+  // At most one of the two left the door.
+  assert.ok((city.handovers.get(double.lotKey) ?? []).length <= 1);
+});
+
+test("the same seed gives the same city and the same ledger", async () => {
+  const a = await runCity(SEED, 10);
+  const b = await runCity(SEED, 10);
+  const text = (city) => city.ledger.map((e) => [e.t, e.kind, e.id, e.event, e.party, e.verdict, e.check, e.note].join("|")).join("\n");
+  assert.ok(a.city.ledger.length > 100);
+  assert.equal(text(a.city), text(b.city));
+  const c = await City.create(SEED + 1);
+  await c.advance(3 * HOUR);
+  assert.notEqual(text(c), text(a.city).split("\n").slice(0, c.ledger.length).join("\n"));
+  assert.ok(MIN > 0);
+});

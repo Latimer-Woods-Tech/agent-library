@@ -1,0 +1,162 @@
+// Browser end-to-end check of Quillbrook, the city in one page: it loads from its own origin
+// alone, makes its keys from the seed, runs an hour, and every invariant holds; the forger
+// tries everything and each act is refused; a visitor becomes a driver and takes a run, and
+// opens a run's whole chain. It fetches nothing from any other host, and never the live relay.
+//
+// Build the local sites first, with --city 127.0.0.1:9111 (see rescue.e2e.mjs for the rest).
+// Then (Node.js 22 or newer):
+//   node tests/e2e/city.e2e.mjs <dir> --skill <skill dir> --chrome <chromium path> [--shots <dir>]
+// With --shots, it saves screenshots of the page, wide and at phone width.
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Browser, Tap, pause, waitFor } from "./harness.mjs";
+
+const PORT = 9111;
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+const CDP_PORT = 9338;
+const SEED = 7;
+
+const [buildDir, ...rest] = process.argv.slice(2);
+const option = (name) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : null);
+if (!buildDir || !rest.includes("--chrome") || !rest.includes("--skill")) {
+  console.error("Usage: node tests/e2e/city.e2e.mjs <local build dir> --skill <skill dir> --chrome <chromium path> [--shots <dir>]");
+  process.exit(2);
+}
+const env = { ...process.env };
+for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"]) delete env[name];
+
+const children = [];
+const tap = new Tap();
+const check = (...args) => tap.check(...args);
+
+/**
+ * Save a screenshot of a page, when --shots was given.
+ *
+ * :param page: The page.
+ * :param name: The file's name, without .png.
+ * :param width: The viewport's width in CSS pixels.
+ */
+async function shot(page, name, width) {
+  const dir = option("--shots");
+  if (!dir) return;
+  await mkdir(dir, { recursive: true });
+  const send = (method, params = {}) => page.browser.send(method, params, page.sessionId);
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+  await pause(400);
+  const { cssContentSize } = await send("Page.getLayoutMetrics");
+  const height = Math.min(Math.ceil(cssContentSize.height), 6000);
+  const { data } = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width, height, scale: 1 }, captureBeyondViewport: true });
+  await writeFile(path.join(dir, `${name}.png`), Buffer.from(data, "base64"));
+}
+
+async function main() {
+  const serve = path.join(path.resolve(option("--skill")), "scripts", "serve_site.mjs");
+  const folder = `127.0.0.1:${PORT}`;
+  if (!(await readdir(buildDir)).includes(folder)) throw new Error(`${buildDir} has no ${folder} folder for the city`);
+  children.push(spawn(process.execPath, [serve, path.join(buildDir, folder), "--host", "127.0.0.1", "--port", String(PORT)], { env, stdio: "ignore" }));
+  await waitFor(`${ORIGIN}/`);
+
+  const profile = await mkdtemp(path.join(tmpdir(), "city-e2e-"));
+  children.push(spawn(option("--chrome"), ["--headless=new", "--no-sandbox", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { env, stdio: "ignore" }));
+  await waitFor(`http://127.0.0.1:${CDP_PORT}/json/version`);
+  const browser = await Browser.connect(CDP_PORT);
+
+  try {
+    const page = await browser.open(`${ORIGIN}/?seed=${SEED}`, await browser.context());
+    await page.until(`document.body.dataset.ready === "true"`, 60000);
+    check(true, "the city makes its keys and draws itself");
+    check((await page.eval(`document.querySelector("#seed").value`)) === String(SEED), "the seed in the address is the city's seed");
+    const parties = await page.eval(`({ donors: document.querySelectorAll("#map .party.donor").length, receivers: document.querySelectorAll("#map .party.receiver").length, drivers: document.querySelectorAll("#map .party.driver").length, neighbours: document.querySelectorAll("#map .party.neighbour").length })`);
+    check(parties.donors === 6 && parties.receivers === 5 && parties.drivers === 15 && parties.neighbours === 30, "the map shows 6 donors, 5 receivers, 15 drivers' phones and 30 neighbours", parties);
+
+    // Play runs the clock; Pause stops it.
+    const before = await page.text("#clock");
+    await page.click("Play");
+    await page.until(`document.querySelector("#clock").textContent !== ${JSON.stringify(before)}`, 20000);
+    await page.click("Pause");
+    await pause(300);
+    const stopped = await page.text("#clock");
+    await pause(800);
+    check((await page.text("#clock")) === stopped && stopped !== before, "Play runs the city's clock and Pause stops it", [before, stopped]);
+
+    // Run an hour of city time, twice.
+    for (let i = 0; i < 2; i += 1) {
+      await page.click("Skip 1 hour");
+      await page.until(`!document.querySelector("#skip").disabled && /^It is/.test(document.querySelector("#status").textContent)`, 120000);
+    }
+    const rows = await page.eval(`document.querySelectorAll("#ledger tr").length`);
+    check(rows > 20, "the ledger fills with signed links and their verdicts", rows);
+    const signers = await page.eval(`[...document.querySelectorAll("#ledger tr td:nth-child(4)")].map((td) => td.textContent)`);
+    check(signers.every((s) => /^(Donor|Receiver|Driver|Neighbour|Relay|Forger)( \d+)? \(/.test(s)), "every signer is a role label, never a name", signers.filter((s) => !/^(Donor|Receiver|Driver|Neighbour|Relay|Forger)/.test(s)).slice(0, 5));
+    const broken = await page.eval(`[...document.querySelectorAll("#invariants li.bad")].map((li) => li.textContent)`);
+    check(broken.length === 0 && (await page.eval(`document.querySelectorAll("#invariants li").length`)) === 5, "every invariant holds after two hours", broken);
+
+    // The forger tries everything: each act refused by the real checks.
+    await page.click("The forger tries everything");
+    await page.until(`/refused/.test(document.querySelector("#trouble-status").textContent)`, 120000);
+    const forged = await page.text("#trouble-status");
+    const m = /(\d+) of (\d+) refused/.exec(forged);
+    check(m && m[1] === m[2] && Number(m[2]) >= 6, "the forger's acts are all refused", forged);
+    check((await page.eval(`document.querySelectorAll("#forgeries li.bad").length`)) === 0, "no forgery is shown as accepted");
+
+    // Be a driver and take a run, if one is open; else release a lot as a donor, then take it.
+    await page.eval(`(() => { const s = document.querySelector("#who"); s.value = "donor-1"; s.dispatchEvent(new Event("change")); })()`);
+    check(/You are Donor 1/.test(await page.text("#party-h")), "a visitor can be a donor");
+    await page.click("Release a lot now");
+    await page.until(`/Signed|ok|no_room/.test(document.querySelector("#party-status").textContent) && !/Signing/.test(document.querySelector("#party-status").textContent)`, 60000);
+    const released = await page.text("#party-status");
+    check(/Signed and sent|no_room/.test(released), "the donor signs a ticket and offer with its own key", released);
+    await page.eval(`(() => { const s = document.querySelector("#who"); s.value = "driver-3"; s.dispatchEvent(new Event("change")); })()`);
+    check(/You are Driver 3/.test(await page.text("#party-h")), "a visitor can be a driver's phone");
+    const open = await page.eval(`[...document.querySelectorAll("#party-body button")].some((b) => b.textContent === "Take this run" && !b.disabled)`);
+    if (open) {
+      await page.click("Take this run");
+      await page.until(`document.querySelector("#party-status").textContent && !/Signing/.test(document.querySelector("#party-status").textContent)`, 60000);
+      const took = await page.text("#party-status");
+      check(/accepted|ok|Signed|taken|conflict|race/i.test(took), "taking a run gets the relay's real answer", took);
+    } else {
+      check(true, "no open run to take at this moment (the city's drivers were quicker)");
+    }
+
+    // A run's whole chain, each link checked.
+    await page.eval(`(() => { const s = document.querySelector("#filter-kind"); s.value = "door"; s.dispatchEvent(new Event("change")); })()`);
+    const hasRun = await page.eval(`Boolean(document.querySelector("#ledger tr.pick"))`);
+    if (hasRun) {
+      await page.eval(`document.querySelector("#ledger tr.pick").click()`);
+      await page.until(`!document.querySelector("#chain").hidden && document.querySelectorAll("#chain-links li").length > 0`, 30000);
+      const links = await page.eval(`[...document.querySelectorAll("#chain-links li")].map((li) => li.textContent)`);
+      check(/Slips\.verify/.test(links[0]) && links.slice(1).every((l) => /Custody\.verify/.test(l)), "a run's chain shows each link and the check that judged it", links);
+    } else {
+      check(false, "a door check is in the ledger after two hours");
+    }
+
+    // Nothing came from any other host, and nothing went to the live relay.
+    const hosts = await page.eval(`[...new Set(performance.getEntriesByType("resource").map((e) => new URL(e.name).origin))]`);
+    check(hosts.every((h) => h === ORIGIN), "the page loads nothing from any other host", hosts);
+    const copy = await page.eval("document.body.innerText");
+    check(!/\bAI\b|LLM|router|intake|relay\.altruist/i.test(copy), "the page's words avoid the banned ones", (copy.match(/\bAI\b|LLM|router|intake|relay\.altruist/gi) ?? []).slice(0, 5));
+    check(!/\b(food is safe|allergen-free)\b/i.test(copy), "the page never calls food safe or allergen-free");
+
+    await page.eval(`(() => { const s = document.querySelector("#filter-kind"); s.value = ""; s.dispatchEvent(new Event("change")); window.scrollTo(0, 0); })()`);
+    await shot(page, "city-wide", 1280);
+    await shot(page, "city-phone", 400);
+    const overflow = await page.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
+    check(overflow <= 0, "at 400px wide nothing scrolls sideways", overflow);
+    check(browser.errors.length === 0, "the page threw no uncaught error", browser.errors);
+  } catch (error) {
+    check(false, "the run finished", String(error.stack || error));
+  } finally {
+    browser.ws.close();
+    for (const child of children) child.kill();
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+  process.exit(tap.end());
+}
+
+main().catch((error) => {
+  console.error(error);
+  for (const child of children) child.kill();
+  process.exit(1);
+});

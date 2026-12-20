@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>Quillbrook: a city running the ticket protocol (fictional demo)</title>
+  <meta name="description" content="A fictional city in one page: donors, receivers, volunteer drivers and neighbours, each with its own device key, running the real signed-ticket and exchange protocol against a relay inside the page.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+</head>
+<body>
+  <div class="banner" role="note">Demo: Quillbrook and every organization in it are fictional. No real food moves, nothing is charged, and nobody is named. Safe-until is the demo's own rule, not food-safety advice.</div>
+  <header class="top">
+    <h1>Quillbrook</h1>
+    <p class="tag">A city in one page. Every donor, receiver, driver's phone and neighbour holds its own Ed25519 key, made here from the seed. Every link is signed and checked by the same code the other sites use, against a relay that runs inside this page. Nothing leaves this browser.</p>
+  </header>
+
+  <main>
+    <section class="controls" aria-labelledby="controls-h">
+      <h2 id="controls-h" class="visually-hidden">Clock</h2>
+      <div class="row">
+        <button type="button" id="play" aria-pressed="false">Play</button>
+        <label class="inline" for="speed">Speed
+          <select id="speed">
+            <option value="1">1x</option>
+            <option value="10">10x</option>
+            <option value="30">30x</option>
+            <option value="60" selected>60x</option>
+          </select>
+        </label>
+        <button type="button" id="skip" class="quiet">Skip 1 hour</button>
+        <p id="clock" class="clock" aria-live="off">Day 1, 11:00</p>
+      </div>
+      <form id="seed-form" class="row">
+        <label class="inline" for="seed">Seed <input id="seed" inputmode="numeric" pattern="[0-9]{1,10}" size="10" autocomplete="off"></label>
+        <button type="submit" class="quiet">New city from this seed</button>
+        <p class="note small">The same seed gives the same streets, keys and history.</p>
+      </form>
+      <p id="status" role="status" aria-live="polite">Making the city's keys…</p>
+    </section>
+
+    <div class="layout">
+      <section class="map-card" aria-labelledby="map-h">
+        <h2 id="map-h">The city</h2>
+        <p class="note small">Pick a building or a person on the map, or from the list, to act as them with their own key.</p>
+        <label for="who">Be</label>
+        <select id="who"><option value="">Nobody: let the city run itself</option></select>
+        <div class="map-wrap">
+          <svg id="map" viewBox="0 0 900 620" role="group" aria-label="Map of Quillbrook: a street grid with donors, receivers, drivers and neighbours"></svg>
+        </div>
+        <ul class="key" aria-label="Map key">
+          <li><span class="sw donor"></span> donor</li>
+          <li><span class="sw receiver"></span> receiver</li>
+          <li><span class="sw driver"></span> driver's phone</li>
+          <li><span class="sw carrying"></span> carrying a lot</li>
+          <li><span class="sw neighbour"></span> neighbour</li>
+          <li><span class="sw relay"></span> relay</li>
+        </ul>
+      </section>
+
+      <section id="party" class="party" aria-labelledby="party-h" aria-live="polite">
+        <h2 id="party-h">Nobody picked</h2>
+        <div id="party-body"><p class="note">The city runs itself. Pick someone to act as them.</p></div>
+        <p id="party-status" role="status" hidden></p>
+      </section>
+    </div>
+
+    <section aria-labelledby="counts-h">
+      <h2 id="counts-h">Counters</h2>
+      <dl id="counts" class="tiles"></dl>
+    </section>
+
+    <section aria-labelledby="inv-h">
+      <h2 id="inv-h">Invariants, checked live</h2>
+      <ul id="invariants" class="checks"></ul>
+    </section>
+
+    <section aria-labelledby="trouble-h">
+      <h2 id="trouble-h">Trouble</h2>
+      <p class="note">Each shows what the protocol does about it, honestly: the codes in the ledger are the real code's.</p>
+      <div class="trouble">
+        <div><button type="button" data-trouble="relay" aria-pressed="false">Relay down</button><p class="small">Pages keep working alone: doors and receivers check records themselves; each phone's outbox tries again later.</p></div>
+        <div><label for="net">Network</label>
+          <select id="net"><option value="normal">City signal</option><option value="rural">Rural, one bar</option><option value="mars">Mars: 3 to 22 minutes each way</option></select>
+          <p class="small">Slow links lose and repeat messages; nothing signed changes.</p></div>
+        <div><button type="button" data-trouble="blackout">Blackout, 2 hours</button><p class="small">Nothing gets through. On the Mars link, bundles wait and go on later.</p></div>
+        <div><button type="button" data-trouble="drawer">A phone in a drawer for a day</button><p class="small">A driver's phone goes dark mid-run: its acceptance lapses at the relay and another phone may take the run.</p></div>
+        <div><button type="button" data-trouble="skew" aria-pressed="false">A phone's clock 12 minutes fast</button><p class="small">Checkers allow 5 minutes either way: its links are refused as bad_time.</p></div>
+        <div><button type="button" data-trouble="double">A donor releases one lot twice</button><p class="small">Both records verify. Only the door can stop the second handover. An open issue, shown below.</p></div>
+        <div><button type="button" data-trouble="forger">The forger tries everything</button><p class="small">Tamper, replay, a copied chain, a weak or respelled key, a stretched safe-until, and more.</p></div>
+        <div><button type="button" data-trouble="clear" class="quiet">Clear trouble</button></div>
+      </div>
+      <p id="trouble-status" role="status" hidden></p>
+      <ul id="forgeries" class="checks"></ul>
+    </section>
+
+    <section id="chain" aria-labelledby="chain-h" hidden>
+      <h2 id="chain-h" tabindex="-1">A record</h2>
+      <p id="chain-summary"></p>
+      <ol id="chain-links" class="links"></ol>
+      <details><summary>Its lines in the ledger</summary><ol id="chain-entries" class="entries"></ol></details>
+      <button type="button" id="chain-close" class="quiet">Close</button>
+    </section>
+
+    <section aria-labelledby="ledger-h">
+      <h2 id="ledger-h">Ledger</h2>
+      <p class="note small">Every link, door check and relay answer, newest first: who signed (a role, never a name), and the verdict code the real check returned. Pick a run's line to see its whole chain.</p>
+      <div class="row">
+        <label class="inline" for="filter-party">Party <select id="filter-party"><option value="">Everyone</option></select></label>
+        <label class="inline" for="filter-kind">Kind <select id="filter-kind">
+          <option value="">Everything</option><option value="run">Runs</option><option value="door">Doors</option><option value="exchange">Exchanges</option><option value="forgery">Forgeries</option><option value="trouble">Trouble</option><option value="refused">Only refusals</option>
+        </select></label>
+      </div>
+      <div class="table-wrap">
+        <table class="ledger">
+          <thead><tr><th scope="col">Time</th><th scope="col">Record</th><th scope="col">Event</th><th scope="col">Signer</th><th scope="col">Verdict</th><th scope="col">Check</th></tr></thead>
+          <tbody id="ledger"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="issues-h">
+      <h2 id="issues-h">Open issues</h2>
+      <ul class="issues">
+        <li><strong>A donor who promises one lot twice.</strong> Both tickets and both offers verify. The door is the last word: it hands the lot over once and refuses the second with <code>already_collected</code>. The relay now keeps each lot's offers and passes on proof (<code>Custody.doubleOffer</code>) that the second receiver can check, but only when both offers reach the same relay under the same lot key. A donor who names the same food with two item ids, or offers through two relays, is still caught only at the door.
+          <ol id="double-steps" class="entries"></ol></li>
+        <li><strong>A lot key is an item id and a day.</strong> Two lots with one item id on one day share a key, so a donor gives each lot its own id. A lot whose safe-until crosses midnight changes key.</li>
+        <li><strong>Two keys, one person.</strong> The time bank counts minutes both sides signed, but nothing stops one person holding both keys. Only membership (who vouches for a key) can stop it. <span id="sybil"></span></li>
+        <li><strong>Clocks.</strong> Every check allows 5 minutes of clock skew and no more: a phone whose clock runs fast has its links refused until its clock is right.</li>
+        <li><strong>Slow links.</strong> A relay behind a slow link must be set to take records that long in transit (<code>max_transit_ms</code>); this page sets it for the Mars link. Food leases of 45 minutes don't survive a 22-minute light delay each way.</li>
+      </ul>
+    </section>
+  </main>
+  <footer>
+    <p>Positions are on a drawn grid, not a map: no GPS, no addresses. Paid childcare and eldercare are out of scope; pet care here is unpaid. There is no money anywhere in this city.</p>
+  </footer>
+</body>
+</html>
