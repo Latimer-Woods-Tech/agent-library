@@ -640,6 +640,9 @@ export class RelayLink {
 
   static async signedOk(record) {
     try {
+      if (!Custody.isKey(record.key) || !Custody.isSignature(record.sig)) {
+        return false;
+      }
       const key = await globalThis.crypto.subtle.importKey("raw", Custody.fromBase64Url(record.key), { name: "Ed25519" }, false, ["verify"]);
       return await globalThis.crypto.subtle.verify({ name: "Ed25519" }, key, Custody.fromBase64Url(record.sig), new TextEncoder().encode(Custody.canonical(record.body)));
     } catch {

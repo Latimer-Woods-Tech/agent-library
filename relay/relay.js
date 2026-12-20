@@ -981,6 +981,9 @@ export class Relay {
    */
   static async signedOk(envelope) {
     try {
+      if (!Custody.isKey(envelope.key) || !Custody.isSignature(envelope.sig)) {
+        return false;
+      }
       const key = await globalThis.crypto.subtle.importKey("raw", Custody.fromBase64Url(envelope.key), { name: "Ed25519" }, false, ["verify"]);
       return await globalThis.crypto.subtle.verify({ name: "Ed25519" }, key, Custody.fromBase64Url(envelope.sig), encoder.encode(Custody.canonical(envelope.body)));
     } catch {

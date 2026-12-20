@@ -20,6 +20,7 @@ const META = JSON.parse(await readFile(new URL("../../kitchen/agent-manifest.jso
 function fresh() {
   clock = START;
   Intake.now = () => clock;
+  Custody.now = () => clock;
   Intake.storage = new MemoryStore();
   Intake.origin = HERE;
   Intake.keyStore = Custody.memoryKeyStore();

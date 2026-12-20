@@ -292,3 +292,37 @@ test("a lot lost on the way, or part of it, is recorded by the driver's phone", 
   assert.equal((await Custody.verify(await add(lost, "received", { site: "https://shelter.example" }, shelter))).code, "bad_order", "a lost lot can't be received");
   assert.equal((await Custody.verify(await add(chain, "lost", {}, driver))).code, "bad_link");
 });
+
+test("a key has one spelling, and no key of small order signs anything", async () => {
+  clock = START;
+  const offered = await add([TICKET], "offered", { to: "https://shelter.example" }, donor);
+  // The donor's own key, spelled two other ways that decode to the same bytes: as a second
+  // signer it would accept its own run.
+  const last = donor.public_x.at(-1);
+  const respelled = donor.public_x.slice(0, -1) + "AEIMQUYcgkosw048".split("").find((c) => c !== last && (Custody.fromBase64Url(donor.public_x.slice(0, -1) + c)[31] === Custody.fromBase64Url(donor.public_x)[31]));
+  for (const spelling of [`${donor.public_x}=`, respelled]) {
+    assert.equal(Custody.isKey(spelling), false, spelling);
+    const accepted = await add(offered, "accepted", { to: "https://shelter.example" }, { ...donor, public_x: spelling });
+    assert.equal((await Custody.verify(accepted)).code, "bad_signature", spelling);
+  }
+  // The identity point with R at the identity and S = 0: Node's Ed25519 verifies it over any
+  // message, so anyone could sign as this "driver".
+  const identity = new Uint8Array(32);
+  identity[0] = 1;
+  const forged = new Uint8Array(64);
+  forged[0] = 1;
+  const body = { v: 1, prev: await Custody.hash(offered.at(-1)), event: "accepted", at: new Date(clock).toISOString(), data: { to: "https://shelter.example" }, key: Custody.toBase64Url(identity) };
+  const native = await globalThis.crypto.subtle.importKey("raw", identity, { name: "Ed25519" }, false, ["verify"]).catch(() => null);
+  if (native) {
+    // Shows the hole is real where this check runs; some engines refuse the key outright.
+    await globalThis.crypto.subtle.verify({ name: "Ed25519" }, native, forged, new TextEncoder().encode(Custody.canonical(body)));
+  }
+  assert.equal(Custody.isKey(body.key), false);
+  assert.equal((await Custody.verify([...offered, { ...body, sig: Custody.toBase64Url(forged) }])).code, "bad_signature");
+  for (const hex of Custody.WEAK_KEYS) {
+    assert.equal(Custody.isKey(Custody.toBase64Url(Uint8Array.from(hex.match(/../g), (h) => parseInt(h, 16)))), false, hex);
+  }
+  assert.equal(Custody.isKey(driver.public_x), true);
+  assert.equal(Custody.isSignature(offered.at(-1).sig), true);
+  assert.equal(Custody.isSignature(`${offered.at(-1).sig}==`), false);
+});

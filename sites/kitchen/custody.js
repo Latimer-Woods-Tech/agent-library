@@ -110,7 +110,46 @@ export class Custody {
    * :return: True or false.
    */
   static isKey(value) {
-    return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+    if (typeof value !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(value)) {
+      return false;
+    }
+    // One spelling per key: role checks compare keys as text, so a key that decodes to the
+    // same bytes under another spelling would be a second signer with the same key.
+    const bytes = Custody.fromBase64Url(value);
+    if (Custody.toBase64Url(bytes) !== value) {
+      return false;
+    }
+    // No point of small order, and no encoding of y at or above p. Anyone can sign as such a
+    // key: Node's own Ed25519 accepts a trivial signature by the identity point over any message.
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    if (Custody.WEAK_KEYS.has(hex)) {
+      return false;
+    }
+    return !((bytes[31] & 0x7f) === 0x7f && bytes.subarray(1, 31).every((b) => b === 0xff) && bytes[0] >= 0xed);
+  }
+
+  // The eight points of order dividing 8, and the two whose x is 0 written with the sign bit set.
+  static WEAK_KEYS = new Set([
+    "0100000000000000000000000000000000000000000000000000000000000000",
+    "0100000000000000000000000000000000000000000000000000000000000080",
+    "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+    "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000080",
+    "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+    "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
+    "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  ]);
+
+  /**
+   * Whether a value is a signature in its one spelling: 64 bytes, base64url, no padding.
+   *
+   * :param value: Anything.
+   * :return: True or false.
+   */
+  static isSignature(value) {
+    return typeof value === "string" && /^[A-Za-z0-9_-]{86}$/.test(value) && Custody.toBase64Url(Custody.fromBase64Url(value)) === value;
   }
 
   static toBase64Url(bytes) {
@@ -249,6 +288,9 @@ export class Custody {
   static async signatureOk(link) {
     try {
       const { sig, ...body } = link;
+      if (!Custody.isKey(body.key) || !Custody.isSignature(sig)) {
+        return false;
+      }
       const key = await globalThis.crypto.subtle.importKey("raw", Custody.fromBase64Url(body.key), { name: "Ed25519" }, false, ["verify"]);
       return await globalThis.crypto.subtle.verify({ name: "Ed25519" }, key, Custody.fromBase64Url(sig), encoder.encode(Custody.canonical(body)));
     } catch {
