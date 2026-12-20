@@ -28,7 +28,9 @@ import { Exchange } from "../protocol/exchange.js";
 
 // --- RELAY RULES -----------------------------------------------------------------------
 const RULES = {
+  // A room lives room_days past its last write, and never more than max_room_days.
   room_days: 7,
+  max_room_days: 90,
   // A run accepted but not picked up in this time lapses: the lot can be offered again.
   lapse_minutes: 30,
   max_body_bytes: 64 * 1024,
@@ -89,6 +91,19 @@ export class Relay {
     this.store = store;
     this.issuers = options.issuers ?? {};
     this.now = options.now ?? (() => Date.now());
+    // How long a signed record may take to reach this relay: 0 on one planet's internet. A
+    // relay behind a slow link (a ship, a station, a phone in a drawer for a week) sets more,
+    // and takes records signed that long ago. Nonces are kept as long, so none replays.
+    this.maxTransitMs = Math.max(0, Number(options.max_transit_ms) || 0);
+  }
+
+  /**
+   * Whether a record signed at atMs may arrive now: no more than max_skew ahead of this
+   * clock, and no more than the transit time plus max_skew behind it.
+   */
+  fresh(atMs) {
+    const now = this.now();
+    return atMs <= now + RULES.max_skew_ms && atMs >= now - this.maxTransitMs - RULES.max_skew_ms;
   }
 
   /**
@@ -261,7 +276,10 @@ export class Relay {
       return { status: 413, body: { ok: false, code: "room_full", reason: "This room holds as much as it can." } };
     }
     await this.store.put(key, value);
-    await this.store.put(`room/${roomId}`, { ...room, bytes: bytes });
+    // A room in use stays open: room_days from this write, up to max_room_days after it opened.
+    const last = Date.parse(room.opened_at) + RULES.max_room_days * 86400000;
+    const expires = Math.max(Date.parse(room.expires_at), Math.min(this.now() + RULES.room_days * 86400000, last));
+    await this.store.put(`room/${roomId}`, { ...room, bytes: bytes, expires_at: new Date(expires).toISOString() });
     return null;
   }
 
@@ -555,7 +573,7 @@ export class Relay {
     if (!chain[0].fields?.text_hash || !(await Exchange.wordsOk(note, chain[0])) || encoder.encode(JSON.stringify(note)).length > RULES.max_words_bytes) {
       return fail(400, "bad_words", `Words are {words, key, at, epoch, env, sig}, signed by the post's poster, on a post with text_hash, at most ${RULES.max_words_bytes} bytes.`);
     }
-    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+    if (!this.fresh(Date.parse(note.at))) {
       return fail(400, "bad_time", "A note's time is the time it was signed.");
     }
     const full = await this.keep(roomId, `${roomId}/words/${postId}`, note);
@@ -577,7 +595,7 @@ export class Relay {
     if (!note?.body || !Custody.isKey(note.key) || !(await Exchange.offerOk(note, chain[0]))) {
       return fail(400, "bad_offer", "An offer is {body, key, sig}, signed on this post by someone other than its poster.");
     }
-    if (!(Math.abs(Date.parse(note.body.at) - this.now()) <= RULES.max_skew_ms)) {
+    if (!this.fresh(Date.parse(note.body.at))) {
       return fail(400, "bad_time", "An offer's time is the time it was signed.");
     }
     if (!(await Exchange.verify(chain, { nowMs: this.now() })).open) {
@@ -603,7 +621,7 @@ export class Relay {
     if (!(await Exchange.memberOk(card))) {
       return fail(400, "bad_member", "A member card is {member, key, at, sig}: a P-256 key signed by the device key.");
     }
-    if (!(Math.abs(Date.parse(card.at) - this.now()) <= RULES.max_skew_ms)) {
+    if (!this.fresh(Date.parse(card.at))) {
       return fail(400, "bad_time", "A card's time is the time it was signed.");
     }
     const key = `${roomId}/member|${card.key}`;
@@ -628,7 +646,7 @@ export class Relay {
     if (!(await Exchange.talkOk(note, chain[0], keys)) || encoder.encode(JSON.stringify(note)).length > RULES.max_talk_bytes) {
       return fail(400, "bad_talk", `A message is {talk, key, to, at, env, sig}, between the poster and someone in the exchange, at most ${RULES.max_talk_bytes} bytes.`);
     }
-    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+    if (!this.fresh(Date.parse(note.at))) {
       return fail(400, "bad_time", "A message's time is the time it was signed.");
     }
     if ((await this.store.list(`${roomId}/talk/${postId}|`)).length >= RULES.max_talk) {
@@ -648,7 +666,7 @@ export class Relay {
     if (!(await Exchange.roomKeyOk(note, roomId))) {
       return fail(400, "bad_room_key", "A room key note is {room, epoch, key, member, at, sealed, sig}, for this room.");
     }
-    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+    if (!this.fresh(Date.parse(note.at))) {
       return fail(400, "bad_time", "A note's time is the time it was signed.");
     }
     const held = (await this.store.list(`${roomId}/roomkey|`)).sort((a, b) => a.epoch - b.epoch);
@@ -672,7 +690,7 @@ export class Relay {
     if (!Exchange.reportOk(note) || encoder.encode(JSON.stringify(note)).length > RULES.max_report_bytes) {
       return fail(400, "bad_report", `A report is {member, at, env}, at most ${RULES.max_report_bytes} bytes.`);
     }
-    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+    if (!this.fresh(Date.parse(note.at))) {
       return fail(400, "bad_time", "A report's time is the time it was sealed.");
     }
     if ((await this.store.list(`${roomId}/report|`)).length >= RULES.max_reports) {
@@ -698,7 +716,7 @@ export class Relay {
     if (!(await Exchange.hideOk(note))) {
       return fail(400, "bad_hide", "A hide note is {hide, key, at, sig}.");
     }
-    if (!(Math.abs(Date.parse(note.at) - this.now()) <= RULES.max_skew_ms)) {
+    if (!this.fresh(Date.parse(note.at))) {
       return fail(400, "bad_time", "A note's time is the time it was signed.");
     }
     const steward = await this.stewardOf(roomId);
@@ -748,7 +766,7 @@ export class Relay {
       return fail(400, "wrong_room", "This record was signed for another room.");
     }
     const at = Date.parse(body.at);
-    if (!(Math.abs(at - this.now()) <= RULES.max_skew_ms)) {
+    if (!this.fresh(at)) {
       return fail(400, "bad_time", "A record's time is the time it was signed.");
     }
     let key;
@@ -822,7 +840,7 @@ export class Relay {
     if (body.room !== roomId) {
       return fail(400, "wrong_room", "This record was signed for another room.");
     }
-    if (!(Math.abs(Date.parse(body.at) - this.now()) <= RULES.max_skew_ms)) {
+    if (!this.fresh(Date.parse(body.at))) {
       return fail(400, "bad_time", "A record's time is the time it was signed. Check this phone's clock.");
     }
     if (body.op !== op || typeof body.nonce !== "string" || !/^[A-Za-z0-9_-]{16,43}$/.test(body.nonce)) {
@@ -854,7 +872,7 @@ export class Relay {
     if (Object.keys(nonces).length >= RULES.max_nonces) {
       return { status: 429, body: { ok: false, code: "busy", reason: "This room took many of these requests just now. Try again in ten minutes." } };
     }
-    nonces[nonce] = this.now() + 2 * RULES.max_skew_ms;
+    nonces[nonce] = this.now() + 2 * RULES.max_skew_ms + this.maxTransitMs;
     await this.store.put(`${roomId}/nonces/${op}`, { nonces: nonces });
     return null;
   }

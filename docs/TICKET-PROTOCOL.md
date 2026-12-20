@@ -538,10 +538,12 @@ it (`Relay.bind`):
 | Rule | Custody | Exchange |
 |---|---|---|
 | Forward skew | A link's `at` ≤ now + 5 min | A post's or step's `at` ≤ now + 5 min |
-| Order | `at` never decreases (equal is allowed). Link 1 has no lower bound. | `at` never decreases, starting from the post's `at`. |
+| Order | `at` ≥ the latest `at` so far − 5 min (other devices' clocks). Link 1 has no lower bound. | The same, starting from the post's `at`. |
 | Window | Not checked against `issued_at`/`due_at` in the chain. The doors check the ticket. | `until − at` in (0, 30 days]. Steps after `until` are **not** refused; only `open` turns false. |
 | Lapse | The relay's `lapse_minutes` = 30: an `accepted` with no `picked_up` or final link 30 min later may be replaced from the link before `accepted`. | The profile's `lapse_minutes`: a last link `accepted`/`taken` older than that may be replaced from the link before it (`Exchange.lapsedAt`, relay). A ring's join and a shifts retake are checked inside `verify`. |
 | Problem window | `problem` `at` ≤ received `at` + 24 h | — |
+| Ends | Past `due_at`, a run not ended reports `lapsed` (6.3). | `done`, `met`, `completed` unanswered for 14 days report `lapsed` and close (7.2). |
+| Arrival (relay) | A signed note, card, mark or request is taken when its `at` is in [now − `max_transit` − 5 min, now + 5 min]. `max_transit` is 0 on one planet's internet; a relay on a slow link sets it, and keeps nonces as long. Rooms live 7 days past their last write, 90 at most. | Same. |
 | Ticket | `Slips.verify`: `due_at` > now. Kitchen door: `issued_at` ≤ now < `pickup_by`. | — |
 | Form | Every chain time (`at`, `until`) is read by `Custody.time`: `YYYY-MM-DDTHH:MM:SS(.sss)?Z`, a real date, UTC only. Anything else is `bad_time`, so no verdict depends on the engine or the checker's time zone. | Same. |
 
@@ -812,6 +814,9 @@ a deliberate, visible change to the vectors.
    - A help or lend acceptance can sit forever as far as `verify` is concerned. Only
      `lapsedAt` and the relay act on it.
    - The custody lapse (30 min) exists only in the relay.
+   - On a slow link this lapse can replace an acceptance whose pickup is still in transit;
+     the late pickup then conflicts. A relay with `max_transit` > 0 should set the lapse
+     above it.
 7. **Most listed exchange fields are optional.** A post with no `task` or no `text_hash`
    verifies. Fixed 2026-12-20 for the fields a chain can't work without (marked `need`):
    `accepted` needs `taker_key`, `rated` needs `stars`, a ring post needs `legs` (vectors
@@ -836,7 +841,7 @@ a deliberate, visible change to the vectors.
 
 ## 17. Test vectors
 
-`protocol/vectors/` holds 187 vectors:
+`protocol/vectors/` holds 216 vectors:
 
 | File | Count | Covers |
 |---|---|---|

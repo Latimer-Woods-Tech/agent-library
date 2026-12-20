@@ -59,7 +59,7 @@ export class DurableRelayStore {
 export class RelayRooms {
   constructor(ctx, env) {
     this.ctx = ctx;
-    this.relay = new Relay(new DurableRelayStore(ctx.storage), { issuers: JSON.parse(env.RELAY_ISSUERS || "{}") });
+    this.relay = new Relay(new DurableRelayStore(ctx.storage), { issuers: JSON.parse(env.RELAY_ISSUERS || "{}"), max_transit_ms: Number(env.RELAY_MAX_TRANSIT_MS || 0) });
     this.queue = Promise.resolve();
     this.counts = new Map();
   }

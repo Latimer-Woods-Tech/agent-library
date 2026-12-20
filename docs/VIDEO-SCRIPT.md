@@ -41,6 +41,6 @@ The Devpost text must also say:
 - These are demo sites for fictional organizations. No real food, restaurant or shelter is involved. Safe-until and temperature rules are the demo's own rule, not food-safety advice.
 - In the one-browser demo, each site still runs on its own origin. Across devices, the signed record can travel by any channel.
 - A ticket a receiver claims for itself isn't exclusive. An offer from the donor's own page is exclusive at the door. See docs/FOOD-RESCUE.md.
-- The room's relay (relay.altruist.work) stores and forwards signed records and decides only which phone accepted first. It keeps lots, times and device keys, never names, and deletes a room after 7 days. With it down, each page works alone.
+- The room's relay (relay.altruist.work) stores and forwards signed records and decides only which phone accepted first. It keeps lots, times and device keys, never names, and deletes a room 7 days after its last write (90 days at most). With it down, each page works alone.
 - The judge brings their own model key (BYOK). Nothing is charged.
 - The whole project was built during the submission period. The first commit is dated 2026-12-17.

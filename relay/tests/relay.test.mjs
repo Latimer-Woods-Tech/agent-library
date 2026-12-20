@@ -18,7 +18,7 @@ let clock = START;
 /**
  * A fresh relay with an open room, and a kitchen at the start time.
  */
-async function fresh() {
+async function fresh(options = {}) {
   clock = START;
   Custody.now = () => clock;
   Kitchen.storage = new MemoryStore();
@@ -31,7 +31,7 @@ async function fresh() {
       return null;
     }
   };
-  const relay = new Relay(new MemoryRelayStore(), { issuers: { [KITCHEN]: META }, now: () => clock });
+  const relay = new Relay(new MemoryRelayStore(), { issuers: { [KITCHEN]: META }, now: () => clock, ...options });
   const opened = await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [KITCHEN, SHELTER, BAKERY] }));
   assert.equal(opened.status, 201);
   const { seats } = opened.body;
@@ -170,6 +170,48 @@ test("a room ends after a week, and the relay keeps no record that isn't signed"
   assert.equal((await call("PUT", "/cards", "not json")).status, 400);
   clock += 7 * 86400000 + 1;
   assert.equal((await call("GET", "")).body.code, "no_room");
+});
+
+test("a room in use stays open past a week, a week from its last write, and never past 90 days", async () => {
+  const { room, call } = await fresh();
+  const { chain, id, donor } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  const mark = (n) => Relay.sign({ room, site: KITCHEN, at: new Date(clock).toISOString(), lot_key: `lot-${n}|2026-12-20`, mark: "gone", reason: "spoiled" }, donor);
+  for (let n = 0; n < 14; n += 1) {
+    clock += 6 * 86400000;
+    assert.equal((await call("PUT", "/marks", await mark(n))).status, 201, `write on day ${(clock - START) / 86400000}`);
+  }
+  // Day 84: one more write gives it until day 90, not day 91.
+  assert.equal(Date.parse((await call("GET", "")).body.expires_at), START + 90 * 86400000);
+  clock = START + 90 * 86400000 + 1;
+  assert.equal((await call("GET", "")).body.code, "no_room");
+});
+
+test("a relay on a slow link takes records signed days ago, still refuses one replayed or from the future", async () => {
+  const slow = await fresh({ max_transit_ms: 3 * 86400000 });
+  const { chain, id, donor } = await offered();
+  await slow.call("PUT", `/chains/${id}`, { chain });
+  const signedAt = clock;
+  const mark = await Relay.sign({ room: slow.room, site: KITCHEN, at: new Date(signedAt).toISOString(), lot_key: "roast-veg|2026-12-20", mark: "gone", reason: "spoiled" }, donor);
+  const asked = await request(slow.room, KITCHEN, donor, { sites: [SHELTER] });
+  clock += 2 * 86400000;
+  assert.equal((await slow.call("PUT", "/marks", mark)).status, 201, "a mark two days in transit");
+  assert.equal((await slow.bare("POST", "/seats", asked)).status, 200, "a request two days in transit");
+  clock += 86400000 - 60000;
+  assert.equal((await slow.bare("POST", "/seats", asked)).body.code, "replayed", "its nonce is kept as long as it may be in transit");
+  clock = signedAt + 3 * 86400000 + 5 * 60000 + 1;
+  assert.equal((await slow.bare("POST", "/seats", await request(slow.room, KITCHEN, donor, { sites: [SHELTER] }))).status, 200);
+  const older = await Relay.sign({ room: slow.room, site: KITCHEN, at: new Date(signedAt).toISOString(), lot_key: "roast-veg|2026-12-21", mark: "gone", reason: "spoiled" }, donor);
+  assert.equal((await slow.call("PUT", "/marks", older)).body.code, "bad_time", "older than transit and skew");
+  const ahead = await Relay.sign({ room: slow.room, site: KITCHEN, at: new Date(clock + 6 * 60000).toISOString(), lot_key: "roast-veg|2026-12-22", mark: "gone", reason: "spoiled" }, donor);
+  assert.equal((await slow.call("PUT", "/marks", ahead)).body.code, "bad_time", "the future is still the future");
+  // A relay on one planet's internet: ten minutes late is too late.
+  const quick = await fresh();
+  const run = await offered();
+  await quick.call("PUT", `/chains/${run.id}`, { chain: run.chain });
+  const late = await Relay.sign({ room: quick.room, site: KITCHEN, at: new Date(clock).toISOString(), lot_key: "roast-veg|2026-12-20", mark: "gone", reason: "spoiled" }, run.donor);
+  clock += 10 * 60000;
+  assert.equal((await quick.call("PUT", "/marks", late)).body.code, "bad_time");
 });
 
 test("the relay holds at most so many rooms, and a room at most so many bytes", async () => {

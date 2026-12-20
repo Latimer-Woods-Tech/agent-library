@@ -5,6 +5,7 @@
 //    or: node relay/server.mjs --port 9110 --issuer <site>/agent-manifest.json [--issuer ...]
 // relay-issuers.json (written by scripts/build-deployment.mjs) lists the kitchens whose tickets
 // this relay carries; each --issuer adds one from a donor's manifest "slips" block.
+// --max-transit-minutes N takes records signed up to N minutes ago (a slow link; default 0).
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { Relay, MemoryRelayStore } from "./relay.js";
@@ -18,10 +19,13 @@ const RULES = {
 
 const args = process.argv.slice(2);
 let port = 9110;
+let maxTransitMs = 0;
 const issuers = {};
 for (let i = 0; i < args.length; i += 2) {
   if (args[i] === "--port") {
     port = Number(args[i + 1]);
+  } else if (args[i] === "--max-transit-minutes") {
+    maxTransitMs = Number(args[i + 1]) * 60000;
   } else if (args[i] === "--issuers") {
     Object.assign(issuers, JSON.parse(await readFile(args[i + 1], "utf8")));
   } else if (args[i] === "--issuer") {
@@ -32,7 +36,7 @@ for (let i = 0; i < args.length; i += 2) {
     process.exit(2);
   }
 }
-const relay = new Relay(new MemoryRelayStore(), { issuers: issuers });
+const relay = new Relay(new MemoryRelayStore(), { issuers: issuers, max_transit_ms: maxTransitMs });
 const writes = new Map();
 // One request at a time, so of two phones accepting the same run, one is first.
 let queue = Promise.resolve();
