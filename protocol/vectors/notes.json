@@ -1,0 +1,921 @@
+{
+  "suite": "notes",
+  "protocol": "docs/TICKET-PROTOCOL.md",
+  "generated_by": "protocol/vectors/gen-vectors.mjs",
+  "count": 30,
+  "vectors": [
+    {
+      "name": "offer_ok",
+      "description": "A neighbour's signed offer on a post.",
+      "fn": "Exchange.offerOk",
+      "input": {
+        "note": {
+          "body": {
+            "offer": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "at": "2026-12-27T15:39:00.000Z"
+          },
+          "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+          "sig": "wikBlhuGIsX4ZFzCbd3lCEo_w9E8u8LonuxyYonMKxXuBWvqOHPbvdalLxan-HZWkyhHvZwbRd90BIwv5rRaBw"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": true
+    },
+    {
+      "name": "offer_by_poster",
+      "description": "The poster can't offer on their own post.",
+      "fn": "Exchange.offerOk",
+      "input": {
+        "note": {
+          "body": {
+            "offer": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "at": "2026-12-20T17:30:00.000Z"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "0gDU7e9ge8nwLn2g7LsznsUEXyI61ddLjiJ0O5nPK6L1joR2Ua6lqtE4l5m4bnUlnrk1W2Ox49ecoQstmVWvBA"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "offer_other_post",
+      "description": "An offer made for another post.",
+      "fn": "Exchange.offerOk",
+      "input": {
+        "note": {
+          "body": {
+            "offer": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "at": "2026-12-27T15:39:00.000Z"
+          },
+          "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+          "sig": "wikBlhuGIsX4ZFzCbd3lCEo_w9E8u8LonuxyYonMKxXuBWvqOHPbvdalLxan-HZWkyhHvZwbRd90BIwv5rRaBw"
+        },
+        "post": {
+          "v": 1,
+          "profile": "ride",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-22T17:00:00.000Z",
+          "fields": {
+            "purpose": "medical",
+            "seats": 1,
+            "cost_share": true,
+            "text_hash": "d4a42a397a4074c74840fba4b2b3caf62371aae879940942f0eb14d6c98543ed"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "LseyOiELo0rUwBUUI5-018cZsvC2PCLzaPSEVQn8NLpB5bqhf1bI34qGjwtsgyiTnW_g9GmoEOEIKPP_kIzKCA"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "offer_tampered",
+      "description": "The offer's time changed after signing.",
+      "fn": "Exchange.offerOk",
+      "input": {
+        "note": {
+          "body": {
+            "offer": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "at": "2026-12-20T17:40:00.000Z"
+          },
+          "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+          "sig": "wikBlhuGIsX4ZFzCbd3lCEo_w9E8u8LonuxyYonMKxXuBWvqOHPbvdalLxan-HZWkyhHvZwbRd90BIwv5rRaBw"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "words_ok",
+      "description": "The poster's words, sealed with the room key: anyone can check the shape and signature.",
+      "fn": "Exchange.wordsOk",
+      "input": {
+        "note": {
+          "words": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "at": "2026-12-20T17:30:00.000Z",
+          "epoch": 0,
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "EfR68M1OwVURHvsN",
+            "ct": "aWEUwqmwqXzJnNy40dJ0Txks-GXEfyA__sxOyevlsJPLzBye4iPPnjwrF4J726YQdW7J8Dvtc0P2A4tCBD4"
+          },
+          "sig": "Q_ytu2VxQO4ebZ9V-vAldN2Xy3mObz7qWCp7DBzS1TpxyghauZbxhWNWaO2SdjbFmdrPwD4bgs-ZwgYsgMriDg"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": true
+    },
+    {
+      "name": "words_open",
+      "description": "With the room key, the words open and match the post's text_hash.",
+      "fn": "Exchange.openWords",
+      "input": {
+        "note": {
+          "words": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "at": "2026-12-20T17:30:00.000Z",
+          "epoch": 0,
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "EfR68M1OwVURHvsN",
+            "ct": "aWEUwqmwqXzJnNy40dJ0Txks-GXEfyA__sxOyevlsJPLzBye4iPPnjwrF4J726YQdW7J8Dvtc0P2A4tCBD4"
+          },
+          "sig": "Q_ytu2VxQO4ebZ9V-vAldN2Xy3mObz7qWCp7DBzS1TpxyghauZbxhWNWaO2SdjbFmdrPwD4bgs-ZwgYsgMriDg"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        },
+        "room_key": "d6d3d967f421d0c0af70b886ca84051504c904e36cc70c3fe58be7166697e51a"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": "Need a hand carrying groceries up two flights."
+    },
+    {
+      "name": "words_wrong_room_key",
+      "description": "The wrong room key opens nothing.",
+      "fn": "Exchange.openWords",
+      "input": {
+        "note": {
+          "words": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "at": "2026-12-20T17:30:00.000Z",
+          "epoch": 0,
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "EfR68M1OwVURHvsN",
+            "ct": "aWEUwqmwqXzJnNy40dJ0Txks-GXEfyA__sxOyevlsJPLzBye4iPPnjwrF4J726YQdW7J8Dvtc0P2A4tCBD4"
+          },
+          "sig": "Q_ytu2VxQO4ebZ9V-vAldN2Xy3mObz7qWCp7DBzS1TpxyghauZbxhWNWaO2SdjbFmdrPwD4bgs-ZwgYsgMriDg"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        },
+        "room_key": "eda828e2d10a5f0b7c8ba4f10fd2172423d4985bc6b1d392dba1640090268713"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "words_not_poster",
+      "description": "Words signed by someone other than the poster.",
+      "fn": "Exchange.wordsOk",
+      "input": {
+        "note": {
+          "words": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4",
+          "at": "2026-12-20T17:30:00.000Z",
+          "epoch": 0,
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "r5O2hQQLnHLpC-Ue",
+            "ct": "21g7Yii4r9EQPRVRZ7IwzutUmKbypQjcwYSLfq-a4N22FFaCMwDY5B55FUGWJ-FFX85N_BlcQG_J3IZf98w"
+          },
+          "sig": "fFzOBQgv0pljzWacVKX7PKDU6rXZP94xCac-KpIm11lJwDFuzgDlHfheZoB5SComS_ODmrgqGjXcmcHWkUX6Bg"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "words_swapped",
+      "description": "Words that don't match the post's text_hash open to nothing.",
+      "fn": "Exchange.openWords",
+      "input": {
+        "note": {
+          "words": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "at": "2026-12-20T17:30:00.000Z",
+          "epoch": 0,
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "Ga9oTweYGumoSqpm",
+            "ct": "AcECbdfqtL9iDbGl47PsfGdAQCqKZv6fklPVNqFgcRIcVDs0Bjk"
+          },
+          "sig": "oo582C-cYHGc-0Jct8A-tZKe8SdE6QgBAyiPLCF6suq3xMTnB2RmzIfk5fri080PVBI5FdXPIutiXWJ_VEL0Cg"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        },
+        "room_key": "d6d3d967f421d0c0af70b886ca84051504c904e36cc70c3fe58be7166697e51a"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "words_bad_epoch",
+      "description": "An epoch past the most a room may have.",
+      "fn": "Exchange.wordsOk",
+      "input": {
+        "note": {
+          "words": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "at": "2026-12-20T17:30:00.000Z",
+          "epoch": 101,
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "6rfRUSmcKMtIirIv",
+            "ct": "HA4oJtC6M0Z2LUojKneqa-iDbHr0qZfjQ9kz5kScraxawg6ZRCY69SJbvY0nDSf2cAAAAtyqDW3BWviOWFc"
+          },
+          "sig": "bebBdg9tcJ0j2zcYuauxhs6kb13NSecjfzo9CqcqMn6bWocNzlU7B7dRkyQU8Yj2-CDFPayogYlWcplhNk0QDA"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "member_ok",
+      "description": "A member card: a P-256 key signed by the device key.",
+      "fn": "Exchange.memberOk",
+      "input": {
+        "card": {
+          "member": "BCTkO-c4-W9TbCvLRX273XuV1BFx1puY0vXzgf9-sj1b2Dogb-5J8U1dCVmrR8XPkKQX419bFVI5pmEysKM_hnM",
+          "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sig": "EqruoEQs_j4EiHS2p9keEvP_0Ii5sQOxog19VCC28ELMCrjIJzPz-E7wYOF4sBcTAcPWhLEpJhCdSKF0-j2BDQ"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": true
+    },
+    {
+      "name": "member_swapped",
+      "description": "A card whose P-256 key was swapped for another's.",
+      "fn": "Exchange.memberOk",
+      "input": {
+        "card": {
+          "member": "BLVayc4hOX527wDV87TwMVIkohkP7V9XnChyVYL_-EhkLvQRfTEtgzcft-Ptl67RibWxPBEOz2Ron4Ulmb5qvgg",
+          "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sig": "EqruoEQs_j4EiHS2p9keEvP_0Ii5sQOxog19VCC28ELMCrjIJzPz-E7wYOF4sBcTAcPWhLEpJhCdSKF0-j2BDQ"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "talk_ok",
+      "description": "A message between the poster and the taker.",
+      "fn": "Exchange.talkOk",
+      "input": {
+        "note": {
+          "talk": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "to": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+          "at": "2026-12-20T17:30:00.000Z",
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "Y3Qil1ZDLafHzz95",
+            "ct": "VuARgQjyfPhabZ2n9MFupMVfSHKrtRGDhiK6Yj5SOZFhL6p5A-2eCw"
+          },
+          "sig": "ht1sVZHZIxGapPL5zwUHluI3cIRsQGww6qXlam1anOeVDiNZt9tTJDLtZMwlG8mbkXAKKnHIKDFHr41-1wB1BQ"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        },
+        "keys": [
+          "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": true
+    },
+    {
+      "name": "talk_outsider",
+      "description": "A message to someone not in the exchange.",
+      "fn": "Exchange.talkOk",
+      "input": {
+        "note": {
+          "talk": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "to": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4",
+          "at": "2026-12-20T17:30:00.000Z",
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "HfVC1Qx1HV2x983k",
+            "ct": "QiGXBw8hjaZYXS_WVluUIez-99mO"
+          },
+          "sig": "rbT_g2igoE0gjyxfp-cYAjw5beLo6oVANC50zGzuKFiBa8J4N9ZavfiOH50T8D1ZajEXnzqpH6OEBUh5lCTUAQ"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        },
+        "keys": [
+          "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "talk_open_by_taker",
+      "description": "The taker opens it with their own P-256 key and the poster's card.",
+      "fn": "Exchange.openTalk",
+      "input": {
+        "note": {
+          "talk": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "to": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+          "at": "2026-12-20T17:30:00.000Z",
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "Y3Qil1ZDLafHzz95",
+            "ct": "VuARgQjyfPhabZ2n9MFupMVfSHKrtRGDhiK6Yj5SOZFhL6p5A-2eCw"
+          },
+          "sig": "ht1sVZHZIxGapPL5zwUHluI3cIRsQGww6qXlam1anOeVDiNZt9tTJDLtZMwlG8mbkXAKKnHIKDFHr41-1wB1BQ"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        },
+        "member_key": "taker",
+        "other": {
+          "member": "BG0tB7M0UX3ZW_vEwpeJUManKEefvj7a-WGkp9kHbWOv75uAssn6NkRm6l1fUsihWMldtXEthoGGPH_5Okb9az4",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sig": "W4lWQZSgy_71SnYgaluh-Jnjjav35tVIh2eNy4KXcll_2HCgCXRikSikZPV-MrqhxZlaTKBzKvhD6yR-3oRQBg"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": "Third floor, ring twice."
+    },
+    {
+      "name": "talk_open_by_stranger",
+      "description": "A stranger's key opens nothing.",
+      "fn": "Exchange.openTalk",
+      "input": {
+        "note": {
+          "talk": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "to": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+          "at": "2026-12-20T17:30:00.000Z",
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "Y3Qil1ZDLafHzz95",
+            "ct": "VuARgQjyfPhabZ2n9MFupMVfSHKrtRGDhiK6Yj5SOZFhL6p5A-2eCw"
+          },
+          "sig": "ht1sVZHZIxGapPL5zwUHluI3cIRsQGww6qXlam1anOeVDiNZt9tTJDLtZMwlG8mbkXAKKnHIKDFHr41-1wB1BQ"
+        },
+        "post": {
+          "v": 1,
+          "profile": "help",
+          "at": "2026-12-20T17:00:00.000Z",
+          "until": "2026-12-23T17:00:00.000Z",
+          "fields": {
+            "task": "groceries",
+            "text_hash": "446843e11634613877895acb682dd26fac89139e200b66f4440a3930873b1a18"
+          },
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "sig": "cMSAYhf-rLsBGIXmY3X2YWy2EhFy3DZgKDJwH1hNMXUrfF1XSVY9cFDF6YtkKhftBogtvCG6ls8bu3gCUqfUCQ"
+        },
+        "member_key": "stranger",
+        "other": {
+          "member": "BG0tB7M0UX3ZW_vEwpeJUManKEefvj7a-WGkp9kHbWOv75uAssn6NkRm6l1fUsihWMldtXEthoGGPH_5Okb9az4",
+          "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sig": "W4lWQZSgy_71SnYgaluh-Jnjjav35tVIh2eNy4KXcll_2HCgCXRikSikZPV-MrqhxZlaTKBzKvhD6yR-3oRQBg"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "room_key_ok",
+      "description": "The steward seals epoch 1's key to two member cards.",
+      "fn": "Exchange.roomKeyOk",
+      "input": {
+        "note": {
+          "room": "test-room",
+          "epoch": 1,
+          "key": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0",
+          "member": "BBwajQv7uGWej-a2ic-s7V7J4P8jXC0eyOoixYn8cTOFpvGbU1b9WQgHG_vIRhu5FVvtVJbxU_QlVWL0LvuV4X8",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sealed": {
+            "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY": {
+              "v": 1,
+              "alg": "A256GCM",
+              "kdf": "none",
+              "iv": "o04Ne_cmNIQjZqOl",
+              "ct": "WDYW0UK3hqrDxLU5n8d1ozFMT2cIdsoOsXQY-DaFdPPqmaPiz3s3YWdX2_a6rAAa"
+            },
+            "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ": {
+              "v": 1,
+              "alg": "A256GCM",
+              "kdf": "none",
+              "iv": "TTPd47TB2CnyPNld",
+              "ct": "nCeDuX_n4XDsjfmwavuvZJZkHqvZcuNHhB0s91g9HRKYD2G5mqnFp1euGiLlZqjZ"
+            }
+          },
+          "sig": "ajds2nRDOWdIegCYxTQJPZMK-HNsqdiX9463m1BMgeg6Py0UJ6zcrkC8CJUxPF8OX2IMAiGWpcHySHOsmDlUAw"
+        },
+        "room": "test-room"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": true
+    },
+    {
+      "name": "room_key_epoch_0",
+      "description": "A room key note can't be for epoch 0.",
+      "fn": "Exchange.roomKeyOk",
+      "input": {
+        "note": {
+          "room": "test-room",
+          "epoch": 0,
+          "key": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0",
+          "member": "BBwajQv7uGWej-a2ic-s7V7J4P8jXC0eyOoixYn8cTOFpvGbU1b9WQgHG_vIRhu5FVvtVJbxU_QlVWL0LvuV4X8",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sealed": {
+            "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ": {
+              "v": 1,
+              "alg": "A256GCM",
+              "kdf": "none",
+              "iv": "jHUt5vs1hH7aNq8x",
+              "ct": "dUJMkHlH-znzzP5qZ8KtqoENDzZRLzq0Ww0xAXr94tOFBHFPIRQ30Vuio6U3Of9X"
+            }
+          },
+          "sig": "b-zE9hG0E8LvhsDciBXJKaDQrKShGnXBycIN5q_5dA0vA6L5UWyJffw48v9VyLgliJ7PW7oWnrZeeBuTQKamBQ"
+        },
+        "room": "test-room"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "room_key_open",
+      "description": "A member it was sealed to opens it.",
+      "fn": "Exchange.openRoomKey",
+      "input": {
+        "note": {
+          "room": "test-room",
+          "epoch": 1,
+          "key": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0",
+          "member": "BBwajQv7uGWej-a2ic-s7V7J4P8jXC0eyOoixYn8cTOFpvGbU1b9WQgHG_vIRhu5FVvtVJbxU_QlVWL0LvuV4X8",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sealed": {
+            "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY": {
+              "v": 1,
+              "alg": "A256GCM",
+              "kdf": "none",
+              "iv": "o04Ne_cmNIQjZqOl",
+              "ct": "WDYW0UK3hqrDxLU5n8d1ozFMT2cIdsoOsXQY-DaFdPPqmaPiz3s3YWdX2_a6rAAa"
+            },
+            "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ": {
+              "v": 1,
+              "alg": "A256GCM",
+              "kdf": "none",
+              "iv": "TTPd47TB2CnyPNld",
+              "ct": "nCeDuX_n4XDsjfmwavuvZJZkHqvZcuNHhB0s91g9HRKYD2G5mqnFp1euGiLlZqjZ"
+            }
+          },
+          "sig": "ajds2nRDOWdIegCYxTQJPZMK-HNsqdiX9463m1BMgeg6Py0UJ6zcrkC8CJUxPF8OX2IMAiGWpcHySHOsmDlUAw"
+        },
+        "room": "test-room",
+        "me": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "member_key": "taker"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": {
+        "hex": "55824b86ec5bcdd44dac982e2d7e8a07e640eb1353477d5b4cfc1c255fed6f38"
+      }
+    },
+    {
+      "name": "room_key_left_out",
+      "description": "A member left out gets nothing.",
+      "fn": "Exchange.openRoomKey",
+      "input": {
+        "note": {
+          "room": "test-room",
+          "epoch": 1,
+          "key": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0",
+          "member": "BBwajQv7uGWej-a2ic-s7V7J4P8jXC0eyOoixYn8cTOFpvGbU1b9WQgHG_vIRhu5FVvtVJbxU_QlVWL0LvuV4X8",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sealed": {
+            "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY": {
+              "v": 1,
+              "alg": "A256GCM",
+              "kdf": "none",
+              "iv": "o04Ne_cmNIQjZqOl",
+              "ct": "WDYW0UK3hqrDxLU5n8d1ozFMT2cIdsoOsXQY-DaFdPPqmaPiz3s3YWdX2_a6rAAa"
+            },
+            "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ": {
+              "v": 1,
+              "alg": "A256GCM",
+              "kdf": "none",
+              "iv": "TTPd47TB2CnyPNld",
+              "ct": "nCeDuX_n4XDsjfmwavuvZJZkHqvZcuNHhB0s91g9HRKYD2G5mqnFp1euGiLlZqjZ"
+            }
+          },
+          "sig": "ajds2nRDOWdIegCYxTQJPZMK-HNsqdiX9463m1BMgeg6Py0UJ6zcrkC8CJUxPF8OX2IMAiGWpcHySHOsmDlUAw"
+        },
+        "room": "test-room",
+        "me": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4",
+        "member_key": "stranger"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "report_ok",
+      "description": "A report's outside: a one-off key, a time, a sealed part.",
+      "fn": "Exchange.reportOk",
+      "input": {
+        "note": {
+          "member": "BIp_G3u7mjGcgNmDAF5XB_tbEr8tY6isdlJPB7mZD3S0Vxs0s989DR4fuXafP7BQn0T0JdrCWX3UGWO1WjyhwDM",
+          "at": "2026-12-20T17:30:00.000Z",
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "08ZrEeGSGKHQgUCk",
+            "ct": "yQO-mylv7gZ4jLqctb_BiH3iM83XWY7hMXEumRb5eN3L3poY1GtMTZsaRv-ZPw8Hp7topB6ZiWOoONCFzbzFgixRnDu-FQk_mzhlB_hzINI7wyWjhYrbutYVPRZsGxmbDRL6LMXFp2vF1tii0mrMEHiyBVvkO4xS0iwFlZoLBm6wdrc6quceb148UMG_IK4gM-SJgtjMY4mmcLbwT7G44u6zB_gjQ1i5jJZopcWxC11pgSiZStLsO-iXb5MroBlhpNVZO6V9uE1ZM9icHeTwkpcDnWyd1nllBtA6xB_z1-JtIttMaaN8pKLGj9dAS_OOiKfyP-d_TZ6Umx5ytf1tG2nLYAzv4SDcH8oOr41qbSE_vLocLRWH2GiduvhUPGCKpIhXiY_7J0VCBgh-xFBGT5nmCTMsMR3-TsSLotZ5GTmUXUo"
+          }
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": true
+    },
+    {
+      "name": "report_extra_field",
+      "description": "A report's outside may not say who sent it.",
+      "fn": "Exchange.reportOk",
+      "input": {
+        "note": {
+          "member": "BIp_G3u7mjGcgNmDAF5XB_tbEr8tY6isdlJPB7mZD3S0Vxs0s989DR4fuXafP7BQn0T0JdrCWX3UGWO1WjyhwDM",
+          "at": "2026-12-20T17:30:00.000Z",
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "08ZrEeGSGKHQgUCk",
+            "ct": "yQO-mylv7gZ4jLqctb_BiH3iM83XWY7hMXEumRb5eN3L3poY1GtMTZsaRv-ZPw8Hp7topB6ZiWOoONCFzbzFgixRnDu-FQk_mzhlB_hzINI7wyWjhYrbutYVPRZsGxmbDRL6LMXFp2vF1tii0mrMEHiyBVvkO4xS0iwFlZoLBm6wdrc6quceb148UMG_IK4gM-SJgtjMY4mmcLbwT7G44u6zB_gjQ1i5jJZopcWxC11pgSiZStLsO-iXb5MroBlhpNVZO6V9uE1ZM9icHeTwkpcDnWyd1nllBtA6xB_z1-JtIttMaaN8pKLGj9dAS_OOiKfyP-d_TZ6Umx5ytf1tG2nLYAzv4SDcH8oOr41qbSE_vLocLRWH2GiduvhUPGCKpIhXiY_7J0VCBgh-xFBGT5nmCTMsMR3-TsSLotZ5GTmUXUo"
+          },
+          "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "report_open",
+      "description": "The steward opens and checks it.",
+      "fn": "Exchange.openReport",
+      "input": {
+        "note": {
+          "member": "BIp_G3u7mjGcgNmDAF5XB_tbEr8tY6isdlJPB7mZD3S0Vxs0s989DR4fuXafP7BQn0T0JdrCWX3UGWO1WjyhwDM",
+          "at": "2026-12-20T17:30:00.000Z",
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "08ZrEeGSGKHQgUCk",
+            "ct": "yQO-mylv7gZ4jLqctb_BiH3iM83XWY7hMXEumRb5eN3L3poY1GtMTZsaRv-ZPw8Hp7topB6ZiWOoONCFzbzFgixRnDu-FQk_mzhlB_hzINI7wyWjhYrbutYVPRZsGxmbDRL6LMXFp2vF1tii0mrMEHiyBVvkO4xS0iwFlZoLBm6wdrc6quceb148UMG_IK4gM-SJgtjMY4mmcLbwT7G44u6zB_gjQ1i5jJZopcWxC11pgSiZStLsO-iXb5MroBlhpNVZO6V9uE1ZM9icHeTwkpcDnWyd1nllBtA6xB_z1-JtIttMaaN8pKLGj9dAS_OOiKfyP-d_TZ6Umx5ytf1tG2nLYAzv4SDcH8oOr41qbSE_vLocLRWH2GiduvhUPGCKpIhXiY_7J0VCBgh-xFBGT5nmCTMsMR3-TsSLotZ5GTmUXUo"
+          }
+        },
+        "member_key": "steward",
+        "steward_key": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": {
+        "post": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+        "reason": "spam",
+        "note": "Posted three times today.",
+        "by": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "at": "2026-12-20T17:30:00.000Z",
+        "message": null
+      }
+    },
+    {
+      "name": "report_wrong_steward",
+      "description": "Another key opens nothing.",
+      "fn": "Exchange.openReport",
+      "input": {
+        "note": {
+          "member": "BIp_G3u7mjGcgNmDAF5XB_tbEr8tY6isdlJPB7mZD3S0Vxs0s989DR4fuXafP7BQn0T0JdrCWX3UGWO1WjyhwDM",
+          "at": "2026-12-20T17:30:00.000Z",
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "08ZrEeGSGKHQgUCk",
+            "ct": "yQO-mylv7gZ4jLqctb_BiH3iM83XWY7hMXEumRb5eN3L3poY1GtMTZsaRv-ZPw8Hp7topB6ZiWOoONCFzbzFgixRnDu-FQk_mzhlB_hzINI7wyWjhYrbutYVPRZsGxmbDRL6LMXFp2vF1tii0mrMEHiyBVvkO4xS0iwFlZoLBm6wdrc6quceb148UMG_IK4gM-SJgtjMY4mmcLbwT7G44u6zB_gjQ1i5jJZopcWxC11pgSiZStLsO-iXb5MroBlhpNVZO6V9uE1ZM9icHeTwkpcDnWyd1nllBtA6xB_z1-JtIttMaaN8pKLGj9dAS_OOiKfyP-d_TZ6Umx5ytf1tG2nLYAzv4SDcH8oOr41qbSE_vLocLRWH2GiduvhUPGCKpIhXiY_7J0VCBgh-xFBGT5nmCTMsMR3-TsSLotZ5GTmUXUo"
+          }
+        },
+        "member_key": "stranger",
+        "steward_key": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "report_with_message",
+      "description": "A report carrying a message and the one key that opens it.",
+      "fn": "Exchange.openReport",
+      "input": {
+        "note": {
+          "member": "BAaoGNFqgFqccYnlSKSvpE-Y1wEpPervVwEFNC-rbsiZm1W1VN8mD6LWWdng8X78ptwsgOh5CJJGMm3uu_X-nNM",
+          "at": "2026-12-20T17:30:00.000Z",
+          "env": {
+            "v": 1,
+            "alg": "A256GCM",
+            "kdf": "none",
+            "iv": "q1RO_pTb9nMExGsJ",
+            "ct": "z2FNhOm9WCkHEpA0teuT4tCyMPUFpSXyRtS_ZqvsW82dWUR3cHBzkPuNwT_WnUMj8oPkdTJT4WbrkODpkUn_TA-_QtLyfMn_PtWn_H9fh0r1Xcf3DZGEHUhZdwEML9J_P23G51TtXTnQhKd0IgUo83rPfPks6EeF3QwT1X9HzA6mRhsCLu8BriQSkTya-eliYMpRNGvwTpqpBNgLX9HDzvCyaTQLkMPPIClXwRDvgyZpfOq0DD-ogV7OlNwsRFumq3mdrPQxNpg2406goakt7HhBvT1C12ek8Pv4GG5TNbG3sNiFVZ34nOVUj9BECChW_ssJHkJwFRWwPOXyw0-oZqjwsZwGtpZHh8xB8w6M1BEF2fqM5Vs5ElK4dkozQy4RGgDNOLX4mZ5vxPhl63I0QwcFzxjpuIA8jz6Gtb6pW_h8185XFFRQvs7k7bUZNPKAZYHLcl-9BIWcQeahzTFzELikAQEjau83_JqunGqUVuStTOb5ktPBoaZTAOiuWtaqF4mKSNN65sZuqr8WMGWjvDjnM7FoOJlK2-P6RkjaUDIda6c5oH1qFW4SxA1xC38flQxKCETET7KXzEglqaridMOpFVnSRJe4MB2QI6mV7PQPY7mSdbGMi7GzDCwKaGzoFW9K-_vqQFtZR92AK750OmvI6KVRuchZ5f5a4FUBcimRzNfUYXfCjW36Edz2t6uJcp7vWuoVNIkqG3MEiS-i9lXR1XEKokmX8d3VWmy8agfYrWr6qLuj4cUk2QlMlwXvMs-ZX7-SEsM7RsJv8h-ViNhT4HN3d8t_KgO6M6-bnk6qBEPri0HJABFR2e1zXvk6NNprsyDkX0uLenvkH43doDaV88ubCXnegU9DW2P-J_JsJDEd3QioBDRVjd_jpktNISp2l_I_mIfplK0pKlhLa4-DvySyZtiU-OdWKNLhtzop3_jYtKJNjxvb1ygiM3ialB4JZDVKgB-uSQtPdHJb24V3L86ca8yDLWLXfEjhwge828jG_tHqU6z0B6tIlTM3RWS8oTzFAHdYuHQCfWwoLbP85wwpRBc1O0GvfiVl0Xj0c4Meo_d3"
+          }
+        },
+        "member_key": "steward",
+        "steward_key": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": {
+        "post": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+        "reason": "abuse",
+        "note": "This message.",
+        "by": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "at": "2026-12-20T17:30:00.000Z",
+        "message": {
+          "talk": {
+            "talk": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+            "key": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+            "to": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "at": "2026-12-20T17:30:00.000Z",
+            "env": {
+              "v": 1,
+              "alg": "A256GCM",
+              "kdf": "none",
+              "iv": "Y3Qil1ZDLafHzz95",
+              "ct": "VuARgQjyfPhabZ2n9MFupMVfSHKrtRGDhiK6Yj5SOZFhL6p5A-2eCw"
+            },
+            "sig": "ht1sVZHZIxGapPL5zwUHluI3cIRsQGww6qXlam1anOeVDiNZt9tTJDLtZMwlG8mbkXAKKnHIKDFHr41-1wB1BQ"
+          },
+          "from": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY",
+          "to": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+          "text": "Third floor, ring twice."
+        }
+      }
+    },
+    {
+      "name": "hide_ok",
+      "description": "The steward's hide note.",
+      "fn": "Exchange.hideOk",
+      "input": {
+        "note": {
+          "hide": "1981b23df1e7fa493f749c1db987470298a3b7d06097acf3fb55bafea4ef47cf",
+          "key": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sig": "dZbMKx0o3Pfnyx1SWBtl1nT9KAVdq4ITo6d45mYgq-V1dJX-XsbPEKzcAzTxRoaWqv4yj3T1bTxti12ShG9FCA"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": true
+    },
+    {
+      "name": "hide_bad_id",
+      "description": "A hide note that names no chain id.",
+      "fn": "Exchange.hideOk",
+      "input": {
+        "note": {
+          "hide": "not-an-id",
+          "key": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0",
+          "at": "2026-12-20T17:30:00.000Z",
+          "sig": "iGO26EO7rDxTYP5O4caUHbddtkyD51nZgzDYk3FeLvhhe0SfUDOOEbxZ-d1KxB9hUtut5dd9ZBid4wT42KNaDA"
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": false
+    },
+    {
+      "name": "unseal_ok",
+      "description": "The envelope opens with its key and label.",
+      "fn": "Exchange.unseal",
+      "input": {
+        "key": "7118a137bfcb522bb000c0c1a34b4a0c7b490c45f82fe49c5480dabbf9bce55a",
+        "envelope": {
+          "v": 1,
+          "alg": "A256GCM",
+          "kdf": "none",
+          "iv": "49GxwUaS1s2q9xDf",
+          "ct": "UScg9uVrRNCPPYcnrvi-nLZq1_5l"
+        },
+        "label": "test-label"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": {
+        "hex": "68656c6c6f"
+      }
+    },
+    {
+      "name": "unseal_wrong_label",
+      "description": "The label is bound in as additional data.",
+      "fn": "Exchange.unseal",
+      "input": {
+        "key": "7118a137bfcb522bb000c0c1a34b4a0c7b490c45f82fe49c5480dabbf9bce55a",
+        "envelope": {
+          "v": 1,
+          "alg": "A256GCM",
+          "kdf": "none",
+          "iv": "49GxwUaS1s2q9xDf",
+          "ct": "UScg9uVrRNCPPYcnrvi-nLZq1_5l"
+        },
+        "label": "other-label"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": null
+    },
+    {
+      "name": "unseal_wrong_alg",
+      "description": "An envelope that says another algorithm.",
+      "fn": "Exchange.unseal",
+      "input": {
+        "key": "7118a137bfcb522bb000c0c1a34b4a0c7b490c45f82fe49c5480dabbf9bce55a",
+        "envelope": {
+          "v": 1,
+          "alg": "A128GCM",
+          "kdf": "none",
+          "iv": "49GxwUaS1s2q9xDf",
+          "ct": "UScg9uVrRNCPPYcnrvi-nLZq1_5l"
+        },
+        "label": "test-label"
+      },
+      "options": {},
+      "now": "2026-12-20T17:30:00.000Z",
+      "expected": null
+    }
+  ]
+}

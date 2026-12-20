@@ -1,0 +1,91 @@
+{
+  "note": "Fixed TEST keys for these vectors. Never use them for anything real.",
+  "recipe": {
+    "ed25519": "seed = SHA-256(\"agent-library test vector key v1:\" + name)",
+    "p256": "d = SHA-256(\"agent-library test vector key v1:p256:\" + name)"
+  },
+  "ed25519": {
+    "issuer": {
+      "seed": "3f7e7b23bf7d1358981097548fddf4b5b9ecfe201b4f2e96a7f9ea91d0fe7e56",
+      "public_x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+    },
+    "other_issuer": {
+      "seed": "1ca8f2ae7f5e6a89f34cb8af29fcd75a75f8ff1b83dc0656e81fed2fba70f0ed",
+      "public_x": "T5ne2p8UCjBuvDAPvzYhVKE3qO1RsvPbstDTOnpQal0"
+    },
+    "donor": {
+      "seed": "56cbb8334e73ef34727928d554a6724adfa1e28b079d499a0c494320bc4b990f",
+      "public_x": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI"
+    },
+    "driver": {
+      "seed": "d849d4f5976a4f6eecb4390bf710450eb05d9e2c8b2248841f282d8d58737355",
+      "public_x": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg"
+    },
+    "receiver": {
+      "seed": "edef47d536560faa2d6e5ed50acf7c7934654412b76d99d959f79d0bf66b3d1b",
+      "public_x": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg"
+    },
+    "second_receiver": {
+      "seed": "aa43edbfa8907c6bb493f2e2514290ce73e8e2ea62e0b3104a333354bce258e6",
+      "public_x": "9LQZCojoV8q731WCVrQRCB65wRhYtmLfjaC5UJTmdPU"
+    },
+    "stranger": {
+      "seed": "4d5f87a8409abf882801076a99e881142eab877d760fc6c343435c27430ddbcd",
+      "public_x": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4"
+    },
+    "poster": {
+      "seed": "8ed26cb42fa1f82896966c0874e25aef6e8b27f994aab11de88678ca751e388f",
+      "public_x": "Ofarr2WuWaZtgBPxDsGHNfQlgvdWEkqz3jsdzx5ALAY"
+    },
+    "taker": {
+      "seed": "416a1759a232cf883cc54e465b7686f61bc06125fd8a8d3a8c2b7af1e700b3b8",
+      "public_x": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ"
+    },
+    "neighbour": {
+      "seed": "34c192f4c057abb6a5109d80523b294bfbd5a94f2cbd64bcf415d57efbce76f8",
+      "public_x": "vLymH-SvGQw1eI-ei7m3jHGDMH0RUPFhY_UpPiWLIvs"
+    },
+    "m1": {
+      "seed": "323554ad83664145088238768ede0cab30c9961466e07ed9bfb8428c1aaca723",
+      "public_x": "FqWTXfDPeNTEFWd6XVMy73uThIQHZcYJrPhnwPQ1ZQk"
+    },
+    "m2": {
+      "seed": "8a257ecc66b5d43781d14dde246d71ec7c6973f7d645d3b4841c94c4c1c4f546",
+      "public_x": "_biRrMOVqACq7TXdxqkp4cDPbrsrXF2bePfhXUTkGyg"
+    },
+    "m3": {
+      "seed": "318192803d3857afede7d1ee75165a058767add79e8eb7d54428c5aebbca75b9",
+      "public_x": "2iyIbcY04AXAEUBIjJIfpj_6D-zN5nQL4ocd5bIVJHk"
+    },
+    "steward": {
+      "seed": "116ef5806c94297ee77c61bd4340b93f6674dad1ef3596436890ec4a1871de5c",
+      "public_x": "Tb6RUQF5J1lgbnDem8EaI3EC95eYr1T3eJ1KRM12qX0"
+    }
+  },
+  "p256": {
+    "poster": {
+      "d": "6c118479dae2868173d9c20c9e4f77cbc77d2dda2b729d3381399a1a5d997ff1",
+      "public_x": "BG0tB7M0UX3ZW_vEwpeJUManKEefvj7a-WGkp9kHbWOv75uAssn6NkRm6l1fUsihWMldtXEthoGGPH_5Okb9az4"
+    },
+    "taker": {
+      "d": "bc3d303e32896d2b526943940a6e8b3b3abc2376163d6f06f2d6e0f2c4857d94",
+      "public_x": "BCTkO-c4-W9TbCvLRX273XuV1BFx1puY0vXzgf9-sj1b2Dogb-5J8U1dCVmrR8XPkKQX419bFVI5pmEysKM_hnM"
+    },
+    "stranger": {
+      "d": "e4187852437e23bcc6b1799ae28bb5b338791d24aac970705381708d66e8975c",
+      "public_x": "BLVayc4hOX527wDV87TwMVIkohkP7V9XnChyVYL_-EhkLvQRfTEtgzcft-Ptl67RibWxPBEOz2Ron4Ulmb5qvgg"
+    },
+    "steward": {
+      "d": "e7e26e890e4f1bba3220406e0e1b2cf10194de3e719b61b43ddf0ded8e722bf5",
+      "public_x": "BBwajQv7uGWej-a2ic-s7V7J4P8jXC0eyOoixYn8cTOFpvGbU1b9WQgHG_vIRhu5FVvtVJbxU_QlVWL0LvuV4X8"
+    },
+    "report_once_1": {
+      "d": "298aeaffdad42c1d684e3c6fa4e3d644333a5cee7b4d1c0d647c4b517c6c4558",
+      "public_x": "BIp_G3u7mjGcgNmDAF5XB_tbEr8tY6isdlJPB7mZD3S0Vxs0s989DR4fuXafP7BQn0T0JdrCWX3UGWO1WjyhwDM"
+    },
+    "report_once_2": {
+      "d": "347f80fea351ac3e0de36e54d3da7cb7b811e64d59ec15e261578938d2d6241e",
+      "public_x": "BAaoGNFqgFqccYnlSKSvpE-Y1wEpPervVwEFNC-rbsiZm1W1VN8mD6LWWdng8X78ptwsgOh5CJJGMm3uu_X-nNM"
+    }
+  }
+}

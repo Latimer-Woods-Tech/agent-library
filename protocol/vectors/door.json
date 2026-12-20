@@ -1,0 +1,659 @@
+{
+  "suite": "door",
+  "protocol": "docs/TICKET-PROTOCOL.md",
+  "generated_by": "protocol/vectors/gen-vectors.mjs",
+  "count": 10,
+  "vectors": [
+    {
+      "name": "handed_over",
+      "description": "The accepting phone signed this door's code on a lot this donor offered.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "challenge": "c2VlZGVkLWRvb3ItY29kZQ",
+        "collected": [],
+        "withdrawn": []
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": true,
+        "item_id": "veg-soup",
+        "lot_key": "veg-soup@2026-12-20",
+        "destination": "https://shelter.example.test",
+        "driver_key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg"
+      }
+    },
+    {
+      "name": "vouched",
+      "description": "A ticket the donor didn't offer, taken because the person at the door vouches.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "lvyGTjvK7i85xl7SUJqB2VJ4-nRGo-t2wb8JZO4L0d0n5VkzuZo_0JMmCTaV2_z50hQKSrHky9oReGuHSqEvDA"
+          },
+          {
+            "v": 1,
+            "prev": "a3b668471df8d30f50802d4d4411cfdcee68543e4bf26aa45bebdde629ca97d9",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jMdKIWs2JKU_fV8g0w8v-uhgaciLjcSGB18E2janc7jxtTfv7QMb5W43jQfl5utI3vLPl0qfiCgYEtyiz6foBQ"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "challenge": "c2VlZGVkLWRvb3ItY29kZQ",
+        "collected": [],
+        "withdrawn": [],
+        "vouched": true
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": true,
+        "item_id": "veg-soup",
+        "lot_key": "veg-soup@2026-12-20",
+        "destination": "https://shelter.example.test",
+        "driver_key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg"
+      }
+    },
+    {
+      "name": "not_offered",
+      "description": "The same ticket without vouching.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "lvyGTjvK7i85xl7SUJqB2VJ4-nRGo-t2wb8JZO4L0d0n5VkzuZo_0JMmCTaV2_z50hQKSrHky9oReGuHSqEvDA"
+          },
+          {
+            "v": 1,
+            "prev": "a3b668471df8d30f50802d4d4411cfdcee68543e4bf26aa45bebdde629ca97d9",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jMdKIWs2JKU_fV8g0w8v-uhgaciLjcSGB18E2janc7jxtTfv7QMb5W43jQfl5utI3vLPl0qfiCgYEtyiz6foBQ"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "challenge": "c2VlZGVkLWRvb3ItY29kZQ",
+        "collected": [],
+        "withdrawn": []
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "not_offered",
+        "reason": "This door hands over only lots this donor offered from its own page."
+      }
+    },
+    {
+      "name": "withdrawn_on_chain",
+      "description": "The chain ends in withdrawn.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "withdrawn",
+            "at": "2026-12-20T17:04:00.000Z",
+            "data": {
+              "reason": "spoiled"
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "3bVhJqWc8ip032WWx7wXmuf8rG4XkzfQEr4V1f_4y-sJH1fBgzs3zdCtf9T533oa4bYfbAjMOqNRORXmbG5CCQ"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "challenge": "c2VlZGVkLWRvb3ItY29kZQ",
+        "collected": [],
+        "withdrawn": []
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "withdrawn",
+        "reason": "veg-soup is gone: this donor withdrew it. Nothing to collect here."
+      }
+    },
+    {
+      "name": "withdrawn_by_list",
+      "description": "The donor withdrew this lot on another chain.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "challenge": "c2VlZGVkLWRvb3ItY29kZQ",
+        "collected": [],
+        "withdrawn": [
+          "veg-soup@2026-12-20"
+        ]
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "withdrawn",
+        "reason": "veg-soup is gone: this donor withdrew it. Nothing to collect here."
+      }
+    },
+    {
+      "name": "wrong_challenge_code",
+      "description": "The phone signed an old code.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "challenge": "b2xkLWRvb3ItY29kZS0x",
+        "collected": [],
+        "withdrawn": []
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "wrong_challenge",
+        "reason": "The driver's phone must sign the code this door is showing now."
+      }
+    },
+    {
+      "name": "wrong_challenge_not_picked_up",
+      "description": "A chain that ends at accepted.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "challenge": "c2VlZGVkLWRvb3ItY29kZQ",
+        "collected": [],
+        "withdrawn": []
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "wrong_challenge",
+        "reason": "The driver's phone must sign the code this door is showing now."
+      }
+    },
+    {
+      "name": "already_collected",
+      "description": "This lot was already handed over today.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "challenge": "c2VlZGVkLWRvb3ItY29kZQ",
+        "collected": [
+          "veg-soup@2026-12-20"
+        ],
+        "withdrawn": []
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "already_collected",
+        "reason": "veg-soup has already been collected."
+      }
+    },
+    {
+      "name": "not_our_offer",
+      "description": "Another donor device's offer: the chain check fails first.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4",
+        "challenge": "c2VlZGVkLWRvb3ItY29kZQ",
+        "collected": [],
+        "withdrawn": []
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "not_our_offer",
+        "at_link": 1,
+        "reason": "This offer wasn't signed by this donor's own device."
+      }
+    },
+    {
+      "name": "wrong_signer_copied_chain",
+      "description": "Someone else appends picked_up to a copied chain.",
+      "fn": "Custody.doorCheck",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4",
+            "sig": "J2v4WFu7Rd_1GCwP1SFBTYCTOtK7MfqK-OVZftgEsxOwi6NqcjnH4JJu0Vwx-LPQyDh5sG_Nk75ccBpPEROcAQ"
+          }
+        ]
+      },
+      "options": {
+        "donorKey": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+        "challenge": "c2VlZGVkLWRvb3ItY29kZQ",
+        "collected": [],
+        "withdrawn": []
+      },
+      "now": "2026-12-20T17:21:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "wrong_signer",
+        "at_link": 3,
+        "reason": "Link 3 was signed by a different device from the one that accepted the run."
+      }
+    }
+  ]
+}

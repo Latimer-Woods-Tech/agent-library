@@ -1,0 +1,668 @@
+{
+  "suite": "slips",
+  "protocol": "docs/TICKET-PROTOCOL.md",
+  "generated_by": "protocol/vectors/gen-vectors.mjs",
+  "count": 17,
+  "vectors": [
+    {
+      "name": "verified",
+      "description": "A ticket signed by the kitchen's published key, under current terms, before due_at.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "verified",
+        "detail": "Signature valid for key test-kitchen-1; terms 2026-12-20.1 are current; due 2026-12-20T18:30:00.000Z."
+      }
+    },
+    {
+      "name": "verified_key_id_not_signed",
+      "description": "key_id is outside the signed fields: changing it still verifies.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "anything"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "verified",
+        "detail": "Signature valid for key test-kitchen-1; terms 2026-12-20.1 are current; due 2026-12-20T18:30:00.000Z."
+      }
+    },
+    {
+      "name": "verified_before_issued_at",
+      "description": "Slips.verify doesn't check issued_at: a ticket for a later window verifies early (the door's openItem refuses it as not_yet).",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T16:00:00.000Z",
+      "expected": {
+        "state": "verified",
+        "detail": "Signature valid for key test-kitchen-1; terms 2026-12-20.1 are current; due 2026-12-20T18:30:00.000Z."
+      }
+    },
+    {
+      "name": "unsigned_missing",
+      "description": "No signature field.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "unsigned",
+        "detail": "The slip carries no signature."
+      }
+    },
+    {
+      "name": "unsigned_empty",
+      "description": "An empty signature.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": ""
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "unsigned",
+        "detail": "The slip carries no signature."
+      }
+    },
+    {
+      "name": "bad_signature_missing_field",
+      "description": "A signed field is missing: forgery is reported before the issuer is looked at.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://elsewhere.example.test",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "bad_signature",
+        "detail": "The slip lacks terms_version, so it cannot match what was signed."
+      }
+    },
+    {
+      "name": "bad_signature_tampered_due",
+      "description": "due_at moved one hour later after signing.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T19:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "bad_signature",
+        "detail": "The signature does not match the slip fields and the shelf's published key."
+      }
+    },
+    {
+      "name": "bad_signature_short",
+      "description": "A signature that isn't 64 bytes.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd8987",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "bad_signature",
+        "detail": "The signature does not match the slip fields and the shelf's published key."
+      }
+    },
+    {
+      "name": "bad_signature_not_hex",
+      "description": "A signature in base64url, not hex.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "G0nw2uo8OZxc2d5Q5z9ZBekPkBF69nuCisnxA3BBHehXU_cJrUd607-ad2tz_B_nvWsHg6eYG9x0wSeh_YmHCw",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "bad_signature",
+        "detail": "The signature does not match the slip fields and the shelf's published key."
+      }
+    },
+    {
+      "name": "bad_signature_other_key",
+      "description": "Signed by a key the kitchen doesn't publish.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "60434a53a92f4af10df564da689b705e4dc7c618a04fbb911418bc6dac7b3e743552b99c5f015266ef7e3e9010d4f6e69002240f975fdc22109943dbd49f090a"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "bad_signature",
+        "detail": "The signature does not match the slip fields and the shelf's published key."
+      }
+    },
+    {
+      "name": "unknown_issuer",
+      "description": "The ticket names another kitchen than the one asked.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://bakery.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "unknown_issuer",
+        "detail": "The slip names https://kitchen.example.test, which is not the shelf asked."
+      }
+    },
+    {
+      "name": "unknown_issuer_none_asked",
+      "description": "No expectedOrigin: nothing is trusted by default.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {},
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "unknown_issuer",
+        "detail": "The slip names https://kitchen.example.test, which is not the shelf asked."
+      }
+    },
+    {
+      "name": "key_unavailable_no_meta",
+      "description": "The kitchen's manifest couldn't be read.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": null
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "key_unavailable",
+        "detail": "The shelf's published public key could not be read, so the slip is unverified."
+      }
+    },
+    {
+      "name": "key_unavailable_other_meta",
+      "description": "The manifest read is another kitchen's.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://bakery.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "key_unavailable",
+        "detail": "The shelf's published public key could not be read, so the slip is unverified."
+      }
+    },
+    {
+      "name": "terms_changed",
+      "description": "The kitchen published new terms since the ticket.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.2",
+          "terms_hash": "4a16f572f2b943f50960c43959a2c15887f48dcb8a545a191b2e66f114fdf407",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T17:10:00.000Z",
+      "expected": {
+        "state": "terms_changed",
+        "detail": "The shelf's published catalog or terms changed (now 2026-12-20.2) since this slip. Borrow again."
+      }
+    },
+    {
+      "name": "loan_ended_at_due",
+      "description": "At due_at exactly the ticket has ended (due_at must be strictly later than now).",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T18:30:00.000Z",
+      "expected": {
+        "state": "loan_ended",
+        "detail": "The loan ended at 2026-12-20T18:30:00.000Z; it returned itself."
+      }
+    },
+    {
+      "name": "verified_just_before_due",
+      "description": "One millisecond before due_at.",
+      "fn": "Slips.verify",
+      "input": {
+        "slip": {
+          "slip_id": "s_tqcwq0_4ae195_20d5f565",
+          "item_id": "veg-soup",
+          "issuer_origin": "https://kitchen.example.test",
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "issued_at": "2026-12-20T17:00:00.000Z",
+          "due_at": "2026-12-20T18:30:00.000Z",
+          "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+          "key_id": "test-kitchen-1"
+        },
+        "meta": {
+          "protocol": "agentlibrary-slip/v1",
+          "alg": "Ed25519",
+          "issuer_origin": "https://kitchen.example.test",
+          "key_id": "test-kitchen-1",
+          "public_key_jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "czqVZvU3r6RTZ0BbE0rCNbWfByoai7Lq6x84EjY3USA"
+          },
+          "terms_version": "2026-12-20.1",
+          "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+          "lease_minutes": 45
+        }
+      },
+      "options": {
+        "expectedOrigin": "https://kitchen.example.test"
+      },
+      "now": "2026-12-20T18:29:59.999Z",
+      "expected": {
+        "state": "verified",
+        "detail": "Signature valid for key test-kitchen-1; terms 2026-12-20.1 are current; due 2026-12-20T18:30:00.000Z."
+      }
+    }
+  ]
+}
