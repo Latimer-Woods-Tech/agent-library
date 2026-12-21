@@ -52,8 +52,10 @@ const RULES = {
   max_talk: 200,
   max_talk_bytes: 4096,
   max_room_keys: 100,
-  // Reports sealed to the steward (see Exchange.report), and the posts the steward hid.
-  max_reports: 200,
+  // Reports sealed to the steward (see Exchange.report), and the posts the steward hid. A report
+  // names nobody, so anyone can send one: they are kept outside the room's bytes (so they can't
+  // fill it) and capped here, at most max_reports x max_report_bytes (480 KB) a room.
+  max_reports: 40,
   max_report_bytes: 12 * 1024,
   max_hidden: 500,
   // The whole relay: rooms open at once, and the bytes one room may hold.
@@ -734,7 +736,8 @@ export class Relay {
 
   /**
    * Keep a report for the steward. It is sealed and names nobody, so the relay checks only its
-   * shape, its size and its time.
+   * shape, its size and its time, and keeps it outside the room's bytes: a stranger's reports
+   * can fill the report list, never the room, and don't keep the room open.
    */
   async putReport(roomId, note) {
     const fail = (status, code, reason) => ({ status: status, body: { ok: false, code: code, reason: reason } });
@@ -747,8 +750,8 @@ export class Relay {
     if ((await this.store.list(`${roomId}/report|`)).length >= RULES.max_reports) {
       return fail(429, "full", `A room takes at most ${RULES.max_reports} reports.`);
     }
-    const full = await this.keep(roomId, `${roomId}/report|${note.at}|${note.member.slice(0, 22)}`, note);
-    return full ?? { status: 201, body: { ok: true } };
+    await this.store.put(`${roomId}/report|${note.at}|${note.member.slice(0, 22)}`, note);
+    return { status: 201, body: { ok: true } };
   }
 
   /**

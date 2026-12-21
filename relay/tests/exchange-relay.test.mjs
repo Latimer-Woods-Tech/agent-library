@@ -17,7 +17,7 @@ async function fresh() {
   const relay = new Relay(new MemoryRelayStore(), { issuers: {}, now: () => clock });
   const room = (await relay.handle("POST", "/v1/rooms")).body.id;
   const call = async (method, path, body) => relay.handle(method, `/v1/rooms/${room}${path}`, body === undefined ? "" : JSON.stringify(body));
-  return { call };
+  return { call, relay, room };
 }
 const until = () => new Date(clock + 2 * 86400000).toISOString();
 const keys = () => Promise.all([0, 1, 2].map(() => Custody.newDeviceKey()));
@@ -215,4 +215,21 @@ test("reports and hidden posts: the relay keeps reports it can't read, and takes
   assert.equal((await call("PUT", "/hidden", await Exchange.hide(id, other))).body.code, "not_steward");
   assert.equal((await call("PUT", "/hidden", await Exchange.hide(id, steward))).status, 201);
   assert.deepEqual((await call("GET", "/hidden")).body.hidden.map((n) => n.hide), [id]);
+});
+
+test("a stranger's reports fill the report list, never the room: a real post still goes in", async () => {
+  const { relay, call, room: id } = await fresh();
+  const room = await relay.store.get(`room/${id}`);
+  const at = new Date(clock).toISOString();
+  const sent = [];
+  for (let i = 0; i < 60; i += 1) {
+    sent.push((await call("PUT", "/reports", { member: String(i).padStart(7, "0") + "A".repeat(80), at: at, env: { ct: "x".repeat(11000) } })).status);
+  }
+  assert.equal(sent.filter((s) => s === 201).length, 40, "40 reports, then full");
+  assert.equal(sent.at(-1), 429);
+  assert.equal((await relay.store.get(`room/${room.id}`)).bytes, room.bytes, "no report counts toward the room's bytes");
+  assert.equal((await relay.store.get(`room/${room.id}`)).expires_at, room.expires_at, "nor keeps it open");
+  const [lender] = await keys();
+  const chain = await Exchange.post("lend", { item: "tool", days: 2 }, until(), lender);
+  assert.equal((await call("PUT", `/exchanges/${await Custody.hash(chain[0])}`, { chain })).status, 201);
 });
