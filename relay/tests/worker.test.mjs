@@ -89,6 +89,12 @@ test("a full relay makes way: the address holding the most rooms loses its oldes
   const { rooms } = fresh();
   const max = Relay.RULES.max_open_rooms;
   Relay.RULES.max_open_rooms = 6;
+  // Every room opens in the same millisecond, and each new room id sorts before the last, so
+  // neither opened_at nor storage order can stand in for the order the rooms were opened.
+  rooms.relay.now = () => Date.parse("2027-01-12T12:00:00Z");
+  const random = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
+  let next = 31;
+  globalThis.crypto.getRandomValues = (bytes) => (bytes.length === 10 ? bytes.fill(next--) : random(bytes));
   try {
     // One address opens five rooms over time; a neighbour opens one; the relay is full.
     const hog = [];
@@ -108,6 +114,7 @@ test("a full relay makes way: the address holding the most rooms loses its oldes
     assert.equal((await call(rooms, "GET", `/v1/rooms/${neighbour}`, undefined, "203.0.113.21")).status, 200, "a one-room neighbour is never the one to go");
   } finally {
     Relay.RULES.max_open_rooms = max;
+    globalThis.crypto.getRandomValues = random;
   }
 });
 

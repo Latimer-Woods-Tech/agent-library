@@ -101,7 +101,9 @@ export class RelayRooms {
         result = await handle();
       }
       if (opening && result.status === 201) {
-        await this.ctx.storage.put(`opener/${result.body.id}`, { line: await this.tag(address) });
+        const seq = ((await this.ctx.storage.get("opened")) ?? 0) + 1;
+        await this.ctx.storage.put("opened", seq);
+        await this.ctx.storage.put(`opener/${result.body.id}`, { line: await this.tag(address), seq });
       }
       return result;
     });
@@ -130,11 +132,12 @@ export class RelayRooms {
     for (const [key, opener] of await this.ctx.storage.list({ prefix: "opener/" })) {
       const room = await this.ctx.storage.get(`room/${key.slice("opener/".length)}`);
       if (!room || Date.parse(room.expires_at) <= Date.now()) continue;
-      lines.set(opener.line, [...(lines.get(opener.line) ?? []), room]);
+      lines.set(opener.line, [...(lines.get(opener.line) ?? []), { room, seq: opener.seq }]);
     }
     const [held] = [...lines.values()].sort((a, b) => b.length - a.length);
     if (!held || held.length < 2) return false;
-    const [oldest] = held.sort((a, b) => Date.parse(a.opened_at) - Date.parse(b.opened_at));
+    // The order rooms were opened in, not opened_at: two rooms can open in one millisecond.
+    const [{ room: oldest }] = held.sort((a, b) => a.seq - b.seq);
     await this.ctx.storage.put(`room/${oldest.id}`, { ...oldest, expires_at: new Date(Date.now()).toISOString() });
     return true;
   }
