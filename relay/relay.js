@@ -629,6 +629,10 @@ export class Relay {
     if (!this.fresh(Date.parse(note.at))) {
       return fail(400, "bad_time", "A note's time is the time it was signed.");
     }
+    const held = await this.store.get(`${roomId}/words/${postId}`);
+    if (held && Date.parse(held.at) > Date.parse(note.at)) {
+      return fail(409, "stale", "This post has newer words here.");
+    }
     const full = await this.keep(roomId, `${roomId}/words/${postId}`, note);
     if (full) {
       return full;
@@ -678,11 +682,41 @@ export class Relay {
       return fail(400, "bad_time", "A card's time is the time it was signed.");
     }
     const key = `${roomId}/member|${card.key}`;
-    if (!(await this.store.get(key)) && (await this.store.list(`${roomId}/member|`)).length >= RULES.max_members) {
-      return fail(429, "full", `A room takes at most ${RULES.max_members} members.`);
+    const held = await this.store.get(key);
+    if (held && Date.parse(held.at) > Date.parse(card.at)) {
+      return fail(409, "stale", "This device has a newer card here.");
+    }
+    if (!held) {
+      const cards = await this.store.list(`${roomId}/member|`);
+      if (cards.length >= RULES.max_members) {
+        // A full room makes way for the new card by dropping the oldest card whose key has signed
+        // nothing here: cards from keys made only to fill the list go first, never a neighbour's.
+        const idle = await this.idleMember(roomId, cards);
+        if (!idle) {
+          return fail(429, "full", `A room takes at most ${RULES.max_members} members.`);
+        }
+        await this.drop(roomId, `${roomId}/member|${idle.key}`, idle);
+      }
     }
     const full = await this.keep(roomId, key, card);
     return full ?? { status: 201, body: { ok: true } };
+  }
+
+  /**
+   * The oldest member card whose device key has signed no exchange link and no offer in the
+   * room, or null.
+   */
+  async idleMember(roomId, cards) {
+    const signed = new Set();
+    for (const chain of await this.store.list(`${roomId}/exchange/`)) {
+      for (const link of chain) {
+        signed.add(link.key);
+      }
+    }
+    for (const offer of await this.store.list(`${roomId}/offer/`)) {
+      signed.add(offer.key);
+    }
+    return cards.filter((card) => !signed.has(card.key)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0] ?? null;
   }
 
   /**
@@ -711,7 +745,7 @@ export class Relay {
 
   /**
    * Store a new room key, sealed to the members the steward chose. The steward is the one
-   * named when the room opened, or else the first one's signer; each one is the next epoch. (Phones also check the
+   * named when the room opened; a room opened without one takes no room keys. Each one is the next epoch. (Phones also check the
    * signer against the steward in their room link: the relay isn't trusted for that.)
    */
   async putRoomKey(roomId, note) {
@@ -724,8 +758,8 @@ export class Relay {
     }
     const held = (await this.store.list(`${roomId}/roomkey|`)).sort((a, b) => a.epoch - b.epoch);
     const steward = await this.stewardOf(roomId);
-    if (steward && steward !== note.key) {
-      return fail(403, "not_steward", "Only the room's steward makes a new room key.");
+    if (!steward || steward !== note.key) {
+      return fail(403, "not_steward", "Only the steward named when the room opened makes a new room key.");
     }
     if (note.epoch !== held.length + 1 || held.length >= RULES.max_room_keys) {
       return fail(409, "wrong_epoch", `The next room key is epoch ${held.length + 1}.`);
@@ -755,11 +789,11 @@ export class Relay {
   }
 
   /**
-   * The room's steward: the one named when it opened, or else the first room key's signer.
+   * The room's steward: the one named when it opened, or null. (Taking the first room key's
+   * signer let anyone holding the room id become its steward first.)
    */
   async stewardOf(roomId) {
-    const named = (await this.store.get(`${roomId}/steward`))?.key;
-    return named ?? (await this.store.list(`${roomId}/roomkey|`)).sort((a, b) => a.epoch - b.epoch)[0]?.key ?? null;
+    return (await this.store.get(`${roomId}/steward`))?.key ?? null;
   }
 
   /**

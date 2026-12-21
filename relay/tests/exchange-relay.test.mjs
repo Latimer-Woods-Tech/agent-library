@@ -142,6 +142,11 @@ test("words: the poster's sealed note is kept beside the post, and the relay hol
   const held = JSON.stringify([...store.values]);
   assert.ok(held.includes(note.env.ct), "the sealed note is what's kept");
   assert.ok(!held.includes("Ladder") && !held.includes("blue door"), "the relay never holds the words");
+  clock += 60000;
+  const newKey = crypto.getRandomValues(new Uint8Array(32));
+  assert.equal((await call("PUT", `/words?post=${id}`, await Exchange.words(chain[0], text, newKey, poster, 1))).status, 201);
+  assert.equal((await call("PUT", `/words?post=${id}`, note)).body.code, "stale", "older words sent again don't replace newer ones");
+  assert.equal(await Exchange.openWords((await call("GET", `/words?post=${id}`)).body.note, chain[0], newKey), text);
 });
 
 test("members, talk and room keys: the relay checks who may write, and holds nothing it can read", async () => {
@@ -174,16 +179,18 @@ test("members, talk and room keys: the relay checks who may write, and holds not
   assert.deepEqual(await Promise.all(talk.map((n) => Exchange.openTalk(n, chain[0], benM, cards[0]))), ["Gate code is on the note.", "Thanks!"]);
 
   const roomKey = crypto.getRandomValues(new Uint8Array(32));
-  assert.equal((await call("PUT", "/room-keys", await Exchange.roomKey(room, 2, roomKey, cards, posterM, poster))).body.code, "wrong_epoch");
-  assert.equal((await call("PUT", "/room-keys", await Exchange.roomKey(room, 1, roomKey, cards.slice(0, 2), posterM, poster))).status, 201);
-  assert.equal((await call("PUT", "/room-keys", await Exchange.roomKey(room, 2, roomKey, cards, deeM, dee))).body.code, "not_steward", "the first key's signer is the steward");
-  assert.equal((await call("GET", "/room-keys")).body.keys.length, 1);
+  // A room opened without a steward takes no room key from anyone: whoever sent first would be it.
+  assert.equal((await call("PUT", "/room-keys", await Exchange.roomKey(room, 1, roomKey, cards, deeM, dee))).body.code, "not_steward", "no steward named, none taken");
+  assert.equal((await call("PUT", "/hidden", await Exchange.hide(id, dee))).body.code, "not_steward");
+  assert.equal((await call("GET", "/room-keys")).body.keys.length, 0);
 
   // A room opened with its steward named: a stranger's key, even sent first, isn't the steward's.
   const named = (await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [], steward: poster.public_x }))).body.id;
   const inNamed = async (body) => relay.handle("PUT", `/v1/rooms/${named}/room-keys`, JSON.stringify(body));
   assert.equal((await inNamed(await Exchange.roomKey(named, 1, roomKey, cards, deeM, dee))).body.code, "not_steward", "dee came first but isn't the steward");
-  assert.equal((await inNamed(await Exchange.roomKey(named, 1, roomKey, cards, posterM, poster))).status, 201);
+  assert.equal((await inNamed(await Exchange.roomKey(named, 2, roomKey, cards, posterM, poster))).body.code, "wrong_epoch");
+  assert.equal((await inNamed(await Exchange.roomKey(named, 1, roomKey, cards.slice(0, 2), posterM, poster))).status, 201);
+  assert.equal((await relay.handle("GET", `/v1/rooms/${named}/room-keys`)).body.keys.length, 1);
   assert.equal((await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [], steward: "not a key" }))).body.code, "bad_steward");
 
   const held = JSON.stringify([...store.values]);
@@ -232,4 +239,31 @@ test("a stranger's reports fill the report list, never the room: a real post sti
   const [lender] = await keys();
   const chain = await Exchange.post("lend", { item: "tool", days: 2 }, until(), lender);
   assert.equal((await call("PUT", `/exchanges/${await Custody.hash(chain[0])}`, { chain })).status, 201);
+});
+
+test("a full member list makes way for a neighbour, never by dropping one: and an old card can't come back", async () => {
+  const { call } = await fresh();
+  const [poster, ben] = await keys();
+  const posterCard = await Exchange.member(await Exchange.newMemberKey(), poster);
+  assert.equal((await call("PUT", "/members", posterCard)).status, 201);
+  const chain = await Exchange.post("help", { task: "yard" }, until(), poster);
+  await call("PUT", `/exchanges/${await Custody.hash(chain[0])}`, { chain });
+  // 299 cards from keys made only to fill the list.
+  for (let i = 1; i < 300; i += 1) {
+    clock += 100;
+    assert.equal((await call("PUT", "/members", await Exchange.member(await Exchange.newMemberKey(), await Custody.newDeviceKey()))).status, 201);
+  }
+  clock += 100;
+  const benCard = await Exchange.member(await Exchange.newMemberKey(), ben);
+  assert.equal((await call("PUT", "/members", benCard)).status, 201, "ben still gets in");
+  const members = (await call("GET", "/members")).body.members;
+  assert.equal(members.length, 300);
+  assert.ok(members.some((c) => c.key === poster.public_x), "the poster, who has signed here, is kept");
+  assert.ok(members.some((c) => c.key === ben.public_x));
+
+  clock += 1000;
+  const newer = await Exchange.member(await Exchange.newMemberKey(), ben);
+  assert.equal((await call("PUT", "/members", newer)).status, 201);
+  assert.equal((await call("PUT", "/members", benCard)).body.code, "stale", "ben's older card sent again doesn't replace the newer");
+  assert.equal((await call("GET", "/members")).body.members.find((c) => c.key === ben.public_x).member, newer.member);
 });
