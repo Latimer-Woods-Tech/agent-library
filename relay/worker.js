@@ -26,6 +26,19 @@ const RULES = {
 
 const HEADERS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, POST, OPTIONS", "access-control-allow-headers": "content-type", "access-control-expose-headers": "date", "content-type": "application/json", "cache-control": "no-store" };
 
+/**
+ * Who a limit counts: an IPv4 address, or an IPv6 address's /64. One line is often given a
+ * whole /64, so counting IPv6 addresses one by one would let one machine past every limit.
+ */
+const line = (ip) => {
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::");
+  const front = head ? head.split(":") : [];
+  const back = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? front : [...front, ...Array(Math.max(0, 8 - front.length - back.length)).fill("0"), ...back];
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+};
+
 const answer = (status, body) => new Response(body === null ? null : JSON.stringify(body), { status: status, headers: HEADERS });
 
 /**
@@ -68,7 +81,7 @@ export class RelayRooms {
     if (request.method === "OPTIONS") {
       return answer(204, null);
     }
-    const address = request.headers.get("cf-connecting-ip") ?? "";
+    const address = line(request.headers.get("cf-connecting-ip") ?? "");
     const opening = request.method === "POST" && new URL(request.url).pathname === "/v1/rooms";
     const limits = request.method === "GET" ? [["read", 60000, RULES.reads_per_minute]] : [["write", 60000, RULES.writes_per_minute], ...(opening ? [["room", 3600000, RULES.rooms_per_hour]] : [])];
     for (const [kind, windowMs, limit] of limits) {

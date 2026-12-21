@@ -73,6 +73,17 @@ test("refuses too many writes, reads or new rooms from one address, and too big 
   assert.equal((await call(rooms, "GET", `/v1/rooms/${id}`, undefined, "192.0.2.5")).status, 200);
 });
 
+test("one IPv6 line counts once: every address in a /64 shares its limits", async () => {
+  const { rooms } = fresh();
+  // One machine on a /64 can use any of its 2^64 addresses; counted one by one, it could open
+  // every room the relay holds in minutes and keep judges out for a week.
+  const line = ["2001:db8:1:2::1", "2001:db8:1:2::2", "2001:0DB8:0001:0002:ffff:0:0:3", "2001:db8:1:2:aaaa::4", "2001:db8:1:2:1:2:3:4"];
+  for (const ip of line) assert.equal((await call(rooms, "POST", "/v1/rooms", undefined, ip)).status, 201);
+  assert.equal((await call(rooms, "POST", "/v1/rooms", undefined, "2001:db8:1:2:9::9")).status, 429, "the sixth room from the same /64");
+  assert.equal((await call(rooms, "POST", "/v1/rooms", undefined, "2001:db8:1:3::1")).status, 201, "the next /64 is someone else");
+  assert.equal((await call(rooms, "POST", "/v1/rooms", undefined, "::1")).status, 201);
+});
+
 test("past the addresses it can track, the relay says busy instead of forgetting counts", async () => {
   const { rooms } = fresh();
   for (let i = 0; i < 20000; i += 1) rooms.counts.set(`read|198.51.100.${i}`, { window: Math.floor(Date.now() / 60000), windowMs: 60000, count: 1 });
