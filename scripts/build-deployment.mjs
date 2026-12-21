@@ -188,6 +188,31 @@ async function finishSite(output, site, skill) {
   await writeFile(path.join(target, "_headers"), deploymentHeaders(site.network));
 }
 
+/**
+ * Checks that each site's vendored runtime is the skill's runtime byte for byte. The skill is
+ * what builds the networks, and an upstream fix (such as a moved sign-in address) reaches the
+ * sites only when they are copied again, so a runtime left behind fails the build.
+ *
+ * :param skill: The agentify-website skill folder.
+ * :return: A promise of a list of "site/runtime/file" paths that differ, empty when none do.
+ */
+async function staleRuntimes(skill) {
+  const upstream = path.join(skill, "runtime");
+  const names = (await readdir(upstream, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => path.relative(upstream, path.join(entry.parentPath, entry.name)));
+  const stale = [];
+  for (const site of sites.filter((s) => !s.hostOnly)) {
+    const runtime = path.join(ROOT, "sites", site.id, "runtime");
+    const held = await readdir(runtime, { recursive: true, withFileTypes: true }).catch(() => null);
+    if (!held) continue;
+    const ours = held.filter((entry) => entry.isFile()).map((entry) => path.relative(runtime, path.join(entry.parentPath, entry.name)));
+    for (const name of new Set([...names, ...ours])) {
+      const [a, b] = await Promise.all([readFile(path.join(upstream, name)).catch(() => null), readFile(path.join(runtime, name)).catch(() => null)]);
+      if (!a || !b || !a.equals(b)) stale.push(`${site.id}/runtime/${name}`);
+    }
+  }
+  return stale;
+}
+
 const options = parseArgs(process.argv.slice(2));
 if (!options) {
   console.error(USAGE);
@@ -195,6 +220,10 @@ if (!options) {
 } else {
   const output = path.resolve(options.destination);
   try {
+    const stale = await staleRuntimes(options.skill);
+    if (stale.length) {
+      throw new Error(`sites/*/runtime isn't the skill's runtime (copy it again from ${path.join(options.skill, "runtime")}): ${stale.slice(0, 8).join(", ")}${stale.length > 8 ? ` and ${stale.length - 8} more` : ""}`);
+    }
     await mkdir(output);
     const used = new Set();
     for (const site of sites.filter((s) => !s.hostOnly)) {
