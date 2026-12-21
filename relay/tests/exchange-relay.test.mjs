@@ -243,13 +243,17 @@ test("a stranger's reports fill the report list, never the room: a real post sti
 
 test("a full member list makes way for a neighbour, never by dropping one: and an old card can't come back", async () => {
   const { call } = await fresh();
-  const [poster, ben] = await keys();
+  const [poster, ben, ana] = await keys();
   const posterCard = await Exchange.member(await Exchange.newMemberKey(), poster);
   assert.equal((await call("PUT", "/members", posterCard)).status, 201);
+  // ana joins next and has only offered: an offer counts as signing here too.
+  assert.equal((await call("PUT", "/members", await Exchange.member(await Exchange.newMemberKey(), ana))).status, 201);
   const chain = await Exchange.post("help", { task: "yard" }, until(), poster);
-  await call("PUT", `/exchanges/${await Custody.hash(chain[0])}`, { chain });
-  // 299 cards from keys made only to fill the list.
-  for (let i = 1; i < 300; i += 1) {
+  const id = await Custody.hash(chain[0]);
+  await call("PUT", `/exchanges/${id}`, { chain });
+  assert.equal((await call("PUT", `/offers?post=${id}`, await Exchange.offer(chain[0], ana))).status, 201);
+  // 298 cards from keys made only to fill the list.
+  for (let i = 2; i < 300; i += 1) {
     clock += 100;
     assert.equal((await call("PUT", "/members", await Exchange.member(await Exchange.newMemberKey(), await Custody.newDeviceKey()))).status, 201);
   }
@@ -259,6 +263,7 @@ test("a full member list makes way for a neighbour, never by dropping one: and a
   const members = (await call("GET", "/members")).body.members;
   assert.equal(members.length, 300);
   assert.ok(members.some((c) => c.key === poster.public_x), "the poster, who has signed here, is kept");
+  assert.ok(members.some((c) => c.key === ana.public_x), "ana, who has offered here, is kept");
   assert.ok(members.some((c) => c.key === ben.public_x));
 
   clock += 1000;
