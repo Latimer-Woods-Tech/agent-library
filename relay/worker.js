@@ -94,7 +94,17 @@ export class RelayRooms {
       return answer(413, { ok: false, code: "too_big", reason: "That record is too big for the relay." });
     }
     const url = new URL(request.url);
-    const turn = this.queue.then(() => this.relay.handle(request.method, `${url.pathname}${url.search}`, text));
+    const turn = this.queue.then(async () => {
+      const handle = () => this.relay.handle(request.method, `${url.pathname}${url.search}`, text);
+      let result = await handle();
+      if (opening && result.status === 429 && result.body?.code === "relay_busy" && (await this.makeRoom())) {
+        result = await handle();
+      }
+      if (opening && result.status === 201) {
+        await this.ctx.storage.put(`opener/${result.body.id}`, { line: await this.tag(address) });
+      }
+      return result;
+    });
     this.queue = turn.catch(() => null);
     try {
       const { status, body } = await turn;
@@ -106,6 +116,41 @@ export class RelayRooms {
       console.error("relay error", error);
       return answer(500, { ok: false, code: "relay_error", reason: "The relay couldn't answer; try again." });
     }
+  }
+
+  /**
+   * A full relay makes way for a new room: the address line holding the most open rooms, if it
+   * holds more than one, loses its oldest. So a stranger opening room after room can't keep
+   * anyone else out, and a line with one room is never the one to go.
+   *
+   * :return: A promise of true when a room was ended, false when none should be.
+   */
+  async makeRoom() {
+    const lines = new Map();
+    for (const [key, opener] of await this.ctx.storage.list({ prefix: "opener/" })) {
+      const room = await this.ctx.storage.get(`room/${key.slice("opener/".length)}`);
+      if (!room || Date.parse(room.expires_at) <= Date.now()) continue;
+      lines.set(opener.line, [...(lines.get(opener.line) ?? []), room]);
+    }
+    const [held] = [...lines.values()].sort((a, b) => b.length - a.length);
+    if (!held || held.length < 2) return false;
+    const [oldest] = held.sort((a, b) => Date.parse(a.opened_at) - Date.parse(b.opened_at));
+    await this.ctx.storage.put(`room/${oldest.id}`, { ...oldest, expires_at: new Date(Date.now()).toISOString() });
+    return true;
+  }
+
+  /**
+   * A short tag for an address line, salted with a value this relay keeps, so the stored tags
+   * don't say which address opened a room.
+   */
+  async tag(line) {
+    let salt = await this.ctx.storage.get("salt");
+    if (!salt) {
+      salt = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+      await this.ctx.storage.put("salt", salt);
+    }
+    const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${line}`)));
+    return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
   /**
@@ -144,7 +189,7 @@ export class RelayRooms {
       for (let i = 0, keys = [...inside.keys()]; i < keys.length; i += 128) {
         await this.ctx.storage.delete(keys.slice(i, i + 128));
       }
-      await this.ctx.storage.delete(`room/${room.id}`);
+      await this.ctx.storage.delete([`room/${room.id}`, `opener/${room.id}`]);
     }
     if (open) {
       await this.ctx.storage.setAlarm(Date.now() + RULES.sweep_ms);

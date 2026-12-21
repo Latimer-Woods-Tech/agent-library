@@ -84,6 +84,33 @@ test("one IPv6 line counts once: every address in a /64 shares its limits", asyn
   assert.equal((await call(rooms, "POST", "/v1/rooms", undefined, "::1")).status, 201);
 });
 
+test("a full relay makes way: the address holding the most rooms loses its oldest", async () => {
+  const { Relay } = await import("../relay.js");
+  const { rooms } = fresh();
+  const max = Relay.RULES.max_open_rooms;
+  Relay.RULES.max_open_rooms = 6;
+  try {
+    // One address opens five rooms over time; a neighbour opens one; the relay is full.
+    const hog = [];
+    for (let i = 0; i < 5; i += 1) hog.push((await (await call(rooms, "POST", "/v1/rooms", undefined, "198.51.100.7")).json()).id);
+    const neighbour = (await (await call(rooms, "POST", "/v1/rooms", undefined, "198.51.100.8")).json()).id;
+    // A judge arriving now still gets a room, and it costs the biggest holder its oldest room.
+    const judge = await call(rooms, "POST", "/v1/rooms", undefined, "203.0.113.20");
+    assert.equal(judge.status, 201, "a newcomer gets a room on a full relay");
+    assert.equal((await call(rooms, "GET", `/v1/rooms/${hog[0]}`, undefined, "203.0.113.21")).status, 404, "the hog's oldest room ended");
+    for (const id of [...hog.slice(1), neighbour]) assert.equal((await call(rooms, "GET", `/v1/rooms/${id}`, undefined, "203.0.113.21")).status, 200);
+    // Once no address holds more than one room, a full relay says busy rather than take one.
+    // The hog has four rooms left: three more newcomers take three of them, down to one.
+    for (let i = 0; i < 3; i += 1) assert.equal((await call(rooms, "POST", "/v1/rooms", undefined, `203.0.113.${30 + i}`)).status, 201);
+    const busy = await call(rooms, "POST", "/v1/rooms", undefined, "203.0.113.40");
+    assert.equal(busy.status, 429);
+    assert.equal((await busy.json()).code, "relay_busy");
+    assert.equal((await call(rooms, "GET", `/v1/rooms/${neighbour}`, undefined, "203.0.113.21")).status, 200, "a one-room neighbour is never the one to go");
+  } finally {
+    Relay.RULES.max_open_rooms = max;
+  }
+});
+
 test("past the addresses it can track, the relay says busy instead of forgetting counts", async () => {
   const { rooms } = fresh();
   for (let i = 0; i < 20000; i += 1) rooms.counts.set(`read|198.51.100.${i}`, { window: Math.floor(Date.now() / 60000), windowMs: 60000, count: 1 });
