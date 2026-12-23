@@ -1,0 +1,95 @@
+{
+  "brand": "Quillbrook City Desk",
+  "networks": [
+    {
+      "name": "city_desk",
+      "front_man": "front_man",
+      "hocon": "./city_desk.network.json",
+      "description": "A fictional city's desk: one agent per sector (food donors, receivers, volunteer drivers, neighbours, the time bank, and trouble) runs and tests the signed-ticket and exchange protocol in this page, each act checked by the real code.",
+      "tags": [
+        "agentified-website",
+        "agent-library",
+        "city"
+      ],
+      "sample_queries": [
+        "What's happening in the city right now?",
+        "Have the canteen release food, and get a driver to take it.",
+        "Take the relay down for an hour and show me what still works.",
+        "Try every forgery and tell me what got through.",
+        "Post a pet care request and see it through to confirmed hours."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Page-local actions only. The city runs its own relay inside this page and calls no partner sites."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "city_desk",
+    "front_man": "front_man",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#2f5d8a"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "city_desk",
+        "front_man": "front_man",
+        "aliases": [
+          "city_desk",
+          "front_man"
+        ],
+        "url": "city_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_city",
+      "list_parties",
+      "get_runs",
+      "get_exchanges",
+      "get_record",
+      "get_timebank",
+      "run_clock",
+      "be_party",
+      "release_food",
+      "withdraw_lot",
+      "take_run",
+      "receive_run",
+      "report_problem",
+      "post_exchange",
+      "offer_on",
+      "exchange_step",
+      "set_trouble",
+      "attack"
+    ]
+  }
+}

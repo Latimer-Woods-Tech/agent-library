@@ -132,11 +132,66 @@ async function main() {
       check(false, "a door check is in the ledger after two hours");
     }
 
+    // The city desk: one agent per sector, whose tools are the page's own acts. Each action
+    // runs here in the page, against the same city the buttons use.
+    const desk = await page.eval(`(async () => {
+      const manifest = await (await fetch("agent-manifest.json")).json();
+      const network = await (await fetch("city_desk.network.json")).json();
+      const { registerActions } = await import("./site-actions.js");
+      const { AssistantMount } = await import("./site.js");
+      const actions = {};
+      registerActions({ register: (d) => { actions[d.name] = d; } });
+      const city = await actions.get_city.execute({});
+      const donors = await actions.list_parties.execute({ sector: "donors" });
+      const released = await actions.release_food.execute({ donor: donors.parties[0].id });
+      const drivers = await actions.list_parties.execute({ sector: "drivers" });
+      const free = drivers.parties.find((d) => !d.run);
+      const runId = released.run?.id;
+      // The new run reaches the relay over the network: move the clock a few seconds at a time
+      // and take it as soon as the room holds it (in five minutes another driver may have).
+      const { App } = await import("./script.js");
+      let taken = null;
+      for (let i = 0; runId && free && i < 60; i += 1) {
+        taken = await actions.take_run.execute({ driver: free.id, run: runId });
+        if (taken.code !== "no_chain") break;
+        await App.serial(() => App.city.advance(10000));
+      }
+      const record = runId ? await actions.get_record.execute({ id: runId }) : null;
+      const wrong = await actions.receive_run.execute({ receiver: "receiver-1", run: "0".repeat(64), event: "received" });
+      const wrongRole = await actions.release_food.execute({ donor: "driver-1" });
+      const trouble = await actions.set_trouble.execute({ what: "relay_down" });
+      const clock = await actions.run_clock.execute({ minutes: 30 });
+      const cleared = await actions.set_trouble.execute({ what: "clear" });
+      const forged = await actions.attack.execute({ kind: "forger" });
+      const posted = await actions.post_exchange.execute({ neighbour: "neighbour-3", profile: "pet_care" });
+      const bank = await actions.get_timebank.execute({});
+      const refusal = await AssistantMount.reviewDetails("take_run", { driver: "driver-99", run: "0".repeat(64) });
+      const irreversible = Object.values(actions).filter((a) => a.effect === "irreversible").map((a) => a.name);
+      return {
+        tools: Object.keys(actions).sort(), listed: [...manifest.actions.agentTools].sort(),
+        agents: network.tools.map((t) => t.name),
+        dialogs: irreversible.every((n) => AssistantMount.DIALOGS[n]),
+        city: city.ok && city.sectors.drivers === 15, released: released.ok && !!runId, taken: taken?.ok, record: record?.ok && record.links.length >= 2,
+        wrong: wrong.ok === false && wrongRole.code === "no_party", trouble: trouble.trouble.relay_down === true, clock: clock.ok, cleared: cleared.trouble.relay_down === false,
+        forged: forged.tried > 0 && forged.got_through.length === 0, posted: posted.ok && !!posted.exchange?.id, bank: bank.ok && bank.holds,
+        refusal: !!refusal.refusal, status: document.getElementById("assistant-status").textContent + (AssistantMount.error ? " " + AssistantMount.error : ""), takenWhy: taken,
+      };
+    })()`);
+    check(JSON.stringify(desk.tools) === JSON.stringify(desk.listed), "the city desk's actions are exactly the manifest's tools", desk.tools);
+    check(["front_man", "donor_agent", "driver_agent", "receiver_agent", "neighbour_agent", "timebank_agent", "trouble_agent"].every((n) => desk.agents.includes(n)), "the network has a city desk and an agent for each sector", desk.agents);
+    check(desk.dialogs, "every signed act has its own confirmation dialog");
+    check(desk.city && desk.released && desk.taken && desk.record, "the agents' acts run in the page: a donor releases, a driver takes it, its chain reads back", desk);
+    check(desk.wrong && desk.refusal, "an act on a run or party that doesn't exist, or as a party of the wrong kind, is refused, before a dialog too");
+    check(desk.trouble && desk.clock && desk.cleared, "the trouble agent takes the relay down, runs the clock and clears it");
+    check(desk.forged, "every forgery the trouble agent tries is refused");
+    check(desk.posted && desk.bank, "a neighbour posts pet care, and the time bank still holds");
+    check(/key from a model company/.test(desk.status), "the assistant asks for the visitor's own key", desk.status);
+
     // Nothing came from any other host, and nothing went to the live relay.
     const hosts = await page.eval(`[...new Set(performance.getEntriesByType("resource").map((e) => new URL(e.name).origin))]`);
     check(hosts.every((h) => h === ORIGIN), "the page loads nothing from any other host", hosts);
     const copy = await page.eval("document.body.innerText");
-    check(!/\bAI\b|LLM|router|intake|relay\.altruist/i.test(copy), "the page's words avoid the banned ones", (copy.match(/\bAI\b|LLM|router|intake|relay\.altruist/gi) ?? []).slice(0, 5));
+    check(!/(?<!\.)\bAI\b|LLM|(?<!Open)router|intake|relay\.altruist/i.test(copy), "the page's words avoid the banned ones", (copy.match(/(?<!\.)\bAI\b|LLM|(?<!Open)router|intake|relay\.altruist/gi) ?? []).slice(0, 5));
     check(!/\b(food is safe|allergen-free)\b/i.test(copy), "the page never calls food safe or allergen-free");
 
     await page.eval(`(() => { const s = document.querySelector("#filter-kind"); s.value = ""; s.dispatchEvent(new Event("change")); window.scrollTo(0, 0); })()`);

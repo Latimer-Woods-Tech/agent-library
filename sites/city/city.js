@@ -465,7 +465,8 @@ export class City {
   /**
    * Check a link the party just signed, as its own phone does, and write it in the ledger.
    * An honest party's link that doesn't verify breaks an invariant, unless that phone's clock
-   * was set wrong on purpose (the clock-skew trouble).
+   * was set wrong on purpose (the clock-skew trouble) or a visitor is acting as it: a visitor
+   * can ask for any step, and the phone refusing a wrong one is the check working.
    */
   async signed(kind, id, chain, p, options = {}) {
     this.as(p);
@@ -473,8 +474,8 @@ export class City {
     const link = chain.at(-1);
     const role = kind === "exchange" ? this.exchangeRole(chain, link.key) : p.role;
     this.log({ kind, id, event: chain.length === 1 ? (kind === "run" ? "ticket" : `post (${chain[0].profile})`) : link.event, party: p.id, role, verdict: v.ok ? "ok" : v.code, check: kind === "run" ? "Custody.verify" : "Exchange.verify", note: v.ok ? "" : v.reason });
-    if (!v.ok && p.role !== "forger" && !p.skew) {
-      this.honestFailures.push({ kind, id, event: link.event, code: v.code });
+    if (!v.ok && p.role !== "forger" && !p.skew && !p.manual) {
+      this.honestFailures.push({ kind, id, event: link.event, code: v.code, party: p.id, reason: v.reason });
     }
     return v;
   }
@@ -1187,7 +1188,14 @@ export class City {
     this.as(n);
     const chain = n.ex.get(id);
     if (!chain) return { ok: false, code: "no_exchange" };
-    const next = await Exchange.append(chain, event, data, n.key);
+    // A step this exchange's profile doesn't have (a visitor's "met" on a help post): refused
+    // here, as Exchange.verify would refuse it, rather than thrown.
+    let next;
+    try {
+      next = await Exchange.append(chain, event, data, n.key);
+    } catch (error) {
+      return { ok: false, code: "bad_step", reason: error.message };
+    }
     const v = await this.signed("exchange", id, next, n);
     if (!v.ok) return { ok: false, code: v.code, reason: v.reason };
     n.ex.set(id, next);
@@ -1297,7 +1305,8 @@ export class City {
         break;
       }
       case "ring": {
-        if (!v.joined.includes(me) && v.state === "post" && r.chance(0.85)) {
+        // Only the ring's own members join it; a neighbour who only sees it on the board doesn't.
+        if (v.members.includes(me) && !v.joined.includes(me) && v.state === "post" && r.chance(0.85)) {
           again("join", r.int(10, 180) * MIN, (x) => x.state === "post" && !x.joined.includes(me), () => this.step(n, id, "joined", {}));
         }
         if (v.state === "set") {

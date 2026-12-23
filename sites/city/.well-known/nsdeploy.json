@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "city_desk",
+      "front_man": "front_man",
+      "aliases": [
+        "city_desk",
+        "front_man"
+      ],
+      "url": "city_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

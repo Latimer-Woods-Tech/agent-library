@@ -605,5 +605,24 @@ for (const button of document.querySelectorAll("[data-trouble]")) {
   button.addEventListener("click", () => trouble(button.dataset.trouble, button));
 }
 
+// The page as the city's assistants use it (site-actions.js): the same city, clock and acts
+// as the buttons, so they can do nothing a visitor can't.
+export const App = {
+  get city() {
+    return ui.city;
+  },
+  get playing() {
+    return ui.playing;
+  },
+  ready: null,
+  settle,
+  serial,
+  render,
+  pick,
+  trouble,
+  renderForgeries,
+  renderParty,
+};
+
 const fromUrl = Number.parseInt(new URLSearchParams(location.search).get("seed") ?? "", 10);
-start(Number.isFinite(fromUrl) ? fromUrl : 2026);
+App.ready = start(Number.isFinite(fromUrl) ? fromUrl : 2026);

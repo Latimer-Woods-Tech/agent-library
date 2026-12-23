@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "city_desk"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

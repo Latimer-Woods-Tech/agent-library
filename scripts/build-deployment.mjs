@@ -35,9 +35,10 @@ const sites = [
   { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html", "relay-link.js", "room-bar.js"] },
   // The neighbours' board: posts and steps on the exchange protocol, with its assistant.
   { id: "neighbors", network: "neighbors_board", placeholder: "https://neighbors.agentlibrary.example", rewrite: ["relay-link.js"] },
-  // The city: a fictional city running the protocol in one page, with its own relay inside it.
-  // It calls no other host, so nothing in it is rewritten.
-  { id: "city", network: null, placeholder: "https://city.agentlibrary.example", rewrite: [] },
+  // The city: a fictional city running the protocol in one page, with its own relay inside it,
+  // and its city desk (one agent per sector). It calls no other host, so nothing in it is
+  // rewritten.
+  { id: "city", network: "city_desk", placeholder: "https://city.agentlibrary.example", rewrite: [] },
   // The relay (relay/): not a static site. Only its host is swapped into the pages; the build
   // writes relay-issuers.json, the kitchens whose tickets it carries, for its deploy.
   { id: "relay", network: null, placeholder: "https://relay.agentlibrary.example", rewrite: [], hostOnly: true },
