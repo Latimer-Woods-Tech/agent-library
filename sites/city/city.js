@@ -243,11 +243,16 @@ export class City {
     // stamp a phone: the posts and the donors' and receivers' doors.
     // Each donor's door and each driver's phone has a key-agreement key too, for drop-off notes
     // (door-note.js); each receiver has its drop-off: which door, at which corner.
-    for (const p of [...this.donors, ...this.drivers]) {
+    for (const p of [...this.donors, ...this.receivers, ...this.drivers]) {
       p.member = await Exchange.newMemberKey();
       p.card = await Exchange.member(p.member, p.key);
     }
-    for (const [i, rcv] of this.receivers.entries()) rcv.door = `${DOORS[i % DOORS.length]}, ${STREETS[rcv.pos.y]} at ${AVENUES[rcv.pos.x]}`;
+    // Each receiver's order to each donor: its drop-off, sealed to that donor's card.
+    for (const [i, rcv] of this.receivers.entries()) {
+      rcv.door = `${DOORS[i % DOORS.length]}, ${STREETS[rcv.pos.y]} at ${AVENUES[rcv.pos.x]}`;
+      rcv.orders = new Map();
+      for (const donor of this.donors) rcv.orders.set(donor.id, await DoorNote.give(rcv, `order:${rcv.origin}`, donor.card, { door: rcv.door, pos: rcv.pos }));
+    }
     for (let q = 0; q < 4; q += 1) {
       const free = corners.filter((c) => Witness.districtOf(c, GRID) === q).slice(0, POSTS_PER_DISTRICT);
       for (const pos of free) {
@@ -1113,8 +1118,14 @@ export class City {
       this.counts.notes_public += 1;
       return;
     }
-    const note = await DoorNote.give(donor, id, box, { door: rcv.door, pos: rcv.pos });
-    const opened = await DoorNote.open(note, { run: id, donorKey: donor.key.public_x, member: d.member });
+    // The door opens the receiver's sealed order, and seals the drop-off again to the phone.
+    const order = await DoorNote.open(rcv.orders.get(donor.id), { run: `order:${rcv.origin}`, fromKey: rcv.key.public_x, member: donor.member });
+    if (!order.ok) {
+      this.honestFailures.push({ kind: "door_note", id, event: "order", code: order.code, party: donor.id, reason: order.reason });
+      return;
+    }
+    const note = await DoorNote.give(donor, id, box, order.drop);
+    const opened = await DoorNote.open(note, { run: id, fromKey: donor.key.public_x, member: d.member });
     this.lastNote = { note, driver: d.id, donor: donor.id };
     if (!opened.ok) {
       this.honestFailures.push({ kind: "door_note", id, event: "door_note", code: opened.code, party: d.id, reason: opened.reason });
@@ -1123,7 +1134,7 @@ export class City {
     d.drop = opened.drop;
     run.sealed = { to: d.id };
     this.counts.notes_sealed += 1;
-    this.log({ kind: "run", id, event: "drop-off sealed", party: donor.id, verdict: "ok", check: "DoorNote.open", note: `The door sealed where to take it to ${d.label}'s phone only; the room never sees it.` });
+    this.log({ kind: "run", id, event: "drop-off sealed", party: donor.id, verdict: "ok", check: "DoorNote.open", note: `${rcv.org} sealed its door to this donor; the donor's door sealed it again to ${d.label}'s phone only. The room never sees it.` });
   }
 
   /**
@@ -1999,12 +2010,12 @@ export class City {
         const { note } = this.lastNote;
         const donor = this.parties.get(this.lastNote.donor);
         f.member = f.member ?? (await Exchange.newMemberKey());
-        const asSelf = await DoorNote.open(note, { run: note.run, donorKey: donor.key.public_x, member: f.member });
+        const asSelf = await DoorNote.open(note, { run: note.run, fromKey: donor.key.public_x, member: f.member });
         checks.push({ check: "DoorNote.open", verdict: asSelf.ok ? "ok" : asSelf.code });
         const pair = await Exchange.pairKey(f.member, note.from.member, `ijustus-door-note-v1:${note.run}`, "door_note");
         const raw = await Exchange.unseal(pair, note.env, `door_note:${note.run}`);
         checks.push({ check: "Exchange.unseal", verdict: raw ? "ok" : "sealed" });
-        const readdressed = await DoorNote.open({ ...note, to: f.member.public_x }, { run: note.run, donorKey: donor.key.public_x, member: f.member });
+        const readdressed = await DoorNote.open({ ...note, to: f.member.public_x }, { run: note.run, fromKey: donor.key.public_x, member: f.member });
         checks.push({ check: "DoorNote.open", verdict: readdressed.ok ? "ok" : readdressed.code });
         break;
       }
@@ -2021,7 +2032,7 @@ export class City {
         const card = await Exchange.member(f.member, f.key);
         const runId = await Custody.hash(target.chain[0]);
         const fake = await DoorNote.give({ key: f.key, member: f.member, card }, runId, accepted.data.box, { door: "Round the back", pos: { x: 0, y: GRID.rows - 1 } });
-        const v = await DoorNote.open(fake, { run: runId, donorKey: donor.key.public_x, member: driver.member });
+        const v = await DoorNote.open(fake, { run: runId, fromKey: donor.key.public_x, member: driver.member });
         checks.push({ check: "DoorNote.open", verdict: v.ok ? "ok" : v.code });
         break;
       }

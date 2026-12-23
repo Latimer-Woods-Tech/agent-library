@@ -128,7 +128,7 @@ test("every forger act is refused, each by the code that should refuse it", asyn
   assert.deepEqual(by.fake_stamp, ["unknown_place", "bad_signature"]);
   // A drop-off sealed to another phone: refused by name, unopenable by key, and re-addressing breaks its signature.
   assert.deepEqual(by.read_note, ["not_for_this_phone", "sealed", "bad_signature"]);
-  assert.deepEqual(by.fake_note, ["not_the_donor"]);
+  assert.deepEqual(by.fake_note, ["not_the_sender"]);
   // A vouch the forger signed, a real one shown for another phone, a real one with a better record.
   assert.deepEqual(by.fake_vouch, ["unknown_coop", "wrong_phone", "bad_signature"]);
   assert.ok(["wrong_challenge", "not_collected", "already_collected"].includes(by.replay[0]), by.replay.join());
