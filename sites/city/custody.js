@@ -540,6 +540,24 @@ export class Custody {
   }
 
   /**
+   * What a receiver passes to the peers it knows (another shelter, another driver), so a double
+   * offer can be seen where the relay can't reach: the ticket and the donor's offer, the same
+   * two links the relay keeps under a lot key, and nothing a later link added (no driver key,
+   * no readings). A run the receiver knows was withdrawn isn't passed on: it isn't an offer
+   * any more. A peer runs doubleOffer on what it gets against each offer it holds.
+   *
+   * :param chain: A chain this receiver holds.
+   * :return: A promise of [ticket, offered], or null.
+   */
+  static async offerOf(chain) {
+    if (!Array.isArray(chain) || chain[1]?.event !== "offered" || chain.some((link) => link?.event === "withdrawn")) {
+      return null;
+    }
+    const prefix = chain.slice(0, 2);
+    return (await Custody.verify(prefix)).ok ? prefix : null;
+  }
+
+  /**
    * A one-time code for the door to show the driver. The driver's phone signs it into its
    * "picked_up" link, which a copied chain can't do: the phone's key can't be exported.
    *

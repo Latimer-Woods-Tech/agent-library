@@ -326,3 +326,21 @@ test("a key has one spelling, and no key of small order signs anything", async (
   assert.equal(Custody.isSignature(offered.at(-1).sig), true);
   assert.equal(Custody.isSignature(`${offered.at(-1).sig}==`), false);
 });
+
+test("a peer is passed only the ticket and the offer, and never a withdrawn one", async () => {
+  const run = await goodRun();
+  const offer = await Custody.offerOf(run);
+  assert.deepEqual(offer, run.slice(0, 2), "no driver key, no readings, no receipt");
+  assert.equal((await Custody.verify(offer)).state, "offered");
+  clock = START;
+  const toOne = await add([TICKET], "offered", { to: "https://shelter.example" }, donor);
+  const toTwo = await add([TICKET], "offered", { to: "https://shelter-two.example" }, donor);
+  // What a peer does with it: the second offer of the lot, from another receiver, is a proof.
+  assert.ok(await Custody.doubleOffer(toOne, await Custody.offerOf(toTwo)));
+  const gone = await add(toOne, "withdrawn", { reason: "gone" }, donor);
+  assert.equal(await Custody.offerOf(gone), null, "a withdrawn run isn't an offer any more");
+  assert.equal(await Custody.offerOf([TICKET]), null, "a ticket alone isn't an offer");
+  const edited = structuredClone(toTwo);
+  edited[1].data.to = "https://elsewhere.example";
+  assert.equal(await Custody.offerOf(edited), null, "an edited offer isn't passed on");
+});

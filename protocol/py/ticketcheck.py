@@ -831,6 +831,16 @@ def double_offer(a, b, now=None):
     return {"lot_key": x["lot_key"], "part": x["part"], "key": x["key"], "offers": sorted([x["hash"], y["hash"]])}
 
 
+def offer_of(chain, now=None):
+    """Custody.offerOf: [ticket, offered] to pass to a peer, else None (not an offer, or withdrawn)."""
+    if not isinstance(chain, list) or len(chain) < 2 or get(chain[1], "event") != "offered":
+        return None
+    if any(isinstance(link, dict) and link.get("event") == "withdrawn" for link in chain):
+        return None
+    prefix = chain[:2]
+    return prefix if custody_verify(prefix, now=now)["ok"] else None
+
+
 def lot_key(ticket) -> str:
     """Custody.lotKey: "item_id@YYYY-MM-DD"."""
     return f"{js_string(get(ticket, 'item_id'))}@{utf16_slice(js_string(get(ticket, 'due_at')), 0, 10)}"

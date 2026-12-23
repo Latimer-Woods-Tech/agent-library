@@ -326,6 +326,17 @@ Pages don't take the relay's word: they run `doubleOffer` on the two signed offe
 its destination, receiver key and bag code to the other receiver; both were offered the lot by
 the same device.
 
+**Peers (2026-12-23).** A receiver passes `Custody.offerOf(chain)` of each run it holds (the same
+`[ticket, offered]`, and nothing a later link added) to the peers it knows: another shelter,
+another driver. A run it knows was withdrawn isn't passed on. A peer checks each with
+`doubleOffer` against the offers it holds, exactly as it would the relay's. So two offers of one
+lot can meet where no relay sees both: the relay is down, far away, or there are two relays.
+How often it helps is measured, not claimed: in the survival simulator
+(`protocol/tests/survive.sim.mjs --kind equivocation`, seed 1, 120 histories per profile, with
+each pair across the two runs knowing each other half the time), histories where a receiver
+still counted on food promised elsewhere at safe-until (I10) fall from 69 to 3 on the mars
+profile, 37 to 10 rural, 22 to 0 normal and 13 to 5 drawer. `--no-gossip` gives the old numbers.
+
 This detects a double offer; it doesn't prevent one. The donor's door still hands the lot over
 once, so the food is never in two places; what's fixed is that nobody counts on food that is
 promised elsewhere without being told.
@@ -868,7 +879,9 @@ a deliberate, visible change to the vectors.
     (2,759 of 2,759).
 
 15. **Double offers are seen, not stopped (2026-12-20).** See 6.6. Two relays don't share their
-    lot indexes, so a donor offering through two relays is caught only by the door.
+    lot indexes; peers passing offers (6.6) close most of that gap, but receivers with no peer in
+    common are still caught only by the door. A donor who names one food with two item ids
+    makes two lot keys, and nothing but the door catches that.
     `lotKey` is by UTC day of `due_at`, so a lot whose two tickets fall either side of midnight
     UTC gets two keys.
 

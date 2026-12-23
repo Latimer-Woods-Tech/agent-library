@@ -49,7 +49,13 @@ export function planEquivocation(runSeed, profileName) {
   if (p.drawerMs) faults.push({ k: "drawer", party: r.pick(RECEIVERS), at: Math.round(r.float(0, 30 * MIN)), ms: p.drawerMs });
   if (p.blackoutMs) faults.push({ k: "blackout", at: Math.round(r.float(-2 * HOUR, 6 * HOUR)), ms: Math.round(r.float(...p.blackoutMs)) });
   add(0.1, { k: "slowDriver", party: r.pick(["D1", "D2"]), ms: Math.round(r.float(20 * MIN, 2 * HOUR)) });
-  return { runSeed, profile: profileName, kind: "equivocation", variant, start, item: r.pick(ITEMS), gap: Math.round(r.float(0, 20 * MIN)), skew, faults };
+  const item = r.pick(ITEMS);
+  const gap = Math.round(r.float(0, 20 * MIN));
+  // Who knows whom, drawn last so the rest of the plan is the same with or without peers: a
+  // shelter and its own driver always, and each pair across the two runs half the time.
+  const peers = [["S1", "D1"], ["S2", "D2"]];
+  for (const pair of [["S1", "S2"], ["S1", "D2"], ["D1", "S2"], ["D1", "D2"]]) if (r.chance(0.5)) peers.push(pair);
+  return { runSeed, profile: profileName, kind: "equivocation", variant, start, item, gap, skew, faults, peers };
 }
 
 export async function runEquivocation(plan, options = {}) {
@@ -78,6 +84,10 @@ class EquivocationWorld {
     this.notes = {};
     this.skew = plan.skew;
     this.relayless = this.has("noRelay");
+    // Peers pass each other the offers they hold (Custody.offerOf). Off: the relay is the only
+    // way one run's receivers hear of the other's offer.
+    this.gossipOn = options.gossip ?? true;
+    this.grng = rng(mix("gossip", plan.runSeed));
   }
 
   log(party, text) {
@@ -170,6 +180,12 @@ class EquivocationWorld {
       this.net.off.set(f.party, this.plan.start + f.at + f.ms);
       if (this.lnet !== this.net) this.lnet.off.set(f.party, this.plan.start + f.at + f.ms);
     }
+    // Peer hops are local (city) hops, on their own net so they don't change the others' draws.
+    this.gnet = new Net(this.clock, this.p.dtn ? PROFILES.normal : this.p, rng(mix("gnet", seed)), this.lines);
+    this.gnet.partitions = this.net.partitions;
+    this.gnet.off = this.lnet.off;
+    if (!this.p.dtn) this.gnet.blackout = this.net.blackout;
+    this.book = Object.fromEntries(RECEIVERS.map((p) => [p, new Map()]));
     this.log("setup", `${this.plan.profile} ${this.plan.variant} lot=${this.lot} slips=${short(this.ids.A)}${this.ids.B !== this.ids.A ? `,${short(this.ids.B)}` : ""} relay=${this.relayless ? "none" : this.has("sameRoom") ? "one room" : "two rooms"}`);
   }
 
@@ -211,6 +227,7 @@ class EquivocationWorld {
       this.view[party] = chain;
       this.seen[party].push({ h1, to: chain[1].data.to, withdrawn: v.state === "withdrawn" });
       this.log(party, `holds ${v.state} to ${chain[1].data.to === SHELTERS.S1 ? "S1" : "S2"} (from ${from})`);
+      await this.share(party, chain);
       if (v.state === "withdrawn") this.learn(party, "its own copy arrived withdrawn");
       if (party === "D1" || party === "D2") this.clock.after(this.r.float(0.5 * MIN, 6 * MIN), () => this.accept(party), `${party} accept`);
       return;
@@ -224,11 +241,40 @@ class EquivocationWorld {
     }
     // A different offer of the same lot, signed by the same donor key.
     if (!this.seen[party].some((s) => s.h1 === h1)) this.seen[party].push({ h1, to: chain[1].data?.to, withdrawn: v.state === "withdrawn" });
+    if (v.state !== "withdrawn") await this.share(party, chain);
     const live = this.seen[party].filter((s) => s.h1 && !s.withdrawn);
     this.learn(party, `a second ${chain[1].event} of ${this.lot} by the donor (from ${from})`);
     if (live.length >= 2 && !this.proof[party]) {
       this.proof[party] = this.clock.t;
       this.log(party, "holds two live offers of one lot signed by one key: a proof of double release");
+    }
+  }
+
+  /**
+   * The party keeps an offer it holds to pass to its peers, and passes it on now.
+   */
+  async share(party, chain) {
+    const offer = await Custody.offerOf(chain);
+    if (!offer) return;
+    const h = await Custody.hash(offer[1]);
+    if (this.book[party].has(h)) return;
+    this.book[party].set(h, offer);
+    this.gossip(party);
+  }
+
+  /**
+   * Every offer the party holds, to every peer it knows. A peer checks each as it would a
+   * chain from anyone (receive: Custody.verify, then a second offer of its lot is evidence).
+   */
+  gossip(party) {
+    if (!this.gossipOn || !this.up(party) || !this.book[party].size) return;
+    for (const [a, b] of this.plan.peers ?? []) {
+      const peer = a === party ? b : b === party ? a : null;
+      if (!peer) continue;
+      for (const offer of this.book[party].values()) {
+        this.note("eq_gossip_sent");
+        this.gnet.send(party, peer, "offer", () => this.receive(peer, offer, `${party}, a peer`));
+      }
     }
   }
 
@@ -394,6 +440,16 @@ class EquivocationWorld {
       this.send("K", "D1", a, "offer");
       this.put("K", a, "A");
       for (const party of RECEIVERS) this.poll(party);
+      // Peers pass on what they hold again from time to time: a message can be lost, a phone
+      // can be off.
+      for (const party of RECEIVERS) {
+        const tick = () => {
+          if (this.clock.t > this.due + HOUR) return;
+          this.gossip(party);
+          this.clock.after(30 * MIN * this.grng.float(0.7, 1.3), tick, `${party} gossip`);
+        };
+        if (this.gossipOn) this.clock.after(30 * MIN * this.grng.float(0, 1), tick, `${party} gossip`);
+      }
     }, "offer A");
     this.clock.at(start + this.plan.gap, async () => {
       const b = await this.sign("K", [this.slipB], "offered", { to: SHELTERS.S2, to_key: this.keys.S2.public_x, kind: ["hot"], portions: 30 });

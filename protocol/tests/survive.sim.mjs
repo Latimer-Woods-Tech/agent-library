@@ -6,6 +6,7 @@
 //   node protocol/tests/survive.sim.mjs --seed 1 --runs 2000
 //   node protocol/tests/survive.sim.mjs --seed 1 --runs 500 --profile mars --kind exchange
 //   node protocol/tests/survive.sim.mjs --seed 1 --kind custody --profile normal --only 17 --trace
+//   node protocol/tests/survive.sim.mjs --seed 1 --kind equivocation --no-gossip
 //   node protocol/tests/survive.sim.mjs --replay '<plan JSON printed with a counterexample>'
 //
 // --profile normal|rural|drawer|mars|all (default all), --kind custody|exchange|equivocation|all
@@ -27,6 +28,8 @@ const runs = Number(opt("runs", 200));
 const profiles = opt("profile", "all") === "all" ? Object.keys(PROFILES) : opt("profile").split(",");
 const kinds = opt("kind", "all") === "all" ? ["custody", "exchange", "equivocation"] : opt("kind").split(",");
 const only = opt("only", null);
+// --no-gossip: receivers don't pass offers to their peers (the relay is the only way to hear).
+const gossip = !flag("no-gossip");
 const json = opt("json", null);
 const KINDS = {
   custody: { plan: planCustody, run: runCustody },
@@ -40,7 +43,7 @@ async function shrink(kind, plan, inv) {
     let changed = false;
     for (let i = best.faults.length - 1; i >= 0; i -= 1) {
       const trial = { ...best, faults: best.faults.filter((_, j) => j !== i) };
-      const w = await KINDS[kind].run(trial, { trace: false });
+      const w = await KINDS[kind].run(trial, { trace: false, gossip });
       if (w.violations.some((v) => v.inv === inv)) {
         best = trial;
         changed = true;
@@ -48,7 +51,7 @@ async function shrink(kind, plan, inv) {
     }
     if (!changed) break;
   }
-  const w = await KINDS[kind].run(best, { trace: true });
+  const w = await KINDS[kind].run(best, { trace: true, gossip });
   return { plan: best, world: w, violation: w.violations.find((v) => v.inv === inv) };
 }
 
@@ -98,7 +101,7 @@ function equivocationTable(metrics) {
 async function main() {
   if (opt("replay", null)) {
     const plan = JSON.parse(opt("replay"));
-    const w = await KINDS[plan.kind].run(plan, { trace: true });
+    const w = await KINDS[plan.kind].run(plan, { trace: true, gossip });
     console.log(w.lines.join("\n"));
     console.log(w.violations.length ? w.violations.map((v) => `${v.inv}: ${v.detail}`).join("\n") : "no violation");
     return;
@@ -119,7 +122,7 @@ async function main() {
         const plan = KINDS[kind].plan(runSeed, profile);
         let w;
         try {
-          w = await KINDS[kind].run(plan, { trace: flag("trace") });
+          w = await KINDS[kind].run(plan, { trace: flag("trace"), gossip });
         } catch (error) {
           // A bug in the simulator, not the protocol: say so and go on.
           console.error(`sim error ${kind}/${profile} run ${i}: ${error.stack?.split("\n").slice(0, 2).join(" ")}`);
