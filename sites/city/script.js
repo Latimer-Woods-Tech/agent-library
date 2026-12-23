@@ -216,7 +216,7 @@ function runLine(run, ...actions) {
   const city = ui.city;
   const rcv = city.parties.get(run.receiver);
   const text = `${run.title} (${run.portions}) to ${rcv.org}: ${run.end ?? run.state}. Safe until ${clockText(run.due)}.`;
-  return el("li", {}, el("span", {}, text, run.double ? " Promised twice." : "", run.eta && !run.end ? ` At the door about ${clockText(run.eta.at)} (${run.eta.from === "record" ? "from past runs" : "from distance"}).` : "", run.promise ? ` Door time ${run.promise.kept ? "kept" : "missed"}.` : "", run.sealed && !run.sealed.rerouted ? " Drop-off sealed to the driver." : ""), ...actions, el("button", { type: "button", class: "quiet", onclick: () => showChain(run.id) }, "Chain"));
+  return el("li", {}, el("span", {}, text, run.double ? " Promised twice." : "", run.readyAt ? ` Booked for ${clockText(run.readyAt)}.` : "", run.eta && !run.end ? ` At the door about ${clockText(run.eta.at)} (${run.eta.from === "record" ? "from past runs" : "from distance"}).` : "", run.promise ? ` Door time ${run.promise.kept ? "kept" : "missed"}.` : "", run.sealed && !run.sealed.rerouted ? " Drop-off sealed to the driver." : ""), ...actions, el("button", { type: "button", class: "quiet", onclick: () => showChain(run.id) }, "Chain"));
 }
 
 function partyAct(promise) {

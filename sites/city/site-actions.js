@@ -320,6 +320,7 @@ class SiteActions {
       state: run.end ?? run.state,
       safe_until: when(run.due),
       pickup_by: when(run.pickupBy),
+      ...(run.readyAt ? { booked_ready_at: when(run.readyAt) } : {}),
       promised_twice: !!run.double,
       ...(run.promise ? { door_by: when(run.promise.by), door_promise_kept: run.promise.kept } : {}),
       ...(run.sealed ? { drop_off: run.sealed.rerouted ? "rerouted: the new receiver's public address" : "sealed to the driver's phone; nobody else can read it" } : {}),

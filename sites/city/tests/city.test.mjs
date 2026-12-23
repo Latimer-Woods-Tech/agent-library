@@ -66,7 +66,9 @@ test("every link an honest phone signed verifies with the real code, in the ledg
   assert.equal(city.honestFailures.length, 0, JSON.stringify(city.honestFailures.slice(0, 5)));
   assert.ok(city.invariants().honest_links.ok);
   const signed = city.ledger.filter((e) => e.check === "Custody.verify" && e.role !== "forger");
-  assert.ok(signed.length > 100, `only ${signed.length} run links`);
+  // 90: a donor that picks the same item twice in a window now offers that lot once, so there
+  // are no duplicate offers (or their lapses) to count; more of the runs that remain are received.
+  assert.ok(signed.length > 90, `only ${signed.length} run links`);
   // Each run the relay holds checks again, here, with its donor's key: ticket and chain.
   Custody.now = () => city.clock.t;
   let held = 0;
@@ -199,4 +201,35 @@ test("the same seed gives the same city and the same ledger", async () => {
   await c.advance(3 * HOUR);
   assert.notEqual(text(c), text(a.city).split("\n").slice(0, c.ledger.length).join("\n"));
   assert.ok(MIN > 0);
+});
+
+test("a booked lot doesn't leave its door before the time in its signed offer", async () => {
+  const c = await City.create(SEED + 2);
+  const window = 30 * MIN;
+  // Just after a window opens, so the booked time fits in the lease.
+  await c.advance(HOUR + window - ((c.clock.t + HOUR) % window) + MIN);
+  const donor = c.donors[0];
+  let run = null;
+  const done = c.task(async () => {
+    run = await c.release(donor, { readyIn: 20 });
+  });
+  await c.advance(0);
+  await done;
+  assert.ok(run?.readyAt, "the lot wasn't booked");
+  const offered = run.local.find((link) => link.event === "offered");
+  assert.equal(Date.parse(offered.data.ready_at), run.readyAt);
+  // Past the last wave, so whose turn it is doesn't come into it.
+  await c.advance(9 * MIN);
+  const pickup = async () => {
+    const d = c.drivers[0];
+    c.as(d);
+    const accepted = await Custody.append(run.local, "accepted", { to: offered.data.to, box: d.card, ...(d.vouch ? { vouch: d.vouch } : {}) }, d.key);
+    const challenge = c.newChallenge();
+    return c.doorVerdict(donor, await Custody.append(accepted, "picked_up", { challenge }, d.key), challenge);
+  };
+  const early = await pickup();
+  assert.equal(early.code, "not_ready");
+  await c.advance(run.readyAt - c.clock.t + MIN);
+  const later = await pickup();
+  assert.notEqual(later.code, "not_ready");
 });

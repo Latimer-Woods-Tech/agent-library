@@ -31,6 +31,8 @@ export { MIN, HOUR, DAY };
 export const START = Date.parse("2026-12-21T11:00:00Z");
 const MIDNIGHT = Date.parse("2026-12-21T00:00:00Z");
 const WINDOW = 30 * MIN;
+// About this share of lots is booked ahead: offered before it's ready.
+const BOOKED_SHARE = 0.3;
 const LEASE_MINUTES = 45;
 const TERMS_VERSION = "2026-12-21.1";
 // Minutes to drive one block, and to park and walk to a door.
@@ -129,6 +131,14 @@ async function sha256hex(text) {
 }
 
 /**
+ * When a booked lot is ready, from its signed offer (null: ready when offered).
+ */
+function readyAt(chain) {
+  const at = Date.parse(chain?.find((link) => link.event === "offered")?.data?.ready_at ?? "");
+  return Number.isFinite(at) ? at : null;
+}
+
+/**
  * Whether chain b starts with every link of chain a (b is a or a longer copy of it).
  */
 function extendsChain(b, a) {
@@ -193,7 +203,7 @@ export class City {
     this.forgeries = [];
     this.doubles = [];
     this.confirms = [];
-    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0, stamps: 0, turn_refused: 0, promises_kept: 0, promises_broken: 0, eta_n: 0, eta_err_ms: 0, eta_late: 0, notes_sealed: 0, notes_public: 0, not_vouched: 0, shift_keys: 0 };
+    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0, stamps: 0, turn_refused: 0, promises_kept: 0, promises_broken: 0, eta_n: 0, eta_err_ms: 0, eta_late: 0, notes_sealed: 0, notes_public: 0, not_vouched: 0, shift_keys: 0, booked: 0, booked_taken: 0, booked_waits: 0 };
     // Where phones were, as places signed it (witness.js), and the signed drive times between places.
     this.places = new Map();
     this.posts = [];
@@ -586,18 +596,27 @@ export class City {
     }
     const issued = options.issuedAt ?? Math.floor(this.nowOf(donor) / WINDOW) * WINDOW;
     const due = issued + item.hold * MIN;
+    const pickupBy = Math.min(issued + LEASE_MINUTES * MIN, due);
+    // Some lots are booked ahead: offered now, ready at a set time, so a driver can be on the way
+    // before the lot is packed. The time is in the signed offer, and the door holds to it.
+    const readyIn = options.readyIn ?? (options.double ? 0 : this.r.chance(BOOKED_SHARE) ? this.r.int(10, 25) : 0);
+    const readyAt = readyIn ? Math.ceil((this.nowOf(donor) + readyIn * MIN) / MIN) * MIN : null;
+    const booked = readyAt !== null && readyAt <= pickupBy - 12 * MIN ? readyAt : null;
     // One item id per lot (the lot key is item_id@day): the base id and the release time.
     const lotId = options.lotId ?? `${item.id}-${new Date(issued).toISOString().slice(11, 16).replace(":", "")}${options.part ? `-${options.part}` : ""}`;
     const ticket = await this.signTicket(donor, lotId, issued, due);
     const id = await Custody.hash(ticket);
+    // The same item twice in one window is the same lot, on the same ticket: offered once.
+    if (this.runs.has(id)) return this.runs.get(id);
     const slip = await Slips.verify(ticket, donor.meta, { nowMs: this.nowOf(donor), expectedOrigin: donor.origin });
-    const run = { id, room: this.foodRoom.id, roomN: this.foodRoom.n, donor: donor.id, receiver: receiver.id, driver: null, item: item.id, title: item.title, tags: item.tags, portions, lotKey: Custody.lotKey(ticket), issued, due, pickupBy: Math.min(issued + LEASE_MINUTES * MIN, due), state: "offered", end: null, double: options.double ?? null, held: null, local: null, received: null, temp: null };
+    const run = { id, room: this.foodRoom.id, roomN: this.foodRoom.n, donor: donor.id, receiver: receiver.id, driver: null, item: item.id, title: item.title, tags: item.tags, portions, lotKey: Custody.lotKey(ticket), issued, due, pickupBy, readyAt: booked, state: "offered", end: null, double: options.double ?? null, held: null, local: null, received: null, temp: null };
     this.runs.set(id, run);
-    this.log({ kind: "run", id, event: "ticket", party: donor.id, verdict: slip.state, check: "Slips.verify", note: `${item.title}, safe until ${clockText(due)} (the demo's own rule).` });
+    this.log({ kind: "run", id, event: "ticket", party: donor.id, verdict: slip.state, check: "Slips.verify", note: `${item.title}, safe until ${clockText(due)} (the demo's own rule).${booked ? ` Booked: ready at ${clockText(booked)}.` : ""}` });
     const bag = Array.from(seededBytes(this.r, Custody.RULES.bag_length), (b) => Custody.RULES.bag_letters[b % Custody.RULES.bag_letters.length]).join("");
-    const chain = await Custody.append([ticket], "offered", { to: receiver.origin, to_key: receiver.key.public_x, kind: item.tags, portions, bag, waves: WAVES }, donor.key);
+    const chain = await Custody.append([ticket], "offered", { to: receiver.origin, to_key: receiver.key.public_x, kind: item.tags, portions, bag, waves: WAVES, ...(booked ? { ready_at: new Date(booked).toISOString() } : {}) }, donor.key);
     run.bag = bag;
     run.local = chain;
+    if (booked) this.counts.booked += 1;
     receiver.load += portions;
     await this.signed("run", id, chain, donor, { donorKey: donor.key.public_x });
     this.push(donor, "chains", id, chain);
@@ -688,6 +707,10 @@ export class City {
     }
     if (this.nowOf(donor) >= pickupBy) {
       return { ok: false, code: "not_collected", reason: `Nobody collected this ticket by ${clockText(pickupBy)}.`, check: "door window" };
+    }
+    const ready = readyAt(chain);
+    if (ready !== null && this.nowOf(donor) < ready) {
+      return { ok: false, code: "not_ready", reason: `This lot is booked for ${clockText(ready)}; it isn't ready yet.`, check: "door window" };
     }
     const result = await Custody.doorCheck(chain, {
       donorKey: donor.key.public_x,
@@ -812,7 +835,9 @@ export class City {
     const at = chain.findIndex((link) => link.event === "accepted");
     const base = at === -1 ? chain : chain.slice(0, at);
     // The phone promises a time at the donor's door, and shows where it is (its latest stamp).
-    const by = new Date(Math.ceil((this.nowOf(d) + this.travelMs(C.pos(this, d), donor.pos) + 2 * MIN) / MIN) * MIN).toISOString();
+    // A booked lot: the time is never before the lot is ready.
+    const ready = readyAt(chain);
+    const by = new Date(Math.ceil((Math.max(this.nowOf(d) + this.travelMs(C.pos(this, d), donor.pos), ready ?? 0) + 2 * MIN) / MIN) * MIN).toISOString();
     const seen = this.freshStamp(d);
     const next = await Custody.append(base, "accepted", { to: v.offered_to, by, box: d.card, ...(d.vouch ? { vouch: d.vouch } : {}), ...(seen ? { seen } : {}) }, d.key);
     d.task = { run: id, phase: "accepting" };
@@ -826,10 +851,20 @@ export class City {
           run.driver = d.id;
           run.state = "accepted";
         }
-        d.task.phase = "to donor";
         const ms = this.travelMs(d.pos, donor.pos);
-        this.drive(d, donor.pos, ms);
-        this.at(this.clock.t + ms, d, () => this.atDonor(d, id, donor));
+        // Booked ahead: the driver sets off so it reaches the door as the lot is ready.
+        const leave = ready === null ? this.clock.t : Math.max(this.clock.t, ready - ms);
+        if (leave > this.clock.t) {
+          d.task.phase = "booked";
+          this.counts.booked_taken += 1;
+          this.log({ kind: "run", id, event: "booked", party: d.id, verdict: "ok", check: "driver", note: `Taken ahead; ${d.label} sets off at ${clockText(leave)} for ${clockText(ready)}.` });
+        }
+        this.at(leave, d, () => {
+          if (d.task?.run !== id) return;
+          d.task.phase = "to donor";
+          this.drive(d, donor.pos, ms);
+          this.at(this.clock.t + ms, d, () => this.atDonor(d, id, donor));
+        });
       } else if (reply.status === 409) {
         if (extendsChain(reply.body.chain, sent)) return;
         this.counts.races_lost += 1;
@@ -867,6 +902,14 @@ export class City {
       this.at(issued + 1000, d, () => this.doorStep(d, id, donor, held, unreachable));
       return;
     }
+    // A booked lot isn't packed before its time: the driver waits at the door.
+    const ready = readyAt(base);
+    if (ready !== null && this.nowOf(donor) < ready) {
+      this.log({ kind: "door", id, event: "door", party: donor.id, verdict: "not_ready", check: "door window", note: `Booked for ${clockText(ready)}; ${d.label} waits.` });
+      this.counts.booked_waits += 1;
+      this.at(ready + 1000, d, () => this.doorStep(d, id, donor, held, unreachable));
+      return;
+    }
     const challenge = this.newChallenge();
     const signed = await Custody.append(base, "picked_up", { challenge }, d.key);
     d.chain = signed;
@@ -902,6 +945,7 @@ export class City {
     if (run && !(this.clock.t < run.pickupBy && this.clock.t < run.due)) {
       this.safeViolations.push({ id, what: "handover after the lease or safe-until" });
     }
+    if (readyAt(signed) !== null && this.nowOf(donor) < readyAt(signed)) this.safeViolations.push({ id, what: "handover before a booked lot was ready" });
     if (run) {
       run.state = "picked_up";
       run.driver = d.id;
@@ -1705,7 +1749,7 @@ export class City {
    * :return: The party, or null.
    */
   drawer(partyId = null) {
-    const p = partyId ? this.parties.get(partyId) : this.drivers.find((d) => d.task && ["accepting", "to donor"].includes(d.task.phase)) ?? this.drivers.find((d) => d.onShift && !d.task) ?? this.drivers[0];
+    const p = partyId ? this.parties.get(partyId) : this.drivers.find((d) => d.task && ["accepting", "booked", "to donor"].includes(d.task.phase)) ?? this.drivers.find((d) => d.onShift && !d.task) ?? this.drivers[0];
     if (!p) return null;
     this.net.off.set(p.id, this.clock.t + DAY);
     this.trouble.drawer = { party: p.id, until: this.clock.t + DAY };
@@ -2301,6 +2345,7 @@ export class City {
       promises: { kept: c.promises_kept, broken: c.promises_broken },
       drop_offs: { sealed: c.notes_sealed, public: c.notes_public },
       couriers: { shift_keys: c.shift_keys, not_vouched: c.not_vouched },
+      booked: { offered: c.booked, taken_ahead: c.booked_taken, waited_at_door: c.booked_waits },
       eta: { runs: c.eta_n, mean_error_min: c.eta_n ? Math.round((c.eta_err_ms / c.eta_n / MIN) * 10) / 10 : null, late: c.eta_late, legs_known: this.legs.size },
     };
   }
@@ -2313,7 +2358,7 @@ export class City {
     const forged = this.forgeries.filter((x) => !x.refused);
     return {
       door_once: { ok: twice.length === 0, text: twice.length ? `${twice.length} lots handed over twice: ${twice.map(([k]) => k).join(", ")}` : `Each lot left a door at most once (${this.handovers.size} handovers).` },
-      safe_until: { ok: this.safeViolations.length === 0, text: this.safeViolations.length ? `${this.safeViolations.length} handovers or receipts past safe-until.` : "No lot handed over after its lease, or received past safe-until (the demo's own rule)." },
+      safe_until: { ok: this.safeViolations.length === 0, text: this.safeViolations.length ? `${this.safeViolations.length} handovers or receipts out of their times.` : "No lot handed over after its lease or before its booked time, or received past safe-until (the demo's own rule)." },
       honest_links: { ok: this.honestFailures.length === 0, text: this.honestFailures.length ? `${this.honestFailures.length} honest links failed: ${[...new Set(this.honestFailures.map((x) => x.code))].join(", ")}` : "Every link an honest phone signed verifies with the real code." },
       vouched: { ok: this.vouchViolations.length === 0, text: this.vouchViolations.length ? `${this.vouchViolations.length} lots left a door to a phone no co-op vouched for.` : `Every lot left its door with a phone a co-op vouched for (${this.counts.not_vouched} refused, ${this.counts.shift_keys} shift keys).` },
       turns: { ok: this.turnViolations.length === 0, text: this.turnViolations.length ? `${this.turnViolations.length} lots left a door out of their district's turn.` : `No lot left a door out of its district's turn (${this.counts.turn_refused} early pickups refused).` },
