@@ -91,7 +91,7 @@ async function main() {
     const signers = await page.eval(`[...document.querySelectorAll("#ledger tr td:nth-child(4)")].map((td) => td.textContent)`);
     check(signers.every((s) => /^(Donor|Receiver|Driver|Neighbour|Relay|Forger)( \d+)? \(/.test(s)), "every signer is a role label, never a name", signers.filter((s) => !/^(Donor|Receiver|Driver|Neighbour|Relay|Forger)/.test(s)).slice(0, 5));
     const broken = await page.eval(`[...document.querySelectorAll("#invariants li.bad")].map((li) => li.textContent)`);
-    check(broken.length === 0 && (await page.eval(`document.querySelectorAll("#invariants li").length`)) === 6, "every invariant holds after two hours", broken);
+    check(broken.length === 0 && (await page.eval(`document.querySelectorAll("#invariants li").length`)) === 7, "every invariant holds after two hours", broken);
 
     // The forger tries everything: each act refused by the real checks.
     await page.click("The forger tries everything");

@@ -142,12 +142,12 @@ function drawMap() {
     const label = svg("text", { class: "bname", "text-anchor": "middle", y: 32 }, g);
     label.textContent = p.org;
   }
-  // Street posts: they sign the stamp that says a phone was here, so offers in this district
-  // reach it first. Nobody acts as a post.
+  // Partner shops: a tablet already there signs the stamp that says a phone was here, so offers
+  // in this district reach it first (donors' doors stamp too). Nobody acts as a shop.
   for (const post of city.posts) {
     const g = svg("g", { class: "post", transform: `translate(${X(post.pos.x)} ${Y(post.pos.y)})` }, map);
     svg("rect", { class: "shape", x: -6, y: -6, width: 12, height: 12, transform: "rotate(45)" }, g);
-    svg("title", {}, g).textContent = `${post.label}, ${DISTRICTS[post.district]}: stamps drivers' phones`;
+    svg("title", {}, g).textContent = `${post.label}, ${DISTRICTS[post.district]}: a partner shop's tablet, which stamps drivers' phones (so do donors' doors)`;
   }
   const relay = city.relayParty;
   add(relay, (g) => svg("rect", { class: "shape", x: -26, y: -16, width: 52, height: 32, rx: 6 }, g), "Relay", true).setAttribute("transform", `translate(${X(relay.pos.x)} ${Y(relay.pos.y) + 10})`);
@@ -216,7 +216,7 @@ function runLine(run, ...actions) {
   const city = ui.city;
   const rcv = city.parties.get(run.receiver);
   const text = `${run.title} (${run.portions}) to ${rcv.org}: ${run.end ?? run.state}. Safe until ${clockText(run.due)}.`;
-  return el("li", {}, el("span", {}, text, run.double ? " Promised twice." : "", run.eta && !run.end ? ` At the door about ${clockText(run.eta.at)} (${run.eta.from === "record" ? "from past runs" : "from distance"}).` : "", run.promise ? ` Door time ${run.promise.kept ? "kept" : "missed"}.` : ""), ...actions, el("button", { type: "button", class: "quiet", onclick: () => showChain(run.id) }, "Chain"));
+  return el("li", {}, el("span", {}, text, run.double ? " Promised twice." : "", run.eta && !run.end ? ` At the door about ${clockText(run.eta.at)} (${run.eta.from === "record" ? "from past runs" : "from distance"}).` : "", run.promise ? ` Door time ${run.promise.kept ? "kept" : "missed"}.` : "", run.sealed && !run.sealed.rerouted ? " Drop-off sealed to the driver." : ""), ...actions, el("button", { type: "button", class: "quiet", onclick: () => showChain(run.id) }, "Chain"));
 }
 
 function partyAct(promise) {
@@ -255,7 +255,8 @@ function renderParty(force = false) {
     const promises = p.promises ?? { kept: 0, broken: 0 };
     parts.push(el("dl", {}, el("dt", {}, "Now"), el("dd", {}, p.task ? `${p.task.phase} (run ${p.task.run.slice(0, 8)})` : p.onShift ? "on shift, free" : "off shift"),
       el("dt", {}, "Stamped"), el("dd", {}, stamp ? `${DISTRICTS[stamp.district]} at ${clockText(Date.parse(stamp.at))}` : "not lately: offers reach it in the last wave"),
-      el("dt", {}, "Door times"), el("dd", {}, `${promises.kept} kept, ${promises.broken} broken`)));
+      el("dt", {}, "Door times"), el("dd", {}, `${promises.kept} kept, ${promises.broken} broken`),
+      el("dt", {}, "Vouched"), el("dd", {}, p.vouch ? `${city.coop.org}, for this shift's key until ${clockText(Date.parse(p.vouch.until))}; its record: ${p.vouch.record.runs} runs, ${p.vouch.record.kept} door times kept` : "no co-op has vouched: doors won't hand it a lot")));
     parts.push(el("p", { class: "note small" }, "While you are this driver it takes no run by itself. Take one: the relay keeps the first phone's acceptance. Then the phone drives, signs the door's code, and signs each checkpoint."));
     // Only runs the relay already holds: a lot just signed is still on its way there.
     const open = recent.filter((r) => r.held && r.state === "offered" && !r.end && city.clock.t < r.pickupBy);

@@ -32,7 +32,7 @@ async function runCity(seed, hours) {
       double = await city.doubleRelease();
     }],
     [5, async () => {
-      for (const act of ["tamper", "copied", "weak_key", "respelled", "safe_until", "phantom", "withdraw", "jump_queue", "fake_stamp"]) forged.push(await city.forge(act));
+      for (const act of ["tamper", "copied", "weak_key", "respelled", "safe_until", "phantom", "withdraw", "jump_queue", "fake_stamp", "read_note", "fake_note", "fake_vouch"]) forged.push(await city.forge(act));
     }],
     [6, async () => city.setRelayDown(true)],
     [7, async () => city.setRelayDown(false)],
@@ -88,7 +88,8 @@ test("every link an honest phone signed verifies with the real code, in the ledg
   }
   // The city ran: runs ended in more than one way, and exchanges were confirmed.
   const s = city.stats();
-  assert.ok(s.ended.received > 15, JSON.stringify(s));
+  // Drivers go by a shop or a donor's door to be stamped between runs: fewer runs fit.
+  assert.ok(s.ended.received > 12, JSON.stringify(s));
   assert.ok(s.portions > 300);
   assert.ok(s.confirmed > 3, JSON.stringify(s));
 });
@@ -96,7 +97,7 @@ test("every link an honest phone signed verifies with the real code, in the ledg
 test("each lot leaves a door at most once, and never after its lease or safe-until", async () => {
   const { city } = await run;
   for (const [lot, list] of city.handovers) assert.equal(list.length, 1, `${lot} left a door ${list.length} times`);
-  assert.ok(city.handovers.size > 15);
+  assert.ok(city.handovers.size > 12);
   assert.equal(city.safeViolations.length, 0);
   const inv = city.invariants();
   assert.ok(inv.door_once.ok && inv.safe_until.ok);
@@ -125,6 +126,11 @@ test("every forger act is refused, each by the code that should refuse it", asyn
   assert.deepEqual(by.jump_queue, ["not_your_turn", "wrong_phone"]);
   // A stamp signed by no post the city knows, then a post's real stamp with its time moved.
   assert.deepEqual(by.fake_stamp, ["unknown_place", "bad_signature"]);
+  // A drop-off sealed to another phone: refused by name, unopenable by key, and re-addressing breaks its signature.
+  assert.deepEqual(by.read_note, ["not_for_this_phone", "sealed", "bad_signature"]);
+  assert.deepEqual(by.fake_note, ["not_the_donor"]);
+  // A vouch the forger signed, a real one shown for another phone, a real one with a better record.
+  assert.deepEqual(by.fake_vouch, ["unknown_coop", "wrong_phone", "bad_signature"]);
   assert.ok(["wrong_challenge", "not_collected", "already_collected"].includes(by.replay[0]), by.replay.join());
   assert.equal(by.replay[1], "already_collected");
   assert.equal(by.inflate[0], "bad_signature");

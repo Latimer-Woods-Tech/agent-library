@@ -303,7 +303,7 @@ class SiteActions {
       // Where a street post last stamped its phone (offers there reach it first), and its record
       // of signed door times kept and broken.
       const stamp = c.freshStamp(p);
-      return { ...base, on_shift: p.onShift, run: p.task?.run ?? null, phase: p.task?.phase ?? null, stamped_in: stamp ? DISTRICTS[stamp.district] : null, stamped_at: stamp ? when(Date.parse(stamp.at)) : null, promises: p.promises ?? { kept: 0, broken: 0 } };
+      return { ...base, on_shift: p.onShift, run: p.task?.run ?? null, phase: p.task?.phase ?? null, stamped_in: stamp ? DISTRICTS[stamp.district] : null, stamped_at: stamp ? when(Date.parse(stamp.at)) : null, promises: p.promises ?? { kept: 0, broken: 0 }, shift_key: `${p.key.public_x.slice(0, 12)}…`, vouched_by: p.vouch ? c.coop.org : null, coop_record: p.vouch?.record ?? null };
     }
     return { ...base, exchanges: p.ex.size };
   }
@@ -322,6 +322,7 @@ class SiteActions {
       pickup_by: when(run.pickupBy),
       promised_twice: !!run.double,
       ...(run.promise ? { door_by: when(run.promise.by), door_promise_kept: run.promise.kept } : {}),
+      ...(run.sealed ? { drop_off: run.sealed.rerouted ? "rerouted: the new receiver's public address" : "sealed to the driver's phone; nobody else can read it" } : {}),
       ...(run.eta ? { eta: when(run.eta.at), eta_from: run.eta.from === "record" ? "signed times of past runs" : "distance" } : {}),
     };
   }
