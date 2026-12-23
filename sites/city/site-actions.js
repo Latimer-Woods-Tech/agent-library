@@ -6,7 +6,7 @@
 // own buttons also take, as the same party with the same key, so an assistant can do nothing
 // a visitor can't, and the city's checks decide every link.
 import { App } from "./script.js";
-import { FORGER_ACTS, REASONS, MIN, clockText } from "./city.js";
+import { FORGER_ACTS, REASONS, DISTRICTS, MIN, clockText } from "./city.js";
 
 const SECTORS = { donor: "donors", receiver: "receivers", driver: "drivers", neighbour: "neighbours" };
 const PROFILES = ["help", "lend", "ride", "pet_care", "shifts", "ring"];
@@ -291,7 +291,7 @@ class SiteActions {
 
   static partyView(p) {
     const c = App.city;
-    const base = { id: p.id, label: p.label, ...(p.org ? { org: p.org } : {}), you_act_as_it: p.manual };
+    const base = { id: p.id, label: p.label, ...(p.org ? { org: p.org } : {}), ...(p.district !== undefined ? { district: DISTRICTS[p.district] } : {}), you_act_as_it: p.manual };
     if (p.role === "donor") {
       const mine = [...c.runs.values()].filter((r) => r.donor === p.id);
       return { ...base, kind: p.type, lots: p.items.map((i) => i.title), open_runs: mine.filter((r) => !r.end).length, runs: mine.length };
@@ -300,7 +300,10 @@ class SiteActions {
       return { ...base, kind: p.type, takes: p.takes, room_today: Math.max(0, p.cap - p.load), at_door: p.waiting.map((w) => ({ run: w.run, driver: w.driver ?? null })) };
     }
     if (p.role === "driver") {
-      return { ...base, on_shift: p.onShift, run: p.task?.run ?? null, phase: p.task?.phase ?? null };
+      // Where a street post last stamped its phone (offers there reach it first), and its record
+      // of signed door times kept and broken.
+      const stamp = c.freshStamp(p);
+      return { ...base, on_shift: p.onShift, run: p.task?.run ?? null, phase: p.task?.phase ?? null, stamped_in: stamp ? DISTRICTS[stamp.district] : null, stamped_at: stamp ? when(Date.parse(stamp.at)) : null, promises: p.promises ?? { kept: 0, broken: 0 } };
     }
     return { ...base, exchanges: p.ex.size };
   }
@@ -318,6 +321,8 @@ class SiteActions {
       safe_until: when(run.due),
       pickup_by: when(run.pickupBy),
       promised_twice: !!run.double,
+      ...(run.promise ? { door_by: when(run.promise.by), door_promise_kept: run.promise.kept } : {}),
+      ...(run.eta ? { eta: when(run.eta.at), eta_from: run.eta.from === "record" ? "signed times of past runs" : "distance" } : {}),
     };
   }
 

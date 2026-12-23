@@ -32,7 +32,7 @@ async function runCity(seed, hours) {
       double = await city.doubleRelease();
     }],
     [5, async () => {
-      for (const act of ["tamper", "copied", "weak_key", "respelled", "safe_until", "phantom", "withdraw"]) forged.push(await city.forge(act));
+      for (const act of ["tamper", "copied", "weak_key", "respelled", "safe_until", "phantom", "withdraw", "jump_queue", "fake_stamp"]) forged.push(await city.forge(act));
     }],
     [6, async () => city.setRelayDown(true)],
     [7, async () => city.setRelayDown(false)],
@@ -80,7 +80,8 @@ test("every link an honest phone signed verifies with the real code, in the ledg
       held += 1;
     }
   }
-  assert.ok(held > 20, `the relay holds only ${held} runs`);
+  // Drivers go by a street post to be stamped between runs, so fewer runs fit in the 30 hours.
+  assert.ok(held > 15, `the relay holds only ${held} runs`);
   for (const chain of await city.store.list(`${city.boardRoom.id}/exchange/`)) {
     const v = await Exchange.verify(chain, { nowMs: city.clock.t });
     assert.ok(v.ok, `${v.code}: ${v.reason}`);
@@ -120,6 +121,10 @@ test("every forger act is refused, each by the code that should refuse it", asyn
   // The relay already holds the donor's honest record of this ticket: 409, it keeps that one.
   assert.ok(["not_our_offer", "conflict"].includes(by.phantom[1]));
   assert.equal(by.withdraw[0], "wrong_signer");
+  // Before the donor's district's turn: no stamp, then a real driver's stamp on the forger's phone.
+  assert.deepEqual(by.jump_queue, ["not_your_turn", "wrong_phone"]);
+  // A stamp signed by no post the city knows, then a post's real stamp with its time moved.
+  assert.deepEqual(by.fake_stamp, ["unknown_place", "bad_signature"]);
   assert.ok(["wrong_challenge", "not_collected", "already_collected"].includes(by.replay[0]), by.replay.join());
   assert.equal(by.replay[1], "already_collected");
   assert.equal(by.inflate[0], "bad_signature");

@@ -91,7 +91,7 @@ async function main() {
     const signers = await page.eval(`[...document.querySelectorAll("#ledger tr td:nth-child(4)")].map((td) => td.textContent)`);
     check(signers.every((s) => /^(Donor|Receiver|Driver|Neighbour|Relay|Forger)( \d+)? \(/.test(s)), "every signer is a role label, never a name", signers.filter((s) => !/^(Donor|Receiver|Driver|Neighbour|Relay|Forger)/.test(s)).slice(0, 5));
     const broken = await page.eval(`[...document.querySelectorAll("#invariants li.bad")].map((li) => li.textContent)`);
-    check(broken.length === 0 && (await page.eval(`document.querySelectorAll("#invariants li").length`)) === 5, "every invariant holds after two hours", broken);
+    check(broken.length === 0 && (await page.eval(`document.querySelectorAll("#invariants li").length`)) === 6, "every invariant holds after two hours", broken);
 
     // The forger tries everything: each act refused by the real checks.
     await page.click("The forger tries everything");
@@ -115,7 +115,8 @@ async function main() {
       await page.click("Take this run");
       await page.until(`document.querySelector("#party-status").textContent && !/Signing/.test(document.querySelector("#party-status").textContent)`, 60000);
       const took = await page.text("#party-status");
-      check(/accepted|ok|Signed|taken|conflict|race/i.test(took), "taking a run gets the relay's real answer", took);
+      // A run in another district isn't this phone's turn yet: the city says so before it signs.
+      check(/accepted|ok|Signed|taken|conflict|race|not_your_turn/i.test(took), "taking a run gets the relay's real answer, or not this district's turn yet", took);
     } else {
       check(true, "no open run to take at this moment (the city's drivers were quicker)");
     }
@@ -145,15 +146,18 @@ async function main() {
       const donors = await actions.list_parties.execute({ sector: "donors" });
       const released = await actions.release_food.execute({ donor: donors.parties[0].id });
       const drivers = await actions.list_parties.execute({ sector: "drivers" });
-      const free = drivers.parties.find((d) => !d.run);
+      // Offers reach drivers stamped in the donor's district first: prefer one of those.
+      const idle = drivers.parties.filter((d) => !d.run);
+      const free = idle.find((d) => d.stamped_in === donors.parties[0].district) ?? idle[0];
       const runId = released.run?.id;
       // The new run reaches the relay over the network: move the clock a few seconds at a time
-      // and take it as soon as the room holds it (in five minutes another driver may have).
+      // and take it as soon as the room holds it and it's this driver's district's turn (in five
+      // minutes another driver may have).
       const { App } = await import("./script.js");
       let taken = null;
       for (let i = 0; runId && free && i < 60; i += 1) {
         taken = await actions.take_run.execute({ driver: free.id, run: runId });
-        if (taken.code !== "no_chain") break;
+        if (taken.code !== "no_chain" && taken.code !== "not_your_turn") break;
         await App.serial(() => App.city.advance(10000));
       }
       const record = runId ? await actions.get_record.execute({ id: runId }) : null;

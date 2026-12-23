@@ -19,6 +19,7 @@ import { Custody } from "./custody.js";
 import { Exchange } from "./exchange.js";
 import { Slips } from "./slips.js";
 import { Relay, MemoryRelayStore } from "./relay.js";
+import { Witness, WAVES, STAMP_MAX_AGE_MIN } from "./witness.js";
 import { rng, mix, seededKey, seededBytes, Clock, Net, PROFILES, MIN, HOUR, DAY } from "./sim.js";
 
 export { MIN, HOUR, DAY };
@@ -80,6 +81,8 @@ const RECEIVERS = [
 ];
 
 const DRIVER_COUNT = 15;
+// Street posts that stamp a phone passing by (see witness.js): two in each district.
+const POSTS_PER_DISTRICT = 2;
 const NEIGHBOUR_COUNT = 30;
 
 // Neighbour exchanges, by how often each is posted. No "sale": nothing here has a price.
@@ -106,6 +109,8 @@ export const FORGER_ACTS = {
   withdraw: "Withdraw a donor's lot from the forger's key",
   inflate: "Inflate the minutes on a neighbour's done step",
   confirm: "Confirm a neighbour's done step from the forger's key",
+  jump_queue: "Take a run before its district's turn, with no stamp or another phone's",
+  fake_stamp: "Sign a street post's stamp with the forger's own key",
 };
 // --- END THE CITY ----------------------------------------------------------------------
 
@@ -175,10 +180,15 @@ export class City {
     this.handovers = new Map();
     this.safeViolations = [];
     this.honestFailures = [];
+    this.turnViolations = [];
     this.forgeries = [];
     this.doubles = [];
     this.confirms = [];
-    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0 };
+    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0, stamps: 0, turn_refused: 0, promises_kept: 0, promises_broken: 0, eta_n: 0, eta_err_ms: 0, eta_late: 0 };
+    // Where phones were, as places signed it (witness.js), and the signed drive times between places.
+    this.places = new Map();
+    this.posts = [];
+    this.legs = new Map();
     this.trouble = { relayDown: false, profile: "normal", blackout: null, drawer: null, skew: null };
     this.timebankView = { ok: true, minutes: 0, truth: 0, waiting: 0, keys: {}, checked_at: null };
   }
@@ -219,6 +229,19 @@ export class City {
     }
     for (let i = 0; i < DRIVER_COUNT; i += 1) {
       this.add({ id: `driver-${i + 1}`, role: "driver", label: `Driver ${i + 1}`, pos: { ...corners[Math.floor(r.next() * corners.length)] }, key: await seededKey(seedOf("driver", i)), onShift: false, task: null, chain: null, leg: null });
+    }
+    // Street posts on corners no building took, two per district; then every place that can
+    // stamp a phone: the posts and the donors' and receivers' doors.
+    for (let q = 0; q < 4; q += 1) {
+      const free = corners.filter((c) => Witness.districtOf(c, GRID) === q).slice(0, POSTS_PER_DISTRICT);
+      for (const pos of free) {
+        const n = this.posts.length + 1;
+        this.posts.push({ id: `post-${n}`, role: "post", label: `Post ${n}`, pos, district: q, key: await seededKey(seedOf("post", n)) });
+      }
+    }
+    for (const p of [...this.donors, ...this.receivers, ...this.posts]) {
+      p.district = Witness.districtOf(p.pos, GRID);
+      this.places.set(p.key.public_x, { id: p.id, district: p.district, pos: p.pos });
     }
     if (!this.options.quiet) {
       for (let i = 0; i < NEIGHBOUR_COUNT; i += 1) {
@@ -313,7 +336,7 @@ export class City {
         const to = from + Math.round(lengthH * HOUR);
         later(from, d, () => {
           d.onShift = true;
-          return this.poll(d);
+          return d.task || d.leg ? this.poll(d) : this.checkIn(d, () => this.poll(d));
         });
         later(to, d, () => {
           d.onShift = false;
@@ -541,7 +564,7 @@ export class City {
     this.runs.set(id, run);
     this.log({ kind: "run", id, event: "ticket", party: donor.id, verdict: slip.state, check: "Slips.verify", note: `${item.title}, safe until ${clockText(due)} (the demo's own rule).` });
     const bag = Array.from(seededBytes(this.r, Custody.RULES.bag_length), (b) => Custody.RULES.bag_letters[b % Custody.RULES.bag_letters.length]).join("");
-    const chain = await Custody.append([ticket], "offered", { to: receiver.origin, to_key: receiver.key.public_x, kind: item.tags, portions, bag }, donor.key);
+    const chain = await Custody.append([ticket], "offered", { to: receiver.origin, to_key: receiver.key.public_x, kind: item.tags, portions, bag, waves: WAVES }, donor.key);
     run.bag = bag;
     run.local = chain;
     receiver.load += portions;
@@ -616,6 +639,12 @@ export class City {
         return { ok: false, code: "not_holder", reason: "Another phone holds this run in the room now.", check: "relay + Custody.verify" };
       }
     }
+    // Whose turn it was: a run accepted before its district's wave, or with a stamp that
+    // doesn't check, doesn't leave this door.
+    const turn = await Witness.turnCheck(chain ?? [], { places: this.places, donorDistrict: donor.district });
+    if (!turn.ok) {
+      return { ok: false, code: turn.code, reason: turn.reason, check: "district turn" };
+    }
     const ticket = chain?.[0];
     const slip = await Slips.verify(ticket, donor.meta, { nowMs: this.nowOf(donor), expectedOrigin: donor.origin });
     if (slip.state !== "verified") {
@@ -689,6 +718,10 @@ export class City {
    */
   poll(d) {
     if (!d.onShift) return;
+    if (!d.task && !d.manual && !d.leg && !this.freshStamp(d)) {
+      this.checkIn(d, () => this.poll(d));
+      return;
+    }
     if (!d.task && !d.manual) {
       const room = this.foodRoom;
       this.call(d, "GET", `/v1/rooms/${room.id}/chains`, null, async (reply) => {
@@ -711,6 +744,7 @@ export class City {
       const donor = this.byOrigin.get(ticket.issuer_origin);
       if (!donor) continue;
       const pickupBy = Math.min(Date.parse(ticket.issued_at) + LEASE_MINUTES * MIN, Date.parse(ticket.due_at));
+      if (this.opensFor(d, item.chain, donor) > this.nowOf(d)) continue;
       const eta = this.nowOf(d) + this.travelMs(C.pos(this, d), donor.pos);
       out.push({ item, donor, eta, pickupBy });
     }
@@ -741,7 +775,10 @@ export class City {
     }
     const at = chain.findIndex((link) => link.event === "accepted");
     const base = at === -1 ? chain : chain.slice(0, at);
-    const next = await Custody.append(base, "accepted", { to: v.offered_to }, d.key);
+    // The phone promises a time at the donor's door, and shows where it is (its latest stamp).
+    const by = new Date(Math.ceil((this.nowOf(d) + this.travelMs(C.pos(this, d), donor.pos) + 2 * MIN) / MIN) * MIN).toISOString();
+    const seen = this.freshStamp(d);
+    const next = await Custody.append(base, "accepted", { to: v.offered_to, by, ...(seen ? { seen } : {}) }, d.key);
     d.task = { run: id, phase: "accepting" };
     d.chain = next;
     await this.signed("run", id, next, d);
@@ -807,6 +844,7 @@ export class City {
       // The pickup link is signed but nothing left the door: the record lapses at safe-until.
       if (run && !run.end) {
         run.doorCode = result.code;
+        if (result.check === "district turn") this.counts.turn_refused += 1;
         run.end = "door_refused";
         run.state = "door_refused";
         this.counts.door_refused += 1;
@@ -814,6 +852,9 @@ export class City {
       d.task = null;
       return;
     }
+    // Checked again, apart from the door: no lot leaves out of its district's turn.
+    const turn = await Witness.turnCheck(signed, { places: this.places, donorDistrict: donor.district });
+    if (!turn.ok) this.turnViolations.push({ id, code: turn.code });
     donor.collected.add(result.lot_key);
     const list = this.handovers.get(result.lot_key) ?? [];
     list.push({ run: id, t: this.clock.t, door: donor.id });
@@ -825,6 +866,15 @@ export class City {
       run.state = "picked_up";
       run.driver = d.id;
     }
+    const promised = Date.parse(signed.findLast((link) => link.event === "accepted").data?.by ?? "");
+    if (Number.isFinite(promised)) {
+      const kept = Date.parse(signed.at(-1).at) <= promised;
+      this.counts[kept ? "promises_kept" : "promises_broken"] += 1;
+      d.promises = d.promises ?? { kept: 0, broken: 0 };
+      d.promises[kept ? "kept" : "broken"] += 1;
+      if (run) run.promise = { by: promised, kept };
+    }
+    d.runStamp = await this.stampFor(d, donor);
     d.task.phase = "to receiver";
     await this.toReceiver(d, id);
   }
@@ -870,6 +920,11 @@ export class City {
     const mishap = trouble < 0.015 ? "lost" : trouble < 0.06 ? "short" : null;
     const mishapAt = t0 + Math.round(ms * this.r.float(0.3, 0.8));
     const steps = [];
+    // On the way: the phone signs its ETA as it leaves the donor's door, and again at each
+    // street post it passes, with the post's stamp. The ETA comes from the signed times of past
+    // runs between those places when there are some, else from the distance.
+    steps.push({ t: t0 + 30 * 1000, what: "eta", place: this.parties.get(run.donor) });
+    for (const post of this.postsOnRoute(d.leg)) steps.push({ t: post.t, what: "eta", place: post.post });
     if (hot || cold) for (let t = t0 + this.r.int(6, 10) * MIN; t < t0 + ms - MIN; t += this.r.int(7, 11) * MIN) steps.push({ t, what: "checkpoint" });
     if (mishap) steps.push({ t: mishapAt, what: mishap });
     steps.sort((a, b) => a.t - b.t);
@@ -877,7 +932,14 @@ export class City {
       this.at(step.t, d, async () => {
         if (d.task?.run !== id || run.end) return;
         let chain;
-        if (step.what === "checkpoint") {
+        if (step.what === "eta") {
+          const stamp = step.place.role === "post" ? await this.stampFor(d, step.place) : d.runStamp;
+          if (step.place.role === "post" && d.runStamp) this.learnLeg(d.runStamp, stamp);
+          if (step.place.role === "post") d.runStamp = stamp;
+          const eta = this.etaFrom(step.place, dest, this.clock.t);
+          run.eta = { at: eta.at, from: eta.from, place: step.place.id };
+          chain = await Custody.append(d.chain, "checkpoint", { eta: new Date(eta.at).toISOString(), eta_from: eta.from, ...(stamp ? { stamp } : {}) }, d.key);
+        } else if (step.what === "checkpoint") {
           const temp = Math.round((startTemp + rate * ((step.t - t0) / MIN)) * 10) / 10;
           run.temp = temp;
           chain = await Custody.append(d.chain, "checkpoint", { temp_c: temp, source: this.r.chance(0.5) ? "sensor" : "manual" }, d.key);
@@ -904,8 +966,114 @@ export class City {
       if (d.task?.run !== id || run.end) return;
       this.arrive(d);
       d.task.phase = "at receiver";
+      // The receiver's door stamps the phone: how long the drive really took, for the record.
+      const stamp = await this.stampFor(d, dest);
+      if (d.runStamp) this.learnLeg(d.runStamp, stamp);
+      d.runStamp = null;
+      if (run.eta) {
+        const err = this.clock.t - run.eta.at;
+        this.counts.eta_n += 1;
+        this.counts.eta_err_ms += Math.abs(err);
+        if (err > 3 * MIN) this.counts.eta_late += 1;
+        run.eta.arrived = this.clock.t;
+      }
       await this.atReceiver(dest, d, id);
     });
+  }
+
+  // --- Places that sign (witness.js) ------------------------------------------------------
+
+  /**
+   * A place stamps a driver's phone, which checks the stamp as anyone would and keeps it.
+   */
+  async stampFor(d, place) {
+    const stamp = await Witness.stamp(place, d.key.public_x, this.newChallenge(), this.clock.t);
+    const v = await Witness.verify(stamp, { places: this.places, phone: d.key.public_x, atMs: this.clock.t });
+    if (!v.ok) this.honestFailures.push({ kind: "stamp", id: place.id, event: "stamp", code: v.code, party: d.id, reason: v.reason });
+    this.counts.stamps += 1;
+    d.stamp = stamp;
+    return stamp;
+  }
+
+  /**
+   * The phone's latest stamp while it still says where the phone is, by the phone's clock.
+   */
+  freshStamp(d) {
+    const s = d.stamp;
+    return s && this.nowOf(d) - Date.parse(s.at) < (STAMP_MAX_AGE_MIN - 5) * MIN ? s : null;
+  }
+
+  /**
+   * A driver on shift with no fresh stamp drives to the nearest street post, which stamps it.
+   */
+  checkIn(d, then) {
+    const here = C.round(C.pos(this, d));
+    const post = this.posts.reduce((a, b) => (this.blocks(here, b.pos) < this.blocks(here, a.pos) ? b : a));
+    const ms = this.blocks(here, post.pos) ? this.travelMs(here, post.pos) : PARK_MS;
+    d.pos = here;
+    this.drive(d, post.pos, ms);
+    this.at(this.clock.t + ms, d, async () => {
+      // A run taken on the way (by a visitor) moved the car on: no stamp this time.
+      if (d.leg?.to.x === post.pos.x && d.leg?.to.y === post.pos.y && !d.task) {
+        this.arrive(d);
+        await this.stampFor(d, post);
+        this.log({ kind: "note", event: "stamped", party: d.id, verdict: "ok", check: "Witness.verify", note: `${post.label} stamped ${d.label}'s phone in ${DISTRICTS[post.district]}: offers there reach it first.` });
+      }
+      then();
+    });
+  }
+
+  /**
+   * When a run's offer opens to this driver: by its district's wave (witness.js).
+   */
+  opensFor(d, chain, donor) {
+    const offered = chain.find((link) => link.event === "offered");
+    if (!offered || !Array.isArray(offered.data?.waves)) return 0;
+    return Witness.opensAt(offered.data.waves, Date.parse(offered.at), donor.district, this.freshStamp(d)?.district ?? null);
+  }
+
+  /**
+   * The street posts a drive passes (avenue first, then street), with when it passes each.
+   */
+  postsOnRoute(leg) {
+    if (!leg) return [];
+    const { from, to } = leg;
+    const between = (v, a, b) => v > Math.min(a, b) && v < Math.max(a, b);
+    const out = [];
+    for (const post of this.posts) {
+      const { x, y } = post.pos;
+      let along = null;
+      if (y === from.y && between(x, from.x, to.x)) along = Math.abs(x - from.x);
+      else if (x === to.x && (between(y, from.y, to.y) || (y === from.y && x !== from.x))) along = Math.abs(to.x - from.x) + Math.abs(y - from.y);
+      if (along !== null && !(x === to.x && y === to.y)) out.push({ post, t: leg.t0 + Math.round(along * BLOCK_MS) });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+
+  /**
+   * Remember a drive between two places, from the two places' own signed times.
+   */
+  learnLeg(a, b) {
+    const ms = Date.parse(b.at) - Date.parse(a.at);
+    if (!(ms > 0) || a.place === b.place) return;
+    const key = `${a.place}>${b.place}`;
+    const list = this.legs.get(key) ?? [];
+    list.push(ms);
+    if (list.length > 20) list.shift();
+    this.legs.set(key, list);
+  }
+
+  /**
+   * When a drive from a place to a receiver should end: from the signed record of that drive
+   * when it has two or more, else from the distance.
+   */
+  etaFrom(place, dest, now) {
+    const seen = this.legs.get(`${place.id}>${dest.id}`) ?? [];
+    if (seen.length >= 2) {
+      const sorted = [...seen].sort((a, b) => a - b);
+      return { at: now + sorted[Math.floor(sorted.length / 2)], from: "record" };
+    }
+    return { at: now + this.travelMs(place.pos, dest.pos), from: "distance" };
   }
 
   // --- Receivers --------------------------------------------------------------------------
@@ -1667,6 +1835,44 @@ export class City {
         checks.push(await this.forgerPut(target.room, "exchanges", forged));
         break;
       }
+      case "jump_queue": {
+        // The forger's phone says it accepted a minute after the offer, before its district's
+        // turn: once with no stamp, once showing a real driver's stamp from the donor's district.
+        target = pickChain((c) => Array.isArray(c.find((link) => link.event === "offered")?.data?.waves));
+        if (!target) break;
+        const donor = this.byOrigin.get(target.chain[0].issuer_origin);
+        const base = upTo(target.chain, "offered");
+        const early = Date.parse(base.at(-1).at) + MIN;
+        const borrowed = this.drivers.map((x) => x.stamp).find((st) => st?.district === donor.district) ?? null;
+        for (const seen of [null, borrowed]) {
+          const saved = Custody.now;
+          Custody.now = () => early;
+          const accepted = await Custody.append(base, "accepted", { to: base.at(-1).data.to, ...(seen ? { seen } : {}) }, f.key);
+          const challenge = this.newChallenge();
+          const picked = await Custody.append(accepted, "picked_up", { challenge }, f.key);
+          Custody.now = saved;
+          const door = await this.doorVerdict(donor, picked, challenge);
+          checks.push({ check: door.check, verdict: door.ok ? "ok" : door.code });
+        }
+        break;
+      }
+      case "fake_stamp": {
+        // A stamp the forger signs itself as a post in the donor's district; then a post's real
+        // stamp for the forger's phone, its time moved back an hour.
+        target = pickChain((c) => has(c, "offered"));
+        if (!target) break;
+        const donor = this.byOrigin.get(target.chain[0].issuer_origin);
+        const post = this.posts.find((x) => x.district === donor.district) ?? this.posts[0];
+        const now = this.clock.t;
+        const own = await Witness.stamp({ id: post.id, district: post.district, key: f.key }, f.key.public_x, this.newChallenge(), now);
+        const real = await Witness.stamp(post, f.key.public_x, this.newChallenge(), now);
+        const moved = { ...real, at: new Date(now - HOUR).toISOString() };
+        for (const stamp of [own, moved]) {
+          const v = await Witness.verify(stamp, { places: this.places, phone: f.key.public_x, atMs: now });
+          checks.push({ check: "Witness.verify", verdict: v.ok ? "ok" : v.code });
+        }
+        break;
+      }
       default:
         return { act, skipped: true, reason: "No such act." };
     }
@@ -1787,6 +1993,12 @@ export class City {
         }
         if (reply.body.state !== "offered" && !(reply.body.state === "accepted" && reply.body.lapsed)) {
           resolve({ ok: false, code: "taken", reason: `This run is ${reply.body.state} already.` });
+          return;
+        }
+        const donor = this.byOrigin.get(reply.body.chain[0].issuer_origin);
+        const opens = this.opensFor(d, reply.body.chain, donor);
+        if (opens > this.nowOf(d)) {
+          resolve({ ok: false, code: "not_your_turn", reason: `This offer reaches drivers in ${DISTRICTS[donor.district]} first; it opens to ${d.label}'s phone at ${clockText(opens)}.`, opens_at: opens });
           return;
         }
         d.onShift = true;
@@ -1921,6 +2133,10 @@ export class City {
       dropped: this.net.dropped,
       held: this.net.held,
       links: this.ledger.filter((e) => e.check === "Custody.verify" || e.check === "Exchange.verify").length,
+      stamps: c.stamps,
+      turn_refused: c.turn_refused,
+      promises: { kept: c.promises_kept, broken: c.promises_broken },
+      eta: { runs: c.eta_n, mean_error_min: c.eta_n ? Math.round((c.eta_err_ms / c.eta_n / MIN) * 10) / 10 : null, late: c.eta_late, legs_known: this.legs.size },
     };
   }
 
@@ -1934,6 +2150,7 @@ export class City {
       door_once: { ok: twice.length === 0, text: twice.length ? `${twice.length} lots handed over twice: ${twice.map(([k]) => k).join(", ")}` : `Each lot left a door at most once (${this.handovers.size} handovers).` },
       safe_until: { ok: this.safeViolations.length === 0, text: this.safeViolations.length ? `${this.safeViolations.length} handovers or receipts past safe-until.` : "No lot handed over after its lease, or received past safe-until (the demo's own rule)." },
       honest_links: { ok: this.honestFailures.length === 0, text: this.honestFailures.length ? `${this.honestFailures.length} honest links failed: ${[...new Set(this.honestFailures.map((x) => x.code))].join(", ")}` : "Every link an honest phone signed verifies with the real code." },
+      turns: { ok: this.turnViolations.length === 0, text: this.turnViolations.length ? `${this.turnViolations.length} lots left a door out of their district's turn.` : `No lot left a door out of its district's turn (${this.counts.turn_refused} early pickups refused).` },
       forgeries: { ok: forged.length === 0, text: forged.length ? `${forged.length} forgeries got through.` : `Every forgery tried was refused (${this.forgeries.length}).` },
       timebank: { ok: this.timebankView.ok, text: this.timebankView.ok ? `Time bank ${this.timebankView.minutes} min = the ${this.timebankView.truth} min honest posters confirmed. ${this.timebankView.waiting} min wait for a confirm and aren't counted.` : `Time bank ${this.timebankView.minutes} min, but posters confirmed ${this.timebankView.truth} min.` },
     };
@@ -1944,7 +2161,7 @@ export class City {
    */
   signer(key) {
     if (key === this.forgerTwin?.public_x) return { label: "Forger (second key)", role: "forger" };
-    const p = this.byKey.get(key);
+    const p = this.byKey.get(key) ?? this.posts.find((x) => x.key.public_x === key);
     return p ? { label: p.label, role: p.role, id: p.id } : { label: "unknown key", role: "unknown" };
   }
 

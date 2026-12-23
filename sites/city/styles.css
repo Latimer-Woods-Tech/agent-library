@@ -65,6 +65,7 @@ footer { color:var(--muted); font-size:14px; padding-block:8px 32px; }
 #map .neighbour .shape { fill:var(--neighbour); }
 #map .neighbour.busy .shape { stroke:var(--fg); stroke-width:2; }
 #map .relay .shape { fill:var(--relay); }
+#map .post .shape { fill:var(--bg); stroke:var(--fg); stroke-width:1.5; opacity:.7; }
 #map .relay.down .shape { fill:var(--bad); }
 #map .forger .shape { fill:var(--forger); }
 #map .glyph { fill:#fff; font-size:13px; font-weight:700; pointer-events:none; }
