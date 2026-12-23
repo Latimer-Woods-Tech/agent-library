@@ -474,11 +474,12 @@ export class Relay {
   }
 
   /**
-   * Where a run's acceptance lapsed: the index of its "accepted" link when the run was accepted
-   * more than lapse_minutes ago and never picked up or ended, else -1.
+   * Where a run's acceptance lapsed: the index of its last "accepted" link (a run given back is
+   * accepted again with a new one) when that was more than lapse_minutes ago and the run was
+   * never picked up or ended, else -1.
    */
   lapsedAt(chain) {
-    const accepted = chain.findIndex((link) => link.event === "accepted");
+    const accepted = chain.findLastIndex((link) => link.event === "accepted");
     if (accepted === -1 || chain.some((link) => link.event === "picked_up" || Custody.RULES.final.includes(link.event))) {
       return -1;
     }

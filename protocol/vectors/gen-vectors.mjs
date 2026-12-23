@@ -249,6 +249,27 @@ export async function build() {
     await verify("short_then_received", "A short delivery, then received counting no more than is left.", await step(short, "received", { site: SHELTER, bag: BAG, portions: 9 }, ed.receiver, 60), {}, NOW, "received");
     const rerouted = await step(pickedUp, "rerouted", { to: FRIDGE, to_key: ed.second_receiver.public_x }, ed.driver, 30);
     await verify("rerouted_then_received", "The driver reroutes to another site and names its key; that site signs received.", await step(rerouted, "received", { site: FRIDGE, bag: BAG }, ed.second_receiver, 60), {}, NOW, "received");
+    // Changing hands: a run given back before the pickup, and a lot handed on to another phone.
+    const givenBack = await step(accepted, "released", { reason: "car won't start" }, ed.driver, 8);
+    await verify("released", "The driver gives the run back before the pickup.", givenBack, {}, NOW, "released");
+    const reaccepted = await step(givenBack, "accepted", {}, ed.taker, 10);
+    await verify("released_then_accepted", "Another phone accepts a run given back; its pickup is that phone's to sign.", await step(reaccepted, "picked_up", { challenge: CHALLENGE }, ed.taker, 20), {}, NOW, "picked_up");
+    await verify("wrong_signer_pickup_after_release", "The phone that gave the run back signs the pickup of the next phone's acceptance.", await step(reaccepted, "picked_up", { challenge: CHALLENGE }, ed.driver, 20), {}, NOW, "wrong_signer");
+    await verify("withdrawn_after_release", "The donor withdraws a run given back.", await step(givenBack, "withdrawn", { reason: "gone" }, ed.donor, 9), {}, NOW, "withdrawn");
+    const handedOn = await step(check1, "handed_on", { to_key: ed.taker.public_x, reason: "end of shift" }, ed.driver, 40);
+    await verify("handed_on", "On the way, the driver hands the lot on to a named phone; until it takes over, the first driver holds the run.", handedOn, {}, NOW, "handed_on");
+    const tookOver = await step(handedOn, "took_over", {}, ed.taker, 42);
+    const carried = await step(tookOver, "checkpoint", { temp_c: 3.8 }, ed.taker, 50);
+    await verify("handed_on_then_received", "The named phone takes the lot over and signs its own checkpoint; the receiver signs received.", await step(carried, "received", { site: SHELTER, bag: BAG, portions: 12 }, ed.receiver, 60), {}, NOW, "received");
+    await verify("handed_on_again", "Before anyone takes over, the first driver names another phone instead.", await step(await step(handedOn, "handed_on", { to_key: ed.stranger.public_x, reason: "the first one didn't come" }, ed.driver, 45), "took_over", {}, ed.stranger, 46), {}, NOW, "took_over");
+    await verify("wrong_signer_took_over", "A phone the driver didn't name takes the lot over.", await step(handedOn, "took_over", {}, ed.stranger, 42), {}, NOW, "wrong_signer");
+    await verify("wrong_signer_old_driver_after_handoff", "After the handoff, the first driver signs a checkpoint.", await step(tookOver, "checkpoint", {}, ed.driver, 50), {}, NOW, "wrong_signer");
+    await verify("wrong_signer_old_driver_receives", "A phone that carried the lot earlier signs received.", await step(tookOver, "received", { site: SHELTER, bag: BAG }, ed.driver, 60), {}, NOW, "wrong_signer");
+    await verify("bad_link_handed_on_to_self", "A handoff naming the driver's own key.", await step(check1, "handed_on", { to_key: ed.driver.public_x, reason: "test" }, ed.driver, 40), {}, NOW, "bad_link");
+    await verify("bad_link_handed_on_no_key", "A handoff naming no device key.", await step(check1, "handed_on", { reason: "end of shift" }, ed.driver, 40), {}, NOW, "bad_link");
+    await verify("bad_link_released_no_reason", "Giving a run back without saying why.", await step(accepted, "released", {}, ed.driver, 8), {}, NOW, "bad_link");
+    await verify("bad_order_released_after_pickup", "A run given back after the pickup: on the way it's handed on instead.", await step(pickedUp, "released", { reason: "late" }, ed.driver, 25), {}, NOW, "bad_order");
+    await verify("bad_order_took_over_without_handoff", "took_over with no handoff before it.", await step(check1, "took_over", {}, ed.taker, 40), {}, NOW, "bad_order");
     const problem = await step(received, "problem", { site: SHELTER, reason: "packaging_damaged" }, ed.receiver, 120);
     await verify("problem_after_received", "The receiver reports a problem within 24 hours; the state stays received.", problem, {}, at(125), "received");
     const driverOnly = await step([ticket], "accepted", { to: SHELTER }, ed.driver, 5);

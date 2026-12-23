@@ -616,15 +616,18 @@ CUSTODY_RULES = {
     "version": 1,
     "events": {
         "offered": {"by": "donor", "after": ["ticket"]},
-        "accepted": {"by": "driver", "after": ["ticket", "offered"]},
+        "accepted": {"by": "driver", "after": ["ticket", "offered", "released"]},
         "picked_up": {"by": "driver", "after": ["accepted"]},
-        "checkpoint": {"by": "driver", "after": ["picked_up", "checkpoint", "rerouted", "short"]},
-        "rerouted": {"by": "driver", "after": ["accepted", "picked_up", "checkpoint", "rerouted", "short"]},
-        "received": {"by": "destination", "after": ["picked_up", "checkpoint", "rerouted", "short"]},
-        "refused": {"by": "destination", "after": ["picked_up", "checkpoint", "rerouted", "short"]},
-        "withdrawn": {"by": "donor", "after": ["ticket", "offered", "accepted"]},
-        "lost": {"by": "driver", "after": ["picked_up", "checkpoint", "rerouted", "short"]},
-        "short": {"by": "driver", "after": ["picked_up", "checkpoint", "rerouted", "short"]},
+        "checkpoint": {"by": "driver", "after": ["picked_up", "checkpoint", "rerouted", "short", "took_over"]},
+        "rerouted": {"by": "driver", "after": ["accepted", "picked_up", "checkpoint", "rerouted", "short", "took_over"]},
+        "received": {"by": "destination", "after": ["picked_up", "checkpoint", "rerouted", "short", "took_over"]},
+        "refused": {"by": "destination", "after": ["picked_up", "checkpoint", "rerouted", "short", "took_over"]},
+        "withdrawn": {"by": "donor", "after": ["ticket", "offered", "accepted", "released"]},
+        "lost": {"by": "driver", "after": ["picked_up", "checkpoint", "rerouted", "short", "took_over"]},
+        "short": {"by": "driver", "after": ["picked_up", "checkpoint", "rerouted", "short", "took_over"]},
+        "released": {"by": "driver", "after": ["accepted"]},
+        "handed_on": {"by": "driver", "after": ["picked_up", "checkpoint", "rerouted", "short", "took_over", "handed_on"]},
+        "took_over": {"by": "driver", "after": ["handed_on"]},
         "problem": {"by": "destination", "after": ["received"]},
     },
     "final": ["received", "refused", "withdrawn", "lost"],
@@ -670,6 +673,8 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
     previous = "ticket"
     last_at = -math.inf
     driver_key = None
+    drivers = set()
+    handed_to = None
     offered_to = None
     offer_key = None
     offer = None
@@ -734,12 +739,28 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
                 if strict_eq(key, offer_key):
                     return fail("wrong_signer", i, "The donor's device can't also accept the run as driver.")
                 driver_key = key
+                drivers.add(key)
                 to = get(data, "to")
                 destination = to if isinstance(to, str) else offered_to
                 if not truthy(destination) or (truthy(offered_to) and not strict_eq(destination, offered_to)):
                     return fail("bad_link", i, f"This lot was offered to {offered_to}; a driver takes it there, or signs a reroute." if truthy(offered_to) else "Accepting a run names the receiver's site.")
+            elif event == "took_over":
+                if not strict_eq(key, handed_to):
+                    return fail("wrong_signer", i, "Only the phone the driver handed the lot on to can take it over.")
+                driver_key = key
+                drivers.add(key)
             elif not strict_eq(key, driver_key):
-                return fail("wrong_signer", i, f"Link {i} was signed by a different device from the one that accepted the run.")
+                return fail("wrong_signer", i, f"Link {i} was signed by a different device from the one that holds the run.")
+            if event == "released":
+                reason = get(data, "reason")
+                if not isinstance(reason, str) or not reason:
+                    return fail("bad_link", i, "Giving a run back says why.")
+            if event == "handed_on":
+                to_key = get(data, "to_key")
+                reason = get(data, "reason")
+                if not is_key(to_key) or strict_eq(to_key, driver_key) or strict_eq(to_key, offer_key) or not isinstance(reason, str) or not reason:
+                    return fail("bad_link", i, "Handing a lot on names the other phone's device key (not this one's, not the donor's) and says why.")
+                handed_to = to_key
             if event == "rerouted":
                 to = get(data, "to")
                 if not isinstance(to, str) or strict_eq(to, destination):
@@ -761,8 +782,8 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
             if event == "checkpoint" and get(data, "temp_c") is not UNDEF:
                 readings.append({"at": get(link, "at"), "temp_c": data["temp_c"], "source": "sensor" if get(data, "source") == "sensor" else "manual"})
         if rule["by"] == "destination":
-            if strict_eq(key, driver_key) or strict_eq(key, offer_key):
-                return fail("wrong_signer", i, "The receiver signs with its own device, not the driver's or the donor's.")
+            if (isinstance(key, str) and key in drivers) or strict_eq(key, offer_key):
+                return fail("wrong_signer", i, "The receiver signs with its own device, not a driver's or the donor's.")
             if truthy(receiver_key) and not strict_eq(key, receiver_key):
                 return fail("wrong_signer", i, "Only the receiver's device named in the offer can sign how the run ended.")
             if not strict_eq(get(data, "site"), destination):

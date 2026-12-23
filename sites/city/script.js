@@ -174,7 +174,7 @@ function moveParties() {
     const n = Number(d.label.split(" ")[1]);
     g.setAttribute("transform", `translate(${X(pos.x) + ((n % 4) - 1.5) * 7} ${Y(pos.y) + ((Math.floor(n / 4) % 4) - 1.5) * 7})`);
     const phase = d.task?.phase ?? "";
-    g.classList.toggle("carrying", ["to receiver", "at receiver"].includes(phase));
+    g.classList.toggle("carrying", ["to receiver", "at receiver", "broken down"].includes(phase));
     g.classList.toggle("to-donor", ["to donor", "at donor", "accepting", "reading"].includes(phase));
     g.classList.toggle("off", !d.onShift || city.net.isOff(d.id));
     g.setAttribute("aria-label", `${d.label}${d.task ? `, ${phase}` : d.onShift ? ", on shift" : ", off shift"}`);
@@ -194,7 +194,7 @@ function moveParties() {
     if (d?.task?.run === run.id && d.task.phase === "to receiver") {
       const pos = City.positionOf(d, t);
       svg("path", { class: "route", d: `M${X(pos.x)} ${Y(pos.y)} L${X(rcv.pos.x)} ${Y(pos.y)} L${X(rcv.pos.x)} ${Y(rcv.pos.y)}` }, ui.routes);
-    } else if (run.state === "offered" && t < run.pickupBy) {
+    } else if (["offered", "released"].includes(run.state) && t < run.pickupBy) {
       svg("path", { class: "offer", d: `M${X(donor.pos.x)} ${Y(donor.pos.y)} L${X(rcv.pos.x)} ${Y(rcv.pos.y)}` }, ui.routes);
     }
   }

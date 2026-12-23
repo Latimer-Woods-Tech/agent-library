@@ -233,3 +233,40 @@ test("a booked lot doesn't leave its door before the time in its signed offer", 
   const later = await pickup();
   assert.notEqual(later.code, "not_ready");
 });
+
+test("a car that breaks down hands its lot on: only the named phone takes it over, and the first can't sign after", async () => {
+  const c = await City.create(SEED + 3);
+  let d = null;
+  // Wait for a driver on the way to a receiver while another phone is free to take over.
+  const free = (x) => x.onShift && !x.task && !x.manual && x.card;
+  for (let n = 0; n < 400 && !d; n += 1) {
+    await c.advance(5 * MIN);
+    if (c.drivers.some(free)) d = c.drivers.find((x) => x.task?.phase === "to receiver" && x.chain?.at(-1)?.event !== "handed_on");
+  }
+  assert.ok(d, "no driver was on the way to a receiver with another free");
+  const id = d.task.run;
+  const first = d.key;
+  const done = c.task(() => c.handOn(d, id));
+  await c.advance(0);
+  await done;
+  const handed = d.chain.at(-1);
+  assert.equal(handed.event, "handed_on", "nobody was free to take the lot over");
+  const helper = c.byKey.get(handed.data.to_key);
+  assert.ok(helper && helper !== d);
+  await c.advance(3 * HOUR);
+  const run = c.runs.get(id);
+  const chain = await c.store.get(`${run.room}/chain/${id}`);
+  const took = chain.find((link) => link.event === "took_over");
+  assert.equal(took?.key, handed.data.to_key);
+  assert.ok(["received", "refused", "lost"].includes(run.end), run.end);
+  const saved = Custody.now;
+  Custody.now = () => c.clock.t;
+  assert.equal((await Custody.verify(chain)).ok, true);
+  // After the handoff, the first phone's links are refused, and so is a third phone taking over.
+  const upTo = chain.slice(0, chain.indexOf(took) + 1);
+  assert.equal((await Custody.verify(await Custody.append(upTo, "checkpoint", {}, first))).code, "wrong_signer");
+  const atHandoff = chain.slice(0, chain.findIndex((link) => link.event === "handed_on") + 1);
+  const other = c.drivers.find((x) => x !== d && x !== helper);
+  assert.equal((await Custody.verify(await Custody.append(atHandoff, "took_over", {}, other.key))).code, "wrong_signer");
+  Custody.now = saved;
+});

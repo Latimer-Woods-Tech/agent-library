@@ -361,6 +361,12 @@ function custodyData(event, state) {
       return { portions_left: pick([8, 5, 3, 1, 0, 2.5]), reason: pick(["dropped", "dropped", 3]) };
     case "problem":
       return { site: site, reason: pick([...Custody.RULES.problem_reasons, "bad"]) };
+    case "released":
+      return pick([{ reason: "car trouble" }, { reason: "car trouble" }, { reason: "" }, {}]);
+    case "handed_on": {
+      const holder = state.driver_key === K.driver2.public_x ? K.driver : K.driver2;
+      return { to_key: pick([holder.public_x, holder.public_x, holder.public_x, state.driver_key, K.donor.public_x, "junk"]), reason: pick(["end of shift", "end of shift", ""]) };
+    }
   }
   return {};
 }
@@ -369,6 +375,7 @@ function custodySigner(event, state, chain) {
   if (chance(0.15)) return pick(Object.values(K));
   const by = Custody.RULES.events[event].by;
   if (by === "donor") return K.donor;
+  if (event === "took_over") return signerFor(chain[chain.length - 1].data?.to_key) ?? K.driver2;
   if (by === "driver") return event === "accepted" ? pick([K.driver, K.driver, K.driver2]) : (signerFor(state.driver_key) ?? K.driver);
   if (event === "problem") return signerFor(chain[chain.length - 1].key) ?? K.shelter;
   return K[SITE_KEY[state.destination]] ?? K.shelter;

@@ -6,7 +6,8 @@
 // dropped link breaks a hash or a signature.
 //
 // What it proves: the links after the ticket came in this order from the devices named, and
-// nothing was changed. The driver's links all come from the device that accepted the run.
+// nothing was changed. The driver's links all come from the device that holds the run: the one that
+// accepted it, or the one it was handed on to (handed_on, took_over).
 // What it doesn't prove: which organization owns a device key. A real deployment would list
 // staff device keys in each organization's agent-manifest.json, as the donor's ticket key is
 // listed now. The donor's own door can check its own device's links, which is what makes an
@@ -23,17 +24,25 @@ const RULES = {
   // The events, who signs each, and which events may come right before it.
   events: {
     offered: { by: "donor", after: ["ticket"] },
-    accepted: { by: "driver", after: ["ticket", "offered"] },
+    accepted: { by: "driver", after: ["ticket", "offered", "released"] },
     picked_up: { by: "driver", after: ["accepted"] },
-    checkpoint: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short"] },
-    rerouted: { by: "driver", after: ["accepted", "picked_up", "checkpoint", "rerouted", "short"] },
-    received: { by: "destination", after: ["picked_up", "checkpoint", "rerouted", "short"] },
-    refused: { by: "destination", after: ["picked_up", "checkpoint", "rerouted", "short"] },
+    checkpoint: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short", "took_over"] },
+    rerouted: { by: "driver", after: ["accepted", "picked_up", "checkpoint", "rerouted", "short", "took_over"] },
+    received: { by: "destination", after: ["picked_up", "checkpoint", "rerouted", "short", "took_over"] },
+    refused: { by: "destination", after: ["picked_up", "checkpoint", "rerouted", "short", "took_over"] },
     // Loss. The donor withdraws a lot that no longer exists before it leaves the door; the
     // driver records a lot lost on the way, or part of it ("short", with the portions left).
-    withdrawn: { by: "donor", after: ["ticket", "offered", "accepted"] },
-    lost: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short"] },
-    short: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short"] },
+    withdrawn: { by: "donor", after: ["ticket", "offered", "accepted", "released"] },
+    lost: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short", "took_over"] },
+    short: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short", "took_over"] },
+    // Changing hands. Before the pickup, the driver gives the run back ("released") and anyone
+    // may accept it again. On the way, the driver hands the lot on to one other phone, naming
+    // its device key ("handed_on", data.to_key), and only that phone can take it over; from
+    // "took_over" on, the driver's links come from the new phone. Until then the first driver
+    // still holds the lot, and may name another phone instead.
+    released: { by: "driver", after: ["accepted"] },
+    handed_on: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short", "took_over", "handed_on"] },
+    took_over: { by: "driver", after: ["handed_on"] },
     // After the end: the receiver found something wrong once the lot was inside (opened it
     // that night). It doesn't undo the run; the kitchen sees it on the run's record.
     problem: { by: "destination", after: ["received"] },
@@ -348,6 +357,9 @@ export class Custody {
     // pickup). The door, not the chain, refuses a pickup before the window.
     let lastAt = -Infinity;
     let driverKey = null;
+    // Every phone that has held the run, and the one it was last handed on to.
+    const drivers = new Set();
+    let handedTo = null;
     let offeredTo = null;
     let offerKey = null;
     let offer = null;
@@ -421,12 +433,28 @@ export class Custody {
             return fail("wrong_signer", i, "The donor's device can't also accept the run as driver.");
           }
           driverKey = link.key;
+          drivers.add(link.key);
           destination = typeof link.data?.to === "string" ? link.data.to : offeredTo;
           if (!destination || (offeredTo && destination !== offeredTo)) {
             return fail("bad_link", i, offeredTo ? `This lot was offered to ${offeredTo}; a driver takes it there, or signs a reroute.` : "Accepting a run names the receiver's site.");
           }
+        } else if (link.event === "took_over") {
+          if (link.key !== handedTo) {
+            return fail("wrong_signer", i, "Only the phone the driver handed the lot on to can take it over.");
+          }
+          driverKey = link.key;
+          drivers.add(link.key);
         } else if (link.key !== driverKey) {
-          return fail("wrong_signer", i, `Link ${i} was signed by a different device from the one that accepted the run.`);
+          return fail("wrong_signer", i, `Link ${i} was signed by a different device from the one that holds the run.`);
+        }
+        if (link.event === "released" && (typeof link.data?.reason !== "string" || !link.data.reason)) {
+          return fail("bad_link", i, "Giving a run back says why.");
+        }
+        if (link.event === "handed_on") {
+          if (!Custody.isKey(link.data?.to_key) || link.data.to_key === driverKey || link.data.to_key === offerKey || typeof link.data?.reason !== "string" || !link.data.reason) {
+            return fail("bad_link", i, "Handing a lot on names the other phone's device key (not this one's, not the donor's) and says why.");
+          }
+          handedTo = link.data.to_key;
         }
         if (link.event === "rerouted") {
           if (typeof link.data?.to !== "string" || link.data.to === destination) {
@@ -454,8 +482,8 @@ export class Custody {
         }
       }
       if (rule.by === "destination") {
-        if (link.key === driverKey || link.key === offerKey) {
-          return fail("wrong_signer", i, "The receiver signs with its own device, not the driver's or the donor's.");
+        if (drivers.has(link.key) || link.key === offerKey) {
+          return fail("wrong_signer", i, "The receiver signs with its own device, not a driver's or the donor's.");
         }
         if (receiverKey && link.key !== receiverKey) {
           return fail("wrong_signer", i, "Only the receiver's device named in the offer can sign how the run ended.");

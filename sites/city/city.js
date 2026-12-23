@@ -101,6 +101,7 @@ const REASONS = {
   lost: ["spilled", "too_warm", "too_cold", "vehicle", "other"],
   short: ["spilled", "damaged_pack", "too_warm", "other"],
   rerouted: ["receiver_full", "receiver_closed", "no_answer", "other"],
+  handed_on: ["vehicle", "unwell", "other"],
   problem: Custody.RULES.problem_reasons,
 };
 export { REASONS };
@@ -130,6 +131,13 @@ const encoder = new TextEncoder();
 async function sha256hex(text) {
   const digest = await globalThis.crypto.subtle.digest("SHA-256", encoder.encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * A run anyone may take: offered, given back ("released"), or accepted and lapsed.
+ */
+function takeableState(item) {
+  return item.state === "offered" || item.state === "released" || (item.state === "accepted" && item.lapsed);
 }
 
 /**
@@ -212,7 +220,7 @@ export class City {
     this.forgeries = [];
     this.doubles = [];
     this.confirms = [];
-    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0, stamps: 0, turn_refused: 0, promises_kept: 0, promises_broken: 0, eta_n: 0, eta_err_ms: 0, eta_late: 0, notes_sealed: 0, notes_public: 0, not_vouched: 0, shift_keys: 0, booked: 0, booked_taken: 0, booked_waits: 0, riders: 0, trips_batched: 0 };
+    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0, stamps: 0, turn_refused: 0, promises_kept: 0, promises_broken: 0, eta_n: 0, eta_err_ms: 0, eta_late: 0, notes_sealed: 0, notes_public: 0, not_vouched: 0, shift_keys: 0, booked: 0, booked_taken: 0, booked_waits: 0, riders: 0, trips_batched: 0, released: 0, handoffs: 0 };
     // Where phones were, as places signed it (witness.js), and the signed drive times between places.
     this.places = new Map();
     this.posts = [];
@@ -650,7 +658,7 @@ export class City {
     this.call(donor, "GET", `/v1/rooms/${run.room}/chains/${run.id}`, null, async (reply) => {
       const base = reply?.status === 200 ? reply.body.chain : run.local;
       const v = await Custody.verify(base, { donorKey: donor.key.public_x });
-      if (!v.ok || !["offered", "accepted"].includes(v.state)) return;
+      if (!v.ok || !["offered", "accepted", "released"].includes(v.state)) return;
       const chain = await Custody.append(base, "withdrawn", { reason: "gone" }, donor.key);
       run.local = chain;
       await this.signed("run", run.id, chain, donor, { donorKey: donor.key.public_x });
@@ -809,7 +817,7 @@ export class City {
   async takeable(d, list) {
     const out = [];
     for (const item of list) {
-      if (item.state !== "offered" && !(item.state === "accepted" && item.lapsed)) continue;
+      if (!takeableState(item)) continue;
       const ticket = item.chain[0];
       const donor = this.byOrigin.get(ticket.issuer_origin);
       if (!donor) continue;
@@ -855,8 +863,8 @@ export class City {
       d.task = null;
       return;
     }
-    const at = chain.findIndex((link) => link.event === "accepted");
-    const base = at === -1 ? chain : chain.slice(0, at);
+    // A lapsed acceptance is replaced; a run given back is taken after its "released".
+    const base = chain.at(-1).event === "accepted" ? chain.slice(0, -1) : chain;
     // The phone promises a time at the donor's door, and shows where it is (its latest stamp).
     // A booked lot: the time is never before the lot is ready.
     const ready = readyAt(chain);
@@ -955,6 +963,8 @@ export class City {
         run.state = "door_refused";
         this.counts.door_refused += 1;
       }
+      // The lots accepted with it go back to the room for another phone.
+      await this.giveBack(d, d.task?.ahead ?? [], "main_lot_refused");
       d.task = null;
       return;
     }
@@ -1015,7 +1025,7 @@ export class City {
     const dest = offeredTo(d.chain);
     const withList = async (list) => {
       for (const item of list) {
-        if (item.state !== "offered" || item.chain[0].issuer_origin !== donor.origin) continue;
+        if (!["offered", "released"].includes(item.state) || item.chain[0].issuer_origin !== donor.origin) continue;
         const id = await Custody.hash(item.chain[0]);
         const run = this.runs.get(id);
         if (id === mainId || !run || run.end || donor.withdrawn.has(run.lotKey)) continue;
@@ -1028,6 +1038,8 @@ export class City {
       const next = async () => {
         const chain = picks.shift();
         if (!chain || d.riders.length >= MAX_RIDERS || d.task?.run !== mainId) {
+          // Lots this phone accepted but won't carry on this trip go back to the room.
+          await this.giveBack(d, chain ? [chain, ...picks] : [], "trip_full");
           if (d.riders.length) {
             this.counts.trips_batched += 1;
             this.log({ kind: "run", id: mainId, event: "one trip", party: d.id, verdict: "ok", check: "driver", note: `${d.label} carries ${d.riders.length + 1} lots from ${donor.org} to one door on this trip.` });
@@ -1070,6 +1082,29 @@ export class City {
     const v = await Custody.verify(chain);
     const seen = this.freshStamp(d);
     return Custody.append(chain, "accepted", { to: v.offered_to, by, box: d.card, ...(d.vouch ? { vouch: d.vouch } : {}), ...(seen ? { seen } : {}) }, d.key);
+  }
+
+  /**
+   * Give back runs this phone accepted and won't carry: each gets a signed "released", and the
+   * room offers it again to any phone (custody.js).
+   */
+  async giveBack(d, chains, reason) {
+    for (const chain of chains) {
+      const last = chain.at(-1);
+      if (last.event !== "accepted" || last.key !== d.key.public_x) continue;
+      this.as(d);
+      const id = await Custody.hash(chain[0]);
+      const back = await Custody.append(chain, "released", { reason }, d.key);
+      await this.signed("run", id, back, d);
+      this.push(d, "chains", id, back);
+      const run = this.runs.get(id);
+      if (run && !run.end && run.driver === d.id) {
+        run.driver = null;
+        run.state = "released";
+      }
+      this.counts.released += 1;
+      this.log({ kind: "run", id, event: "given back", party: d.id, verdict: "ok", check: "Custody.verify", note: `${d.label}'s phone gave the run back before the pickup (${reason}); any phone may take it now.` });
+    }
   }
 
   /**
@@ -1134,11 +1169,12 @@ export class City {
    * Drive the lot to its receiver: checkpoints with readings on the way, and now and then a
    * reroute, a short count or a loss, each a link the driver's phone signs.
    */
-  async toReceiver(d, id) {
+  async toReceiver(d, id, options = {}) {
     const run = this.runs.get(id);
     let dest = this.byOrigin.get((await Custody.verify(d.chain)).destination);
-    // A trip with several lots for one door goes to that door: no reroute.
-    if (this.r.chance(0.04) && !d.riders.length) {
+    // A trip with several lots for one door goes to that door: no reroute. Nor does a lot
+    // already handed on: the phone that took it over goes where the record says.
+    if (this.r.chance(0.04) && !d.riders.length && !options.handedOn) {
       const item = this.donors.find((x) => x.id === run.donor).items.find((i) => i.id === run.item);
       const other = this.chooseReceiver(dest, item, 0, dest);
       if (other) {
@@ -1165,20 +1201,22 @@ export class City {
     const rate = hot ? -(fault ? 0.7 : 0.15) : fault ? 0.3 : 0.02;
     const t0 = this.clock.t;
     const trouble = this.r.next();
-    const mishap = trouble < 0.015 ? "lost" : trouble < 0.06 ? "short" : null;
+    // Now and then the car breaks down on the way: the lot is handed on to another driver.
+    const mishap = trouble < 0.015 ? "lost" : trouble < 0.06 ? "short" : trouble < 0.08 && !options.handedOn ? "breakdown" : null;
     const mishapAt = t0 + Math.round(ms * this.r.float(0.3, 0.8));
     const steps = [];
     // On the way: the phone signs its ETA as it leaves the donor's door, and again at each
     // street post it passes, with the post's stamp. The ETA comes from the signed times of past
     // runs between those places when there are some, else from the distance.
-    steps.push({ t: t0 + 30 * 1000, what: "eta", place: this.parties.get(run.donor) });
+    if (!options.handedOn) steps.push({ t: t0 + 30 * 1000, what: "eta", place: this.parties.get(run.donor) });
     for (const post of this.postsOnRoute(d.leg)) steps.push({ t: post.t, what: "eta", place: post.post });
     if (hot || cold) for (let t = t0 + this.r.int(6, 10) * MIN; t < t0 + ms - MIN; t += this.r.int(7, 11) * MIN) steps.push({ t, what: "checkpoint" });
     if (mishap) steps.push({ t: mishapAt, what: mishap });
     steps.sort((a, b) => a.t - b.t);
     for (const step of steps) {
       this.at(step.t, d, async () => {
-        if (d.task?.run !== id || run.end) return;
+        if (d.task?.run !== id || d.task.phase !== "to receiver" || run.end) return;
+        if (step.what === "breakdown") return this.handOn(d, id);
         let chain;
         if (step.what === "eta") {
           const stamp = step.place.role === "post" ? await this.stampFor(d, step.place) : d.runStamp;
@@ -1218,7 +1256,7 @@ export class City {
       });
     }
     this.at(t0 + ms, d, async () => {
-      if (d.task?.run !== id || run.end) return;
+      if (d.task?.run !== id || d.task.phase !== "to receiver" || run.end) return;
       this.arrive(d);
       d.task.phase = "at receiver";
       // The receiver's door stamps the phone: how long the drive really took, for the record.
@@ -1236,6 +1274,74 @@ export class City {
       }
       for (const rider of [...d.riders]) await this.atReceiver(dest, d, rider.id);
       await this.atReceiver(dest, d, id);
+    });
+  }
+
+  /**
+   * The car broke down on the way: the nearest free driver comes to it. The phone holding the
+   * lot signs "handed_on" naming the other phone's key, for each lot in the car; that phone
+   * signs "took_over" when it has them (custody.js), and the first phone seals the drop-off
+   * again to it. No other phone can take the lots over, and the first can't sign for them after.
+   */
+  async handOn(d, id) {
+    const run = this.runs.get(id);
+    const here = C.round(C.pos(this, d));
+    const helper = this.drivers.filter((x) => x !== d && x.onShift && !x.task && !x.manual && x.card).sort((a, b) => this.blocks(here, a.pos) - this.blocks(here, b.pos))[0];
+    // Nobody free: the driver gets the car going again and drives on.
+    if (!helper) return;
+    d.pos = here;
+    d.leg = null;
+    d.task.phase = "broken down";
+    const reason = this.r.pick(REASONS.handed_on);
+    this.as(d);
+    const lots = [{ id, held: d }, ...d.riders.map((rider) => ({ id: rider.id, held: rider }))];
+    for (const lot of lots) {
+      lot.held.chain = await Custody.append(lot.held.chain, "handed_on", { to_key: helper.key.public_x, reason }, d.key);
+      await this.signed("run", lot.id, lot.held.chain, d);
+      this.push(d, "chains", lot.id, lot.held.chain, (reply) => this.driverAnswer(d, lot.id, reply));
+    }
+    helper.task = { run: id, phase: "to handoff" };
+    const ms = this.blocks(helper.pos, here) ? this.travelMs(helper.pos, here) : PARK_MS;
+    this.drive(helper, here, ms);
+    this.log({ kind: "run", id, event: "handed on", party: d.id, verdict: "ok", check: "Custody.verify", note: `${d.label}'s car stopped (${reason}). Its phone signed the ${lots.length > 1 ? `${lots.length} lots` : "lot"} on to ${helper.label}'s phone, which is on its way.` });
+    this.at(this.clock.t + ms, helper, async () => {
+      this.arrive(helper);
+      if (run.end || d.task?.run !== id) {
+        helper.task = null;
+        if (d.task?.phase === "broken down") d.task = null;
+        return;
+      }
+      this.as(helper);
+      for (const lot of lots) {
+        lot.held.chain = await Custody.append(lot.held.chain, "took_over", {}, helper.key);
+        await this.signed("run", lot.id, lot.held.chain, helper);
+        this.push(helper, "chains", lot.id, lot.held.chain, (reply) => this.driverAnswer(helper, lot.id, reply));
+        const r = this.runs.get(lot.id);
+        if (r) r.driver = helper.id;
+      }
+      // The drop-off travels sealed from the first phone to the new one, never in the open.
+      helper.drop = null;
+      if (d.drop) {
+        this.as(d);
+        const note = await DoorNote.give(d, id, helper.card, d.drop);
+        const opened = await DoorNote.open(note, { run: id, fromKey: d.key.public_x, member: helper.member });
+        if (opened.ok) helper.drop = opened.drop;
+        else this.honestFailures.push({ kind: "door_note", id, event: "handed_on", code: opened.code, party: helper.id, reason: opened.reason });
+      }
+      helper.chain = d.chain;
+      helper.riders = d.riders;
+      helper.runStamp = null;
+      helper.task = { run: id, phase: "to receiver" };
+      // The first car is off the road for half an hour, then back on shift.
+      this.at(this.clock.t + 30 * MIN, d, () => {
+        if (d.task?.phase === "broken down") d.task = null;
+      });
+      d.chain = null;
+      d.riders = [];
+      d.drop = null;
+      this.counts.handoffs += 1;
+      this.log({ kind: "run", id, event: "took over", party: helper.id, verdict: "ok", check: "Custody.verify", note: `${helper.label}'s phone took over from ${d.label}'s; from here only it signs for the ${lots.length > 1 ? "lots" : "lot"}.` });
+      await this.toReceiver(helper, id, { handedOn: true });
     });
   }
 
@@ -2371,7 +2477,7 @@ export class City {
           resolve({ ok: false, code: reply ? reply.body.code : "no_answer", reason: reply ? reply.body.reason : "The relay didn't answer." });
           return;
         }
-        if (reply.body.state !== "offered" && !(reply.body.state === "accepted" && reply.body.lapsed)) {
+        if (!takeableState(reply.body)) {
           resolve({ ok: false, code: "taken", reason: `This run is ${reply.body.state} already.` });
           return;
         }
@@ -2520,6 +2626,7 @@ export class City {
       couriers: { shift_keys: c.shift_keys, not_vouched: c.not_vouched },
       booked: { offered: c.booked, taken_ahead: c.booked_taken, waited_at_door: c.booked_waits },
       batched: { trips: c.trips_batched, lots_riding_along: c.riders },
+      changed_hands: { handed_on: c.handoffs, given_back: c.released },
       eta: { runs: c.eta_n, mean_error_min: c.eta_n ? Math.round((c.eta_err_ms / c.eta_n / MIN) * 10) / 10 : null, late: c.eta_late, legs_known: this.legs.size },
     };
   }

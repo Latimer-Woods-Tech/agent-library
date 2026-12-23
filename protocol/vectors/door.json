@@ -652,7 +652,7 @@
         "ok": false,
         "code": "wrong_signer",
         "at_link": 3,
-        "reason": "Link 3 was signed by a different device from the one that accepted the run."
+        "reason": "Link 3 was signed by a different device from the one that holds the run."
       }
     }
   ]

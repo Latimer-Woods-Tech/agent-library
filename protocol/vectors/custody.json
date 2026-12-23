@@ -2,7 +2,7 @@
   "suite": "custody",
   "protocol": "docs/TICKET-PROTOCOL.md",
   "generated_by": "protocol/vectors/gen-vectors.mjs",
-  "count": 90,
+  "count": 105,
   "vectors": [
     {
       "name": "ticket_only",
@@ -1223,6 +1223,1474 @@
         "bag": "K7QM",
         "received_portions": null,
         "problem": null
+      }
+    },
+    {
+      "name": "released",
+      "description": "The driver gives the run back before the pickup.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "released",
+            "at": "2026-12-20T17:08:00.000Z",
+            "data": {
+              "reason": "car won't start"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "iE0z-8k-Yf8UeZb5SsqGzUfshaqjCcJC94-ySb7fWJRQrsF7nFlglIVZgDpOtnvEzwKx1gSnTpHFIDScesP1Ag"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": true,
+        "state": "released",
+        "destination": "https://shelter.example.test",
+        "driver_key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+        "offered_to": "https://shelter.example.test",
+        "kind": [
+          "cold"
+        ],
+        "portions": 12,
+        "last_at": "2026-12-20T17:08:00.000Z",
+        "lapsed": false,
+        "readings": [],
+        "portions_left": null,
+        "receiver_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+        "receiver_named_by": "donor",
+        "ended": null,
+        "bag": "K7QM",
+        "received_portions": null,
+        "problem": null
+      }
+    },
+    {
+      "name": "released_then_accepted",
+      "description": "Another phone accepts a run given back; its pickup is that phone's to sign.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "released",
+            "at": "2026-12-20T17:08:00.000Z",
+            "data": {
+              "reason": "car won't start"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "iE0z-8k-Yf8UeZb5SsqGzUfshaqjCcJC94-ySb7fWJRQrsF7nFlglIVZgDpOtnvEzwKx1gSnTpHFIDScesP1Ag"
+          },
+          {
+            "v": 1,
+            "prev": "d20df7d12e92dd259a9a3ca73e42cc39136a1f85fe31aaedfbc1746c0db042b5",
+            "event": "accepted",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {},
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "f0jsZbY2DCS8OMs8jY3LxyHPHQNZl0s2b64W3Oo6Stb0laYeilPxSQd8TWUtIwLOqrtxXDnb_L5W1O3KoNbTDQ"
+          },
+          {
+            "v": 1,
+            "prev": "6340179e03ba0cdb17e8a2482e00eb27c30e96553b8f046b8394e88b8b18d08b",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "Kb2Rw-cjksvbvHMK8NR46g4IeApe4NcsTN6PiM_Bi8HwJoKMuNaVljjwyAzGuxAr16Cukz9s6ZLN1Xy9FjiRAw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": true,
+        "state": "picked_up",
+        "destination": "https://shelter.example.test",
+        "driver_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "offered_to": "https://shelter.example.test",
+        "kind": [
+          "cold"
+        ],
+        "portions": 12,
+        "last_at": "2026-12-20T17:20:00.000Z",
+        "lapsed": false,
+        "readings": [],
+        "portions_left": null,
+        "receiver_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+        "receiver_named_by": "donor",
+        "ended": null,
+        "bag": "K7QM",
+        "received_portions": null,
+        "problem": null
+      }
+    },
+    {
+      "name": "wrong_signer_pickup_after_release",
+      "description": "The phone that gave the run back signs the pickup of the next phone's acceptance.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "released",
+            "at": "2026-12-20T17:08:00.000Z",
+            "data": {
+              "reason": "car won't start"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "iE0z-8k-Yf8UeZb5SsqGzUfshaqjCcJC94-ySb7fWJRQrsF7nFlglIVZgDpOtnvEzwKx1gSnTpHFIDScesP1Ag"
+          },
+          {
+            "v": 1,
+            "prev": "d20df7d12e92dd259a9a3ca73e42cc39136a1f85fe31aaedfbc1746c0db042b5",
+            "event": "accepted",
+            "at": "2026-12-20T17:10:00.000Z",
+            "data": {},
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "f0jsZbY2DCS8OMs8jY3LxyHPHQNZl0s2b64W3Oo6Stb0laYeilPxSQd8TWUtIwLOqrtxXDnb_L5W1O3KoNbTDQ"
+          },
+          {
+            "v": 1,
+            "prev": "6340179e03ba0cdb17e8a2482e00eb27c30e96553b8f046b8394e88b8b18d08b",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "-W6QXJDyNwoFsE02avJ6jmzjyMf25fScYRisaIHClzbBoP229-PK_uQl8dEqvvmiehl0Xs0aNe2IK0fV6IkEAA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "wrong_signer",
+        "at_link": 5,
+        "reason": "Link 5 was signed by a different device from the one that holds the run."
+      }
+    },
+    {
+      "name": "withdrawn_after_release",
+      "description": "The donor withdraws a run given back.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "released",
+            "at": "2026-12-20T17:08:00.000Z",
+            "data": {
+              "reason": "car won't start"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "iE0z-8k-Yf8UeZb5SsqGzUfshaqjCcJC94-ySb7fWJRQrsF7nFlglIVZgDpOtnvEzwKx1gSnTpHFIDScesP1Ag"
+          },
+          {
+            "v": 1,
+            "prev": "d20df7d12e92dd259a9a3ca73e42cc39136a1f85fe31aaedfbc1746c0db042b5",
+            "event": "withdrawn",
+            "at": "2026-12-20T17:09:00.000Z",
+            "data": {
+              "reason": "gone"
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "uYyJkaHe9hmcxvyCh0fiVnCYW4bCEJTI5kZ5djuPP366h6q6FTP2--i06fQcuDatbWDWl7e436hWltsgKXWUDA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": true,
+        "state": "withdrawn",
+        "destination": "https://shelter.example.test",
+        "driver_key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+        "offered_to": "https://shelter.example.test",
+        "kind": [
+          "cold"
+        ],
+        "portions": 12,
+        "last_at": "2026-12-20T17:09:00.000Z",
+        "lapsed": false,
+        "readings": [],
+        "portions_left": null,
+        "receiver_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+        "receiver_named_by": "donor",
+        "ended": {
+          "reason": "gone"
+        },
+        "bag": "K7QM",
+        "received_portions": null,
+        "problem": null
+      }
+    },
+    {
+      "name": "handed_on",
+      "description": "On the way, the driver hands the lot on to a named phone; until it takes over, the first driver holds the run.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "handed_on",
+            "at": "2026-12-20T17:40:00.000Z",
+            "data": {
+              "to_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "reason": "end of shift"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "LRBFg7Vi5L8LdDyua8RDIgqBCZSnSJb4xhOTR3we8mMePJE0rbwcj43_6kPJhIU6Tk_eF5Qmf4ktz-f1u0FQDg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": true,
+        "state": "handed_on",
+        "destination": "https://shelter.example.test",
+        "driver_key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+        "offered_to": "https://shelter.example.test",
+        "kind": [
+          "cold"
+        ],
+        "portions": 12,
+        "last_at": "2026-12-20T17:40:00.000Z",
+        "lapsed": false,
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": 4,
+            "source": "sensor"
+          }
+        ],
+        "portions_left": null,
+        "receiver_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+        "receiver_named_by": "donor",
+        "ended": null,
+        "bag": "K7QM",
+        "received_portions": null,
+        "problem": null
+      }
+    },
+    {
+      "name": "handed_on_then_received",
+      "description": "The named phone takes the lot over and signs its own checkpoint; the receiver signs received.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "handed_on",
+            "at": "2026-12-20T17:40:00.000Z",
+            "data": {
+              "to_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "reason": "end of shift"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "LRBFg7Vi5L8LdDyua8RDIgqBCZSnSJb4xhOTR3we8mMePJE0rbwcj43_6kPJhIU6Tk_eF5Qmf4ktz-f1u0FQDg"
+          },
+          {
+            "v": 1,
+            "prev": "913d2ddff162198730390234b5bdaf6020b45c7110ae83cca4970769947ded4e",
+            "event": "took_over",
+            "at": "2026-12-20T17:42:00.000Z",
+            "data": {},
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "qWjkm6A1MLM1fr4F4UpZoeT7eGJsNMG1VLOeqW8H8Mj0UDZm3NxKva2XDyALIxhmam8Nn9p0rjQIBSvzV0W0CA"
+          },
+          {
+            "v": 1,
+            "prev": "17e615535dcc3687efb148243c94ba1d8e958c5b18cd0a0e6ae7e3c982ac0161",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:50:00.000Z",
+            "data": {
+              "temp_c": 3.8
+            },
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "uYoEjY7yx-DsMV3Zz_ZKzYjSxi5fGnLbLJ3a_ewJGo5-MUwiVyJGJ3YTElAbV1XDIDIJ_Xs5VYrrdI-mQvoRDw"
+          },
+          {
+            "v": 1,
+            "prev": "ac179481ff2855ff61ddcff7cf1a6cc41abfa54a226337bc61dceb6999c5f4c2",
+            "event": "received",
+            "at": "2026-12-20T18:00:00.000Z",
+            "data": {
+              "site": "https://shelter.example.test",
+              "bag": "K7QM",
+              "portions": 12
+            },
+            "key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+            "sig": "hKKuzDxx4HsvwjulSKsTb7EzRXbaOnKaKDz6tJxJxSmsAH7Tb6v87uNKVXJLL6o_8pRhxLUG1FWlddwF8kLRBw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": true,
+        "state": "received",
+        "destination": "https://shelter.example.test",
+        "driver_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+        "offered_to": "https://shelter.example.test",
+        "kind": [
+          "cold"
+        ],
+        "portions": 12,
+        "last_at": "2026-12-20T18:00:00.000Z",
+        "lapsed": false,
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": 4,
+            "source": "sensor"
+          },
+          {
+            "at": "2026-12-20T17:50:00.000Z",
+            "temp_c": 3.8,
+            "source": "manual"
+          }
+        ],
+        "portions_left": null,
+        "receiver_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+        "receiver_named_by": "donor",
+        "ended": {
+          "site": "https://shelter.example.test",
+          "bag": "K7QM",
+          "portions": 12
+        },
+        "bag": "K7QM",
+        "received_portions": 12,
+        "problem": null
+      }
+    },
+    {
+      "name": "handed_on_again",
+      "description": "Before anyone takes over, the first driver names another phone instead.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "handed_on",
+            "at": "2026-12-20T17:40:00.000Z",
+            "data": {
+              "to_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "reason": "end of shift"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "LRBFg7Vi5L8LdDyua8RDIgqBCZSnSJb4xhOTR3we8mMePJE0rbwcj43_6kPJhIU6Tk_eF5Qmf4ktz-f1u0FQDg"
+          },
+          {
+            "v": 1,
+            "prev": "913d2ddff162198730390234b5bdaf6020b45c7110ae83cca4970769947ded4e",
+            "event": "handed_on",
+            "at": "2026-12-20T17:45:00.000Z",
+            "data": {
+              "to_key": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4",
+              "reason": "the first one didn't come"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "u7H_H1uioPjn6DyTM5-MNDLG1Z3GsGuSf5IXc5kM5-9fc-QeJ_boLp4vb1RZvTkl4fuuV8hA4PpxEivAswDYCQ"
+          },
+          {
+            "v": 1,
+            "prev": "487cc255e0e85e0952e9ab29d9d8162451d516541ce1f01bbc0bb3e6417f0588",
+            "event": "took_over",
+            "at": "2026-12-20T17:46:00.000Z",
+            "data": {},
+            "key": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4",
+            "sig": "qk5DSHhUklqwmYOZAGS13mtw2xwjM0Aiyt2BEW0Q7aesCTwqaprhsayBYtV6MHi8bvTCtCgEtLGCwvMogAmAAw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": true,
+        "state": "took_over",
+        "destination": "https://shelter.example.test",
+        "driver_key": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4",
+        "offered_to": "https://shelter.example.test",
+        "kind": [
+          "cold"
+        ],
+        "portions": 12,
+        "last_at": "2026-12-20T17:46:00.000Z",
+        "lapsed": false,
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": 4,
+            "source": "sensor"
+          }
+        ],
+        "portions_left": null,
+        "receiver_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+        "receiver_named_by": "donor",
+        "ended": null,
+        "bag": "K7QM",
+        "received_portions": null,
+        "problem": null
+      }
+    },
+    {
+      "name": "wrong_signer_took_over",
+      "description": "A phone the driver didn't name takes the lot over.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "handed_on",
+            "at": "2026-12-20T17:40:00.000Z",
+            "data": {
+              "to_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "reason": "end of shift"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "LRBFg7Vi5L8LdDyua8RDIgqBCZSnSJb4xhOTR3we8mMePJE0rbwcj43_6kPJhIU6Tk_eF5Qmf4ktz-f1u0FQDg"
+          },
+          {
+            "v": 1,
+            "prev": "913d2ddff162198730390234b5bdaf6020b45c7110ae83cca4970769947ded4e",
+            "event": "took_over",
+            "at": "2026-12-20T17:42:00.000Z",
+            "data": {},
+            "key": "EqTu6Q0Hgq6hpB747PuyGvW58Sy4NUdfGQcHFFoHfR4",
+            "sig": "CtIYfYUchHIkY6ZUBttBgNnXWr0NLUbDX8-neN4BuODs6vQP2_OLjvE8aHBx3TDQZ2J6ibvEN59sMEjjQq3qDQ"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "wrong_signer",
+        "at_link": 6,
+        "reason": "Only the phone the driver handed the lot on to can take it over."
+      }
+    },
+    {
+      "name": "wrong_signer_old_driver_after_handoff",
+      "description": "After the handoff, the first driver signs a checkpoint.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "handed_on",
+            "at": "2026-12-20T17:40:00.000Z",
+            "data": {
+              "to_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "reason": "end of shift"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "LRBFg7Vi5L8LdDyua8RDIgqBCZSnSJb4xhOTR3we8mMePJE0rbwcj43_6kPJhIU6Tk_eF5Qmf4ktz-f1u0FQDg"
+          },
+          {
+            "v": 1,
+            "prev": "913d2ddff162198730390234b5bdaf6020b45c7110ae83cca4970769947ded4e",
+            "event": "took_over",
+            "at": "2026-12-20T17:42:00.000Z",
+            "data": {},
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "qWjkm6A1MLM1fr4F4UpZoeT7eGJsNMG1VLOeqW8H8Mj0UDZm3NxKva2XDyALIxhmam8Nn9p0rjQIBSvzV0W0CA"
+          },
+          {
+            "v": 1,
+            "prev": "17e615535dcc3687efb148243c94ba1d8e958c5b18cd0a0e6ae7e3c982ac0161",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:50:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "fbxjpQrSJ1U89u-PIUDN7bmdimvrnEwS8OtBu6t_tVKUxRAporRsIV1ZvIBkZ6KkNmuKU9TisstRwV8yd90CBA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "wrong_signer",
+        "at_link": 7,
+        "reason": "Link 7 was signed by a different device from the one that holds the run."
+      }
+    },
+    {
+      "name": "wrong_signer_old_driver_receives",
+      "description": "A phone that carried the lot earlier signs received.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "handed_on",
+            "at": "2026-12-20T17:40:00.000Z",
+            "data": {
+              "to_key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+              "reason": "end of shift"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "LRBFg7Vi5L8LdDyua8RDIgqBCZSnSJb4xhOTR3we8mMePJE0rbwcj43_6kPJhIU6Tk_eF5Qmf4ktz-f1u0FQDg"
+          },
+          {
+            "v": 1,
+            "prev": "913d2ddff162198730390234b5bdaf6020b45c7110ae83cca4970769947ded4e",
+            "event": "took_over",
+            "at": "2026-12-20T17:42:00.000Z",
+            "data": {},
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "qWjkm6A1MLM1fr4F4UpZoeT7eGJsNMG1VLOeqW8H8Mj0UDZm3NxKva2XDyALIxhmam8Nn9p0rjQIBSvzV0W0CA"
+          },
+          {
+            "v": 1,
+            "prev": "17e615535dcc3687efb148243c94ba1d8e958c5b18cd0a0e6ae7e3c982ac0161",
+            "event": "received",
+            "at": "2026-12-20T18:00:00.000Z",
+            "data": {
+              "site": "https://shelter.example.test",
+              "bag": "K7QM"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "6AjXNZByngsbwN6uKTW7fdO9X8M9lhTLBHGctcLyA-AvLRKYiQwRLCAXS17y64MLzf-vIBo6CpuotUaxkJR8Cw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "wrong_signer",
+        "at_link": 7,
+        "reason": "The receiver signs with its own device, not a driver's or the donor's."
+      }
+    },
+    {
+      "name": "bad_link_handed_on_to_self",
+      "description": "A handoff naming the driver's own key.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "handed_on",
+            "at": "2026-12-20T17:40:00.000Z",
+            "data": {
+              "to_key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+              "reason": "test"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "IVs5X5gJDl5AjPl4kumrSmqukOuOXSqRVO6dMJPJCYVge28Bavs3yqI7U1wh3yDJy6k7n7YOwJTmU9QVcx6xDQ"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_link",
+        "at_link": 5,
+        "reason": "Handing a lot on names the other phone's device key (not this one's, not the donor's) and says why."
+      }
+    },
+    {
+      "name": "bad_link_handed_on_no_key",
+      "description": "A handoff naming no device key.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "handed_on",
+            "at": "2026-12-20T17:40:00.000Z",
+            "data": {
+              "reason": "end of shift"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "TqJ2WHFYdLZCweLtUEAiqB-WpkAOXVBbXROdd3UuGyelVEwoxrjQ1Cs1FqqcomQylkgVurBimA4AluXzRZAyBg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_link",
+        "at_link": 5,
+        "reason": "Handing a lot on names the other phone's device key (not this one's, not the donor's) and says why."
+      }
+    },
+    {
+      "name": "bad_link_released_no_reason",
+      "description": "Giving a run back without saying why.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "released",
+            "at": "2026-12-20T17:08:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "WDi4qdWwOK8TtqAXbc68pnJpiyMqpQX9vFbQcsFd3al1TYqO_E5hfqoamPnchPO8MLt0_dNDJcf3Lcg2MCOrDg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_link",
+        "at_link": 3,
+        "reason": "Giving a run back says why."
+      }
+    },
+    {
+      "name": "bad_order_released_after_pickup",
+      "description": "A run given back after the pickup: on the way it's handed on instead.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "released",
+            "at": "2026-12-20T17:25:00.000Z",
+            "data": {
+              "reason": "late"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "ZdJ6Zr0BoNwhHWyJXJ7XyczMORwqBYWUshdMxrPPSXAT1Sx8mJ9pRngouzEDc-RxM1e5mVbPBDM5gkWMkXfUCA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_order",
+        "at_link": 4,
+        "reason": "\"released\" can't come after \"picked_up\"."
+      }
+    },
+    {
+      "name": "bad_order_took_over_without_handoff",
+      "description": "took_over with no handoff before it.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:35:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "sensor"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "pzzPoZWIC8LFex9dlImW15Np3cpxBG2Z1c7gsP9I97PpOO32-7LCmfAnIOaxd4Rgk64KmeSOA8S7-VyzSTG8BA"
+          },
+          {
+            "v": 1,
+            "prev": "974247f4df7b053fa4b1b4931a38673e625e3a8c12aaa3733377236bce663855",
+            "event": "took_over",
+            "at": "2026-12-20T17:40:00.000Z",
+            "data": {},
+            "key": "AtxtxyVcfA6n1H4-Nk421Fm1oW8dUMyXMaD5pWoH7sQ",
+            "sig": "dMFnTBkp5BMGuJO8_APm-xp_jmdfvCI8x06sosVul_lttnhj9O8stnw0RcwdQy2RsyKHZGRUnJC7bNigx6oKAw"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_order",
+        "at_link": 5,
+        "reason": "\"took_over\" can't come after \"checkpoint\"."
       }
     },
     {
@@ -5160,7 +6628,7 @@
         "ok": false,
         "code": "wrong_signer",
         "at_link": 3,
-        "reason": "Link 3 was signed by a different device from the one that accepted the run."
+        "reason": "Link 3 was signed by a different device from the one that holds the run."
       }
     },
     {
@@ -5260,7 +6728,7 @@
         "ok": false,
         "code": "wrong_signer",
         "at_link": 6,
-        "reason": "The receiver signs with its own device, not the driver's or the donor's."
+        "reason": "The receiver signs with its own device, not a driver's or the donor's."
       }
     },
     {

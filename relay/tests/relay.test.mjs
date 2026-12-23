@@ -140,6 +140,31 @@ test("an accept with no pickup lapses after 30 minutes, and another phone may ta
   assert.equal(taken.body.lapsed, false);
 });
 
+test("a run given back and accepted again lapses from the new acceptance, not the first", async () => {
+  const { call } = await fresh();
+  const { chain, id } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  const first = await Custody.newDeviceKey();
+  const accepted = await Custody.append(chain, "accepted", {}, first);
+  await call("PUT", `/chains/${id}`, { chain: accepted });
+  clock += 5 * 60000;
+  const released = await Custody.append(accepted, "released", { reason: "car won't start" }, first);
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: released })).status, 200);
+  clock += 20 * 60000;
+  const again = await Custody.append(released, "accepted", {}, await Custody.newDeviceKey());
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: again })).status, 200);
+  // 40 minutes after the first acceptance, 15 after the second: the run is still held.
+  clock += 15 * 60000;
+  assert.equal((await call("GET", `/chains/${id}`)).body.lapsed, false);
+  const jump = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: jump })).status, 409, "the second acceptance holds");
+  clock += 16 * 60000;
+  assert.equal((await call("GET", `/chains/${id}`)).body.lapsed, true);
+  const late = await Custody.append(released, "accepted", {}, await Custody.newDeviceKey());
+  const taken = await call("PUT", `/chains/${id}`, { chain: late });
+  assert.equal(taken.status, 200, taken.body.reason);
+});
+
 test("a forged ticket, an unknown kitchen, a changed link and a wrong id are refused", async () => {
   const { call } = await fresh();
   const { chain, id } = await offered();
