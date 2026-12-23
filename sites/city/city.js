@@ -33,6 +33,8 @@ const MIDNIGHT = Date.parse("2026-12-21T00:00:00Z");
 const WINDOW = 30 * MIN;
 // About this share of lots is booked ahead: offered before it's ready.
 const BOOKED_SHARE = 0.3;
+// A driver at a donor's door takes at most this many more of its lots for the same receiver.
+const MAX_RIDERS = 2;
 const LEASE_MINUTES = 45;
 const TERMS_VERSION = "2026-12-21.1";
 // Minutes to drive one block, and to park and walk to a door.
@@ -131,6 +133,13 @@ async function sha256hex(text) {
 }
 
 /**
+ * The receiver a run was offered to, from its signed offer.
+ */
+function offeredTo(chain) {
+  return chain?.find((link) => link.event === "offered")?.data?.to ?? null;
+}
+
+/**
  * When a booked lot is ready, from its signed offer (null: ready when offered).
  */
 function readyAt(chain) {
@@ -203,7 +212,7 @@ export class City {
     this.forgeries = [];
     this.doubles = [];
     this.confirms = [];
-    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0, stamps: 0, turn_refused: 0, promises_kept: 0, promises_broken: 0, eta_n: 0, eta_err_ms: 0, eta_late: 0, notes_sealed: 0, notes_public: 0, not_vouched: 0, shift_keys: 0, booked: 0, booked_taken: 0, booked_waits: 0 };
+    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0, stamps: 0, turn_refused: 0, promises_kept: 0, promises_broken: 0, eta_n: 0, eta_err_ms: 0, eta_late: 0, notes_sealed: 0, notes_public: 0, not_vouched: 0, shift_keys: 0, booked: 0, booked_taken: 0, booked_waits: 0, riders: 0, trips_batched: 0 };
     // Where phones were, as places signed it (witness.js), and the signed drive times between places.
     this.places = new Map();
     this.posts = [];
@@ -293,6 +302,8 @@ export class City {
     for (const d of this.drivers) {
       d.keys = new Set([d.key.public_x]);
       d.shift = 0;
+      // Lots carried with the main run on one trip: [{id, chain}].
+      d.riders = [];
       d.vouch = await Vouch.sign(this.coop, d.key.public_x, { runs: 0, kept: 0, broken: 0 }, this.clock.t, this.clock.t + DAY);
     }
     await this.openFoodRoom();
@@ -814,21 +825,33 @@ export class City {
     const options = (await this.takeable(d, list)).filter((o) => o.eta < o.pickupBy - 2 * MIN);
     if (!options.length) return;
     const choice = options[0];
+    // Batching: the donor's other open lots for the same door, ready no later, come as one offer.
+    const to = offeredTo(choice.item.chain);
+    const ready = readyAt(choice.item.chain) ?? 0;
+    const siblings = [];
+    for (const o of options.slice(1)) {
+      if (siblings.length < MAX_RIDERS && o.donor === choice.donor && (readyAt(o.item.chain) ?? 0) <= ready && offeredTo(o.item.chain) === to) siblings.push(o.item.chain);
+    }
     d.task = { run: choice.item.id, phase: "reading" };
     // Someone reads the offer before taking it: a few seconds to a minute and a half.
-    this.at(this.clock.t + this.r.int(10, 90) * 1000, d, () => this.accept(d, choice.item.chain, choice.donor));
+    this.at(this.clock.t + this.r.int(10, 90) * 1000, d, () => this.accept(d, choice.item.chain, choice.donor, siblings));
   }
 
   /**
    * Sign "accepted" on a run and send it: the relay keeps the first phone's.
    */
-  async accept(d, chain, donor) {
+  async accept(d, chain, donor, siblings = []) {
     const id = await Custody.hash(chain[0]);
     const run = this.runs.get(id);
     const slip = await Slips.verify(chain[0], donor.meta, { nowMs: this.nowOf(d), expectedOrigin: donor.origin });
     const v = await Custody.verify(chain);
     if (slip.state !== "verified" || !v.ok) {
       this.log({ kind: "run", id, event: "driver reads offer", party: d.id, verdict: slip.state !== "verified" ? slip.state : v.code, check: slip.state !== "verified" ? "Slips.verify" : "Custody.verify", note: "The driver's phone won't take a run whose record doesn't check." });
+      d.task = null;
+      return;
+    }
+    // Read again as it signs: the phone's stamp may have gone stale while someone read the offer.
+    if (this.opensFor(d, chain, donor) > this.nowOf(d)) {
       d.task = null;
       return;
     }
@@ -851,6 +874,9 @@ export class City {
           run.driver = d.id;
           run.state = "accepted";
         }
+        // The lots offered with it: each its own acceptance, the relay keeping the first phone's.
+        d.task.ahead = [];
+        for (const other of siblings) if (this.opensFor(d, other, donor) <= this.nowOf(d)) this.acceptAlong(d, id, other, by);
         const ms = this.travelMs(d.pos, donor.pos);
         // Booked ahead: the driver sets off so it reaches the door as the lot is ready.
         const leave = ready === null ? this.clock.t : Math.max(this.clock.t, ready - ms);
@@ -932,16 +958,32 @@ export class City {
       d.task = null;
       return;
     }
-    // Checked again, apart from the door: no lot leaves out of its district's turn.
+    await this.handedOver(donor, d, id, signed, result.lot_key);
+    d.runStamp = await this.stampFor(d, donor);
+    await this.handDropOff(donor, d, id, signed);
+    // Before leaving the door: the donor's other lots for the same receiver ride along.
+    await this.stack(d, donor, id, async () => {
+      if (d.task?.run !== id) return;
+      d.task.phase = "to receiver";
+      await this.toReceiver(d, id);
+    });
+  }
+
+  /**
+   * What follows a lot leaving a door: checked again apart from the door (its district's turn,
+   * the co-op's vouch, its times), counted once per lot, and the door time kept or not.
+   */
+  async handedOver(donor, d, id, signed, lotKey) {
+    const run = this.runs.get(id);
     const turn = await Witness.turnCheck(signed, { places: this.places, donorDistrict: donor.district });
     if (!turn.ok) this.turnViolations.push({ id, code: turn.code });
     const taker = signed.findLast((link) => link.event === "accepted");
     const vouched = await Vouch.verify(taker.data?.vouch, { coops: this.coops, phone: taker.key, atMs: this.clock.t });
     if (!vouched.ok) this.vouchViolations.push({ id, code: vouched.code });
-    donor.collected.add(result.lot_key);
-    const list = this.handovers.get(result.lot_key) ?? [];
+    donor.collected.add(lotKey);
+    const list = this.handovers.get(lotKey) ?? [];
     list.push({ run: id, t: this.clock.t, door: donor.id });
-    this.handovers.set(result.lot_key, list);
+    this.handovers.set(lotKey, list);
     if (run && !(this.clock.t < run.pickupBy && this.clock.t < run.due)) {
       this.safeViolations.push({ id, what: "handover after the lease or safe-until" });
     }
@@ -950,7 +992,7 @@ export class City {
       run.state = "picked_up";
       run.driver = d.id;
     }
-    const promised = Date.parse(signed.findLast((link) => link.event === "accepted").data?.by ?? "");
+    const promised = Date.parse(taker.data?.by ?? "");
     if (Number.isFinite(promised)) {
       const kept = Date.parse(signed.at(-1).at) <= promised;
       this.counts[kept ? "promises_kept" : "promises_broken"] += 1;
@@ -958,10 +1000,125 @@ export class City {
       d.promises[kept ? "kept" : "broken"] += 1;
       if (run) run.promise = { by: promised, kept };
     }
-    d.runStamp = await this.stampFor(d, donor);
-    await this.handDropOff(donor, d, id, signed);
-    d.task.phase = "to receiver";
-    await this.toReceiver(d, id);
+  }
+
+  /**
+   * Batching, at the donor's door: the phone reads the room for this donor's other open lots
+   * going to the same receiver, and takes them one at a time, each with its own signed
+   * acceptance (the relay keeps the first phone's, as always) and its own pickup the door
+   * checks. Then go() drives them all on one trip. Only while the relay answers: a phone that
+   * can't hear back doesn't sign for lots it may not hold.
+   */
+  async stack(d, donor, mainId, go) {
+    const picks = [...(d.task?.ahead ?? [])];
+    const read = !(this.trouble.relayDown || this.net.profile !== "normal" || d.manual);
+    const dest = offeredTo(d.chain);
+    const withList = async (list) => {
+      for (const item of list) {
+        if (item.state !== "offered" || item.chain[0].issuer_origin !== donor.origin) continue;
+        const id = await Custody.hash(item.chain[0]);
+        const run = this.runs.get(id);
+        if (id === mainId || !run || run.end || donor.withdrawn.has(run.lotKey)) continue;
+        const v = await Custody.verify(item.chain);
+        const ready = readyAt(item.chain);
+        if (!v.ok || offeredTo(item.chain) !== dest || this.opensFor(d, item.chain, donor) > this.nowOf(d)) continue;
+        if (!(this.nowOf(donor) < run.pickupBy - MIN) || (ready !== null && this.nowOf(donor) < ready)) continue;
+        picks.push(item.chain);
+      }
+      const next = async () => {
+        const chain = picks.shift();
+        if (!chain || d.riders.length >= MAX_RIDERS || d.task?.run !== mainId) {
+          if (d.riders.length) {
+            this.counts.trips_batched += 1;
+            this.log({ kind: "run", id: mainId, event: "one trip", party: d.id, verdict: "ok", check: "driver", note: `${d.label} carries ${d.riders.length + 1} lots from ${donor.org} to one door on this trip.` });
+          }
+          return go();
+        }
+        await this.takeRider(d, donor, chain, mainId, next);
+      };
+      await next();
+    };
+    if (!read) return withList([]);
+    this.call(d, "GET", `/v1/rooms/${this.foodRoom.id}/chains`, null, (reply) => withList(reply?.status === 200 ? reply.body.chains : []));
+  }
+
+  /**
+   * Accept a lot offered with the main run, for the same trip; kept in d.task.ahead once the
+   * relay holds this phone's acceptance.
+   */
+  async acceptAlong(d, mainId, chain, by) {
+    const id = await Custody.hash(chain[0]);
+    this.as(d);
+    const accepted = await this.acceptLink(d, chain, by);
+    await this.signed("run", id, accepted, d);
+    let answered = false;
+    this.push(d, "chains", id, accepted, (reply, sent) => {
+      if (answered) return;
+      answered = true;
+      if ((reply.status === 200 || reply.status === 201) && d.task?.run === mainId) {
+        d.task.ahead.push(accepted);
+        const run = this.runs.get(id);
+        if (run) {
+          run.driver = d.id;
+          run.state = "accepted";
+        }
+      } else if (reply.status === 409 && !extendsChain(reply.body.chain, sent)) this.counts.races_lost += 1;
+    });
+  }
+
+  async acceptLink(d, chain, by) {
+    const v = await Custody.verify(chain);
+    const seen = this.freshStamp(d);
+    return Custody.append(chain, "accepted", { to: v.offered_to, by, box: d.card, ...(d.vouch ? { vouch: d.vouch } : {}), ...(seen ? { seen } : {}) }, d.key);
+  }
+
+  /**
+   * One more lot at the same door: accept it (unless the phone did when it took the main run),
+   * and once the relay holds this phone's acceptance, sign the pickup and let the door check
+   * it like any other.
+   */
+  async takeRider(d, donor, chain, mainId, next) {
+    const id = await Custody.hash(chain[0]);
+    const run = this.runs.get(id);
+    this.as(d);
+    if (chain.at(-1).event === "accepted") return this.pickRider(d, donor, id, run, chain, next);
+    const accepted = await this.acceptLink(d, chain, new Date(Math.ceil((this.nowOf(d) + 2 * MIN) / MIN) * MIN).toISOString());
+    await this.signed("run", id, accepted, d);
+    let answered = false;
+    this.push(d, "chains", id, accepted, async (reply, sent) => {
+      if (answered) return;
+      answered = true;
+      if (!(reply.status === 200 || reply.status === 201) || d.task?.run !== mainId) {
+        if (reply.status === 409 && !extendsChain(reply.body.chain, sent)) this.counts.races_lost += 1;
+        return next();
+      }
+      await this.pickRider(d, donor, id, run, accepted, next);
+    });
+  }
+
+  async pickRider(d, donor, id, run, accepted, next) {
+    this.as(d);
+    const challenge = this.newChallenge();
+    const picked = await Custody.append(accepted, "picked_up", { challenge }, d.key);
+    await this.signed("run", id, picked, d);
+    this.push(d, "chains", id, picked, (answer) => this.driverAnswer(d, id, answer));
+    const result = await this.doorVerdict(donor, picked, challenge);
+    this.log({ kind: "door", id, event: "door", party: donor.id, verdict: result.ok ? "ok" : result.code, check: result.check, note: result.ok ? `Handed over on the same trip as another lot for the same door. Bag ${run?.bag ?? "?"}.` : result.reason });
+    if (!result.ok) {
+      if (run && !run.end) {
+        run.doorCode = result.code;
+        run.end = "door_refused";
+        run.state = "door_refused";
+        this.counts.door_refused += 1;
+      }
+      return next();
+    }
+    await this.handedOver(donor, d, id, picked, result.lot_key);
+    await this.handDropOff(donor, d, id, picked);
+    if (run) run.batched = d.task?.run ?? null;
+    d.riders.push({ id, chain: picked });
+    this.counts.riders += 1;
+    await next();
   }
 
   driverAnswer(d, id, reply) {
@@ -980,7 +1137,8 @@ export class City {
   async toReceiver(d, id) {
     const run = this.runs.get(id);
     let dest = this.byOrigin.get((await Custody.verify(d.chain)).destination);
-    if (this.r.chance(0.04)) {
+    // A trip with several lots for one door goes to that door: no reroute.
+    if (this.r.chance(0.04) && !d.riders.length) {
       const item = this.donors.find((x) => x.id === run.donor).items.find((i) => i.id === run.item);
       const other = this.chooseReceiver(dest, item, 0, dest);
       if (other) {
@@ -1045,6 +1203,13 @@ export class City {
         await this.signed("run", id, chain, d);
         this.push(d, "chains", id, chain, (reply) => this.driverAnswer(d, id, reply));
         if (step.what === "lost") {
+          // The whole bag is gone: each lot riding along gets its own signed loss.
+          for (const rider of d.riders.splice(0)) {
+            const lost = await Custody.append(rider.chain, "lost", { reason: chain.at(-1).data.reason }, d.key);
+            await this.signed("run", rider.id, lost, d);
+            this.push(d, "chains", rider.id, lost, (reply) => this.driverAnswer(d, rider.id, reply));
+            this.end(this.runs.get(rider.id), "lost");
+          }
           this.end(run, "lost");
           d.task = null;
           this.arrive(d);
@@ -1069,6 +1234,7 @@ export class City {
         if (err > 3 * MIN) this.counts.eta_late += 1;
         run.eta.arrived = this.clock.t;
       }
+      for (const rider of [...d.riders]) await this.atReceiver(dest, d, rider.id);
       await this.atReceiver(dest, d, id);
     });
   }
@@ -1281,14 +1447,21 @@ export class City {
   async receive(rcv, id, choice) {
     const run = this.runs.get(id);
     const d = this.parties.get(run?.driver);
-    if (!run || !d || d.task?.run !== id) return { ok: false, code: "not_here", reason: "No driver is at this door with that run." };
-    const arrival = await this.checkArrival(rcv, d.chain);
+    const rider = d?.riders?.find((x) => x.id === id) ?? null;
+    if (!run || !d || (d.task?.run !== id && !rider)) return { ok: false, code: "not_here", reason: "No driver is at this door with that run." };
+    const held = rider ?? d;
+    // A lot riding along leaves the driver's hands at this door, however it ends.
+    const letGo = () => {
+      if (rider) d.riders = d.riders.filter((x) => x !== rider);
+      else d.task = null;
+    };
+    const arrival = await this.checkArrival(rcv, held.chain);
     if (!choice) {
       this.log({ kind: "door", id, event: "arrival check", party: rcv.id, verdict: !arrival.ok ? arrival.code : arrival.can_receive ? "ok" : arrival.refuse_because, check: arrival.check, note: arrival.reason });
     }
     if (!arrival.ok) {
       rcv.waiting = rcv.waiting.filter((w) => w.run !== id);
-      d.task = null;
+      letGo();
       return arrival;
     }
     let event;
@@ -1318,13 +1491,13 @@ export class City {
       data = { site: rcv.origin, ...(counted ? { portions: counted } : {}), ...(arrival.bag ? { bag: arrival.bag } : {}) };
     }
     this.as(rcv);
-    const donor = this.byOrigin.get(d.chain[0].issuer_origin);
-    const chain = await Custody.append(d.chain, event, data, rcv.key);
+    const donor = this.byOrigin.get(held.chain[0].issuer_origin);
+    const chain = await Custody.append(held.chain, event, data, rcv.key);
     const v = await this.signed("run", id, chain, rcv, { donorKey: donor.key.public_x });
     rcv.waiting = rcv.waiting.filter((w) => w.run !== id);
     rcv.chains.set(id, chain);
-    d.chain = chain;
-    d.task = null;
+    held.chain = chain;
+    letGo();
     run.local = chain;
     if (!v.ok) return { ok: false, code: v.code, reason: v.reason };
     if (event === "received") {
@@ -2346,6 +2519,7 @@ export class City {
       drop_offs: { sealed: c.notes_sealed, public: c.notes_public },
       couriers: { shift_keys: c.shift_keys, not_vouched: c.not_vouched },
       booked: { offered: c.booked, taken_ahead: c.booked_taken, waited_at_door: c.booked_waits },
+      batched: { trips: c.trips_batched, lots_riding_along: c.riders },
       eta: { runs: c.eta_n, mean_error_min: c.eta_n ? Math.round((c.eta_err_ms / c.eta_n / MIN) * 10) / 10 : null, late: c.eta_late, legs_known: this.legs.size },
     };
   }
