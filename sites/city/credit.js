@@ -47,7 +47,7 @@ export class Credit {
     const offeredPortions = verified.portions;
     const counted = verified.received_portions ?? verified.portions_left;
     // Never more than offered: a first "short" may claim more portions than the offer said.
-    if (Number.isInteger(offeredPortions) && Number.isInteger(counted)) milli = (milli * BigInt(Math.min(counted, offeredPortions))) / BigInt(offeredPortions);
+    if (Number.isInteger(offeredPortions) && offeredPortions >= 1 && Number.isInteger(counted)) milli = (milli * BigInt(Math.min(counted, offeredPortions))) / BigInt(offeredPortions);
     // The phones in the order they held the lot, and each handoff's agreed share.
     let holder = null;
     let pending = null;

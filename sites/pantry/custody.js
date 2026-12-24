@@ -420,6 +420,9 @@ export class Custody {
         if (link.data.part !== undefined && !(Number.isInteger(link.data.part) && link.data.part >= 1 && link.data.part <= RULES.max_parts)) {
           return fail("bad_link", i, `A lot split between sites is offered in parts 1 to ${RULES.max_parts}.`);
         }
+        if (link.data.portions !== undefined && !(Number.isInteger(link.data.portions) && link.data.portions >= 1)) {
+          return fail("bad_link", i, "An offer counts its portions: a whole number, at least 1.");
+        }
         const value = link.data.value;
         if (value !== undefined && !(value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).join() === "credits" && Number.isInteger(value.credits) && value.credits >= 0 && value.credits <= RULES.max_credits)) {
           return fail("bad_link", i, `A lot's value is {credits}: a whole number from 0 to ${RULES.max_credits}, in the co-op's own unit.`);

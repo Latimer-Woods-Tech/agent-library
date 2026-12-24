@@ -2,7 +2,7 @@
   "suite": "custody",
   "protocol": "docs/TICKET-PROTOCOL.md",
   "generated_by": "protocol/vectors/gen-vectors.mjs",
-  "count": 126,
+  "count": 129,
   "vectors": [
     {
       "name": "ticket_only",
@@ -2962,6 +2962,147 @@
         "code": "bad_link",
         "at_link": 1,
         "reason": "A lot's value is {credits}: a whole number from 0 to 10000, in the co-op's own unit."
+      }
+    },
+    {
+      "name": "bad_link_portions_zero",
+      "description": "An offer of no portions: a value spread over nothing would divide by zero.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 0,
+              "value": {
+                "credits": 100
+              }
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "o6WlOnpGVajv8FaVu_imkFyjK82FPcH72gzdAUku8YenoEw0ba56E4RvsV3C3mjTRorSAJPkTkXHGGnQ_d_eCg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_link",
+        "at_link": 1,
+        "reason": "An offer counts its portions: a whole number, at least 1."
+      }
+    },
+    {
+      "name": "bad_link_portions_negative",
+      "description": "An offer of fewer than no portions.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": -5,
+              "value": {
+                "credits": 100
+              }
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "EXegPNhzNSgnfQAzQ6SqeMt6b_X6obXTcemBi3_1yYNfFi3iIgLjfswto_DLOsdYFgSXqV9OLPbmo_JVbd2BBg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_link",
+        "at_link": 1,
+        "reason": "An offer counts its portions: a whole number, at least 1."
+      }
+    },
+    {
+      "name": "bad_link_portions_fraction",
+      "description": "An offer of part of a portion.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 2.5
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "9sFdwkU8118c2BD-gxLM-c1JBXrPcLiEKorktH45-ePloc4WmR9XcTXV4xvMGky3jEfKRSqwzl0Oeq158i1BBA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_link",
+        "at_link": 1,
+        "reason": "An offer counts its portions: a whole number, at least 1."
       }
     },
     {

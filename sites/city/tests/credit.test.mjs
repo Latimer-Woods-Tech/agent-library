@@ -122,3 +122,14 @@ test("the co-op's statement checks, and can't be edited, borrowed or forged", as
     assert.equal(await code(bad), "bad_credit", JSON.stringify(bad)?.slice(0, 60));
   }
 });
+
+test("an offer of no portions is refused, and the split never divides by it", async () => {
+  for (const portions of [0, -5]) {
+    const chain = await run({ credits: 100, portions });
+    assert.equal((await verify(chain)).code, "bad_link");
+    // A checker that let it through (an older page) must not take the count down with it.
+    const good = await run({ credits: 100 });
+    const split = Credit.split(chain, { ...(await verify(good)), portions, portions_left: 3, received_portions: null });
+    assert.equal(split.credits_milli, 100000);
+  }
+});

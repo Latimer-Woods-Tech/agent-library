@@ -46,6 +46,24 @@
       ]
     },
     {
+      "name": "an offer may count no portions",
+      "file": "sites/kitchen/custody.js",
+      "find": "Number.isInteger(link.data.portions) && link.data.portions >= 1",
+      "replace": "Number.isInteger(link.data.portions)",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "the credit split divides by an offer of no portions",
+      "file": "sites/city/credit.js",
+      "find": "Number.isInteger(offeredPortions) && offeredPortions >= 1 &&",
+      "replace": "Number.isInteger(offeredPortions) &&",
+      "tests": [
+        "credit"
+      ]
+    },
+    {
       "name": "a lot's value has no ceiling",
       "file": "sites/kitchen/custody.js",
       "find": "value.credits >= 0 && value.credits <= RULES.max_credits",

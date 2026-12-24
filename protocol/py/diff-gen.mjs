@@ -354,7 +354,7 @@ function custodyData(event, state) {
       const d = chance(0.95) ? { to: pick(SITES) } : {};
       if (chance(0.3)) d.to_key = pick([K[SITE_KEY[d.to]]?.public_x, K.fridge.public_x, "not-a-key", null]);
       if (chance(0.3)) d.bag = pick(["K7Q2", "K7Q2", "K7Q1", "k7q2", "K7Q2X"]);
-      if (chance(0.4)) d.portions = pick([10, 10, 3, 0, 2.5, "4"]);
+      if (chance(0.4)) d.portions = pick([10, 10, 3, 0, -5, 2.5, "4"]);
       if (chance(0.3)) d.kind = pick([["hot"], ["cold", "veg"], "hot"]);
       if (chance(0.5)) d.value = pick([{ credits: 20 }, { credits: 20 }, { credits: 7 }, { credits: 1 }, { credits: 0 }, { credits: 2.5 }, { credits: 5, usd: 1 }, 5, { credits: 10001 }, null, { credits: "20" }]);
       return d;

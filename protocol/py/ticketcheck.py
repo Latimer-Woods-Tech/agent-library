@@ -725,6 +725,9 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
             part = get(data, "part")
             if part is not UNDEF and not (is_integer(part) and 1 <= part <= rules["max_parts"]):
                 return fail("bad_link", i, f"A lot split between sites is offered in parts 1 to {rules['max_parts']}.")
+            portions = get(data, "portions")
+            if portions is not UNDEF and not (is_integer(portions) and portions >= 1):
+                return fail("bad_link", i, "An offer counts its portions: a whole number, at least 1.")
             value = get(data, "value")
             if value is not UNDEF and not (isinstance(value, dict) and list(value.keys()) == ["credits"] and is_integer(value["credits"]) and 0 <= value["credits"] <= rules["max_credits"]):
                 return fail("bad_link", i, f"A lot's value is {{credits}}: a whole number from 0 to {rules['max_credits']}, in the co-op's own unit.")
@@ -886,7 +889,7 @@ def credit_split(chain, verified):
     milli = int(credits) * 1000
     offered_portions = verified["portions"]
     counted = verified["received_portions"] if verified["received_portions"] is not None else verified["portions_left"]
-    if is_integer(offered_portions) and is_integer(counted):
+    if is_integer(offered_portions) and offered_portions >= 1 and is_integer(counted):
         milli = milli * int(min(counted, offered_portions)) // int(offered_portions)
     holder = None
     pending = None

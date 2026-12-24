@@ -42,6 +42,7 @@ notices.
 | The JS and Python checkers disagree | `diff_test.py` (custody, exchange, credit), the vectors run by both |
 | A lot is handed to its own receiver, or taken over by a phone it wasn't handed to | the handed_on and took_over custody vectors; mutations |
 | A lot is worth more than its offer, or a value carries other fields (money, say) | custody vectors on value; mutations on the ceiling and extra fields |
+| An offer of 0 or fewer portions makes the credit split divide by zero | custody vectors `bad_link_portions_*`; `credit.test.mjs`; mutations on the offer check and the split's guard |
 | Credit is earned before a lot is received, or more than the lot was worth | `credit.test.mjs`, the credit vectors, the city's `credits` invariant, `diff_test.py` |
 | Handing a lot round and round mints credit | `credit.test.mjs` "passing a lot round and round" |
 | One lot is counted twice (copies, a fork, parts) | `credit.test.mjs` |
@@ -74,6 +75,10 @@ copy deployed on 2026-12-24 (commit 53c5a94, before handing on and lot values), 
 - **Which courier is credited on a fork.** If the relay ever held two chains for one lot, the
   count takes the first it reads, so the order decides who gets it. It never counts twice, and
   the relay refuses forks, but the choice isn't principled.
+- **A donor, courier and receiver who agree to lie.** All three signatures together can
+  record a run that never happened, and its courier earns the credit. The checker proves who
+  signed, not that food moved. A co-op that worries about this vouches couriers and receivers
+  it knows, and can refuse statements from either.
 - **How old a drop-off note is.** `DoorNote.open` doesn't check `note.at`.
 - **Release and accept again.** A run can be released and accepted about 19 times before its
   chain is too long; nothing bounds that sooner.

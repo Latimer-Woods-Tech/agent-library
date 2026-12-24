@@ -287,6 +287,9 @@ export async function build() {
     await verify("bad_link_value_fraction", "A value that isn't a whole number of credits.", await step([ticket], "offered", { ...offer, value: { credits: 2.5 } }, ed.donor, 2), {}, NOW, "bad_link");
     await verify("bad_link_value_extra_field", "A value with a field this protocol doesn't know: refused, not ignored.", await step([ticket], "offered", { ...offer, value: { credits: 5, usd: 5 } }, ed.donor, 2), {}, NOW, "bad_link");
     await verify("bad_link_value_too_big", "A value over the most a lot can carry.", await step([ticket], "offered", { ...offer, value: { credits: 10001 } }, ed.donor, 2), {}, NOW, "bad_link");
+    await verify("bad_link_portions_zero", "An offer of no portions: a value spread over nothing would divide by zero.", await step([ticket], "offered", { ...offer, portions: 0, value: { credits: 100 } }, ed.donor, 2), {}, NOW, "bad_link");
+    await verify("bad_link_portions_negative", "An offer of fewer than no portions.", await step([ticket], "offered", { ...offer, portions: -5, value: { credits: 100 } }, ed.donor, 2), {}, NOW, "bad_link");
+    await verify("bad_link_portions_fraction", "An offer of part of a portion.", await step([ticket], "offered", { ...offer, portions: 2.5 }, ed.donor, 2), {}, NOW, "bad_link");
     await verify("bad_link_value_not_object", "A value written as a bare number.", await step([ticket], "offered", { ...offer, value: 5 }, ed.donor, 2), {}, NOW, "bad_link");
     await credit("credit_received", "Received with every portion counted: the phone that carried it earns the whole value.", vReceived, { lot: LOT, credits_milli: 20000, to: [{ key: A, milli: 20000 }] });
     await credit("credit_counted_fewer", "The receiver counted 9 of the 12 offered: three quarters of the value.", await arrive(vPicked, { portions: 9 }), { lot: LOT, credits_milli: 15000, to: [{ key: A, milli: 15000 }] });
