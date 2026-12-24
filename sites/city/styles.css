@@ -278,3 +278,4 @@ details.engineers > summary h2 { display:inline; font-size:1.05rem; margin:0; }
 .replay-steps li .answer { font-weight:600; color:var(--primary); }
 .replay-steps li.reply details { margin-top:4px; font-size:.9rem; }
 .replay-steps li.reply summary { cursor:pointer; color:var(--primary); }
+.replay-steps li.caption { font-style:italic; }

@@ -6,7 +6,8 @@
     "credit": "node --test sites/city/tests/credit.test.mjs",
     "relay": "node --test relay/tests/relay.test.mjs",
     "city": "node --test sites/city/tests/city.test.mjs",
-    "trust": "node --test sites/city/tests/trust.test.mjs"
+    "trust": "node --test sites/city/tests/trust.test.mjs",
+    "replay": "node --test sites/city/tests/replay.test.mjs"
   },
   "mutations": [
     {
@@ -265,6 +266,15 @@
       "tests": [
         "trust",
         "city"
+      ]
+    },
+    {
+      "name": "the recorded run puts words in an agent's mouth",
+      "file": "sites/city/replay.js",
+      "find": "There is currently one open run on the road:",
+      "replace": "There is currently one open run on the road, on time:",
+      "tests": [
+        "replay"
       ]
     }
   ]
