@@ -15,7 +15,18 @@
   <div class="banner" role="note">Demo: Quillbrook and every organization in it are fictional. No real food moves, nothing is charged, and nobody is named. Safe-until is the demo's own rule, not food-safety advice.</div>
   <header class="top">
     <h1>Quillbrook</h1>
-    <p class="tag">A city in one page. Every donor, receiver, driver's phone and neighbour holds its own Ed25519 key, made here from the seed. Every link is signed and checked by the same code the other sites use, against a relay that runs inside this page. Nothing leaves this browser.</p>
+    <p class="lede">Tonight kitchens across town have food left over, and fridges and shelters could serve it. Nobody runs a dispatch desk. Each place has its own agent, working for its own side, and a signed ticket is the only contract between them.</p>
+    <ol class="how" aria-label="How a run works">
+      <li><strong>Offer.</strong> A kitchen's agent decides what it can spare and signs a ticket for each lot, naming the receiver it goes to.</li>
+      <li><strong>Take the run.</strong> A volunteer courier's phone, vouched for by its co-op, takes the run. Only one phone can hold it.</li>
+      <li><strong>Carry.</strong> The kitchen's door checks the phone's ticket before it hands the lot over. At the end of a shift, the phone may hand the lot on to another.</li>
+      <li><strong>Sign for it.</strong> The receiver signs on arrival, and the couriers earn credits a partner can exchange.</li>
+    </ol>
+    <div class="row cta">
+      <button type="button" id="watch">Watch the city run</button>
+      <a class="button quiet" href="#assistant">Ask the city desk</a>
+      <button type="button" id="cheat" class="quiet">Try to cheat</button>
+    </div>
   </header>
 
   <main>
@@ -68,18 +79,32 @@
       </section>
     </div>
 
-    <section aria-labelledby="counts-h">
-      <h2 id="counts-h">Counters</h2>
-      <dl id="counts" class="tiles"></dl>
+
+
+    <section id="story" aria-labelledby="story-h">
+      <h2 id="story-h">What's happening</h2>
+      <p class="note small">Each step in plain words, newest first. Every one is a signed record the other side checked. Press Proof to see it.</p>
+      <ol id="feed" class="feed" aria-live="off"><li class="note">Press Watch the city run, or Play, to start the clock.</li></ol>
     </section>
 
-    <section aria-labelledby="inv-h">
-      <h2 id="inv-h">Invariants, checked live</h2>
-      <ul id="invariants" class="checks"></ul>
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask the city desk</h2>
+      <p>Each sector of Quillbrook has its own agent: food donors, receivers, volunteer drivers, neighbours, the time bank, and one that makes trouble. The city desk hands your request to the right one, and you confirm each signed act before it happens. Everything they do shows on the map and in the steps above.</p>
+      <p class="small">Try: <q>Have Lantern Row Kitchen release its leftover food.</q> <q>Which runs are on the road right now?</q> <q>Forge a pickup and show me it gets refused.</q></p>
+      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
     </section>
 
     <section aria-labelledby="trouble-h">
-      <h2 id="trouble-h">Trouble</h2>
+      <h2 id="trouble-h">Try to break it</h2>
       <p class="note">Each shows what the protocol does about it, honestly: the codes in the ledger are the real code's.</p>
       <div class="trouble">
         <div><button type="button" data-trouble="relay" aria-pressed="false">Relay down</button><p class="small">Pages keep working alone: doors and receivers check records themselves; each phone's outbox tries again later.</p></div>
@@ -105,6 +130,18 @@
       <button type="button" id="chain-close" class="quiet">Close</button>
     </section>
 
+
+
+    <details class="engineers">
+      <summary><h2>For engineers: counters, invariants, ledger, open issues</h2></summary>
+    <section aria-labelledby="counts-h">
+      <h2 id="counts-h">Counters</h2>
+      <dl id="counts" class="tiles"></dl>
+    </section>
+    <section aria-labelledby="inv-h">
+      <h2 id="inv-h">Invariants, checked live</h2>
+      <ul id="invariants" class="checks"></ul>
+    </section>
     <section aria-labelledby="ledger-h">
       <h2 id="ledger-h">Ledger</h2>
       <p class="note small">Every link, door check and relay answer, newest first: who signed (a role, never a name), and the verdict code the real check returned. Pick a run's line to see its whole chain.</p>
@@ -121,22 +158,6 @@
         </table>
       </div>
     </section>
-
-    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-      <h2 id="assistant-heading">Ask the city desk</h2>
-      <p>Each sector of Quillbrook has its own agent: food donors, receivers, volunteer drivers, neighbours, the time bank, and one that makes trouble. The city desk hands your request to the right one. Use the city or test it in your own words; you confirm each signed act before it happens. Everything they do, the page above does too.</p>
-      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
-      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-      <div id="agent-app">
-        <div data-ns-slot="header"></div>
-        <div class="assistant-panels">
-          <div data-ns-slot="chat"></div>
-          <div data-ns-slot="agents"></div>
-        </div>
-        <div data-ns-slot="settings"></div>
-      </div>
-    </section>
-
     <section aria-labelledby="issues-h">
       <h2 id="issues-h">Open issues</h2>
       <ul class="issues">
@@ -148,6 +169,7 @@
         <li><strong>Slow links.</strong> A relay behind a slow link must be set to take records that long in transit (<code>max_transit_ms</code>); this page sets it for the Mars link. Food leases of 45 minutes don't survive a 22-minute light delay each way.</li>
       </ul>
     </section>
+    </details>
   </main>
   <footer>
     <p>Positions are on a drawn grid, not a map: no GPS, no addresses. Paid childcare and eldercare are out of scope; pet care here is unpaid. There is no money anywhere in this city.</p>

@@ -216,3 +216,24 @@ body > dialog button { margin-right: 8px; }
   #agent-app { --ns-bg: var(--card); --ns-fg: var(--fg); --ns-primary: #2f5d8a; --ns-accent: #2f5d8a; --ns-border: var(--border); --ns-panelbg: var(--card); --ns-msgbg: var(--bg); --ns-muted: var(--muted); }
   .assistant-review { background: var(--card); color: var(--fg); }
 }
+
+/* The top of the page: the problem, how a run works, and what to do first. */
+.lede { font-size:1.15rem; max-width:62ch; margin:8px 0 12px; }
+.how { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:8px 16px; padding:0; margin:0 0 12px; list-style:none; counter-reset:how; }
+.how li { counter-increment:how; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+.how li::before { content:counter(how) ". "; font-weight:700; color:var(--primary); }
+.cta { margin-bottom:4px; }
+a.button { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--primary); border-radius:8px; color:var(--primary); text-decoration:none; font-weight:600; }
+
+/* What's happening: a run's steps in plain words. */
+.feed { list-style:none; padding:0; margin:0; display:grid; gap:6px; }
+.feed li { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; padding:8px 10px; border-radius:8px; background:var(--bg); }
+.feed li.bad { background:var(--bad-bg); }
+.feed time { color:var(--muted); font-variant-numeric:tabular-nums; font-size:.85rem; }
+.feed span { flex:1 1 20rem; }
+.feed button { min-height:32px; padding:2px 10px; font-size:.85rem; }
+
+/* The engineers' views, folded away until asked for. */
+details.engineers { margin-block:16px; }
+details.engineers > summary { cursor:pointer; padding:12px 16px; background:var(--card); border:1px solid var(--border); border-radius:10px; }
+details.engineers > summary h2 { display:inline; font-size:1.05rem; margin:0; }

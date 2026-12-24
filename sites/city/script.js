@@ -18,6 +18,7 @@ const ui = {
   picked: null,
   shapes: new Map(),
   ledgerSeen: 0,
+  feedSeen: 0,
   busy: Promise.resolve(),
   lastBank: 0,
   lastPanel: 0,
@@ -155,6 +156,7 @@ function drawMap() {
   for (const n of city.neighbours) add(n, (g) => svg("circle", { class: "shape", r: 6 }, g), null, false);
   for (const d of city.drivers) add(d, (g) => svg("circle", { class: "shape", r: 11 }, g), d.label.split(" ")[1], false);
   moveParties();
+  renderFeed();
 }
 
 function partyName(p) {
@@ -491,6 +493,48 @@ function renderLedger(all = false) {
     while (body.children.length > LEDGER_ROWS) body.lastChild.remove();
   }
   ui.ledgerSeen = city.ledger.length;
+  renderFeed();
+}
+
+// --- What's happening: a run's steps in plain words --------------------------------------
+
+const FEED_ROWS = 10;
+const STEPS = {
+  offered: (r, e) => `${r.from} offers ${r.title} to ${r.to}.`,
+  accepted: (r, e) => `${e.label} takes the run for ${r.title}.`,
+  picked_up: (r, e) => `${r.from}'s door checks ${e.label}'s ticket and hands over ${r.title}.`,
+  handed_on: (r, e) => `${e.label} hands ${r.title} on to another courier's phone.`,
+  took_over: (r, e) => `${e.label} takes ${r.title} over and signs the credit split.`,
+  received: (r) => `${r.to} signs for ${r.title}. The couriers who carried it earn credits.`,
+  refused: (r) => `${r.to} refuses ${r.title} at its door.`,
+  lost: (r, e) => `${e.label} reports ${r.title} lost on the way.`,
+};
+
+function feedLine(e) {
+  const city = ui.city;
+  const full = e.id ? [...city.runs.keys()].find((k) => k.startsWith(e.id)) : null;
+  let text = null;
+  if (e.kind === "forgery") {
+    text = e.note;
+  } else if (e.kind === "run" && e.ok && full && STEPS[e.event]) {
+    const run = city.runs.get(full);
+    text = STEPS[e.event]({ title: run.title, from: city.parties.get(run.donor).org, to: city.parties.get(run.receiver).org }, e);
+  }
+  if (!text) return null;
+  return el("li", { class: e.kind === "forgery" && e.ok ? "bad" : "" },
+    el("time", {}, clockText(e.t)),
+    el("span", {}, text, e.kind === "forgery" ? [" ", badge(e.verdict)] : null),
+    full ? el("button", { type: "button", class: "quiet", onclick: () => showChain(full) }, "Proof") : null);
+}
+
+function renderFeed() {
+  const list = $("feed");
+  const fresh = ui.city.ledger.slice(ui.feedSeen).map(feedLine).filter(Boolean).reverse();
+  ui.feedSeen = ui.city.ledger.length;
+  if (!fresh.length) return;
+  if (list.querySelector("li.note")) list.replaceChildren();
+  list.prepend(...fresh.slice(0, FEED_ROWS));
+  while (list.children.length > FEED_ROWS) list.lastChild.remove();
 }
 
 function renderDouble() {
@@ -552,6 +596,8 @@ async function start(seed) {
   ui.city = city;
   window.quillbrook = city;
   ui.ledgerSeen = 0;
+  ui.feedSeen = 0;
+  $("feed").replaceChildren(el("li", { class: "note" }, "Press Watch the city run, or Play, to start the clock."));
   ui.picked = null;
   $("seed").value = String(city.seed);
   const who = $("who");
@@ -601,6 +647,14 @@ $("seed-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const seed = Number.parseInt($("seed").value, 10);
   start(Number.isFinite(seed) ? seed : 1);
+});
+$("watch").addEventListener("click", () => {
+  if (!ui.playing) setPlaying(true);
+  $("story").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("cheat").addEventListener("click", () => {
+  document.querySelector('[data-trouble="forger"]').click();
+  $("trouble-h").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 $("who").addEventListener("change", (event) => pick(event.target.value));
 $("filter-party").addEventListener("change", () => renderLedger(true));
