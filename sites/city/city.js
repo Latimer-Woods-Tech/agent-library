@@ -22,6 +22,7 @@ import { Relay, MemoryRelayStore } from "./relay.js";
 import { Witness, WAVES, STAMP_MAX_AGE_MIN } from "./witness.js";
 import { DoorNote } from "./door-note.js";
 import { Vouch } from "./vouch.js";
+import { Credit } from "./credit.js";
 import { rng, mix, seededKey, seededBytes, Clock, Net, PROFILES, MIN, HOUR, DAY } from "./sim.js";
 
 export { MIN, HOUR, DAY };
@@ -213,6 +214,7 @@ export class City {
     // Every lot a door handed over, by its lot key: the door's at-most-once rule, checked.
     this.handovers = new Map();
     this.safeViolations = [];
+    this.creditViolations = [];
     this.honestFailures = [];
     this.turnViolations = [];
     this.vouchViolations = [];
@@ -220,7 +222,7 @@ export class City {
     this.forgeries = [];
     this.doubles = [];
     this.confirms = [];
-    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0, stamps: 0, turn_refused: 0, promises_kept: 0, promises_broken: 0, eta_n: 0, eta_err_ms: 0, eta_late: 0, notes_sealed: 0, notes_public: 0, not_vouched: 0, shift_keys: 0, booked: 0, booked_taken: 0, booked_waits: 0, riders: 0, trips_batched: 0, released: 0, handoffs: 0 };
+    this.counts = { received: 0, refused: 0, lost: 0, withdrawn: 0, not_collected: 0, door_refused: 0, lapsed: 0, short: 0, portions: 0, confirmed: 0, forks: 0, races_lost: 0, relay_writes: 0, relay_refused: 0, stamps: 0, turn_refused: 0, promises_kept: 0, promises_broken: 0, eta_n: 0, eta_err_ms: 0, eta_late: 0, notes_sealed: 0, notes_public: 0, not_vouched: 0, shift_keys: 0, booked: 0, booked_taken: 0, booked_waits: 0, riders: 0, trips_batched: 0, released: 0, handoffs: 0, credits_offered: 0, credits_milli: 0, credit_lots: 0 };
     // Where phones were, as places signed it (witness.js), and the signed drive times between places.
     this.places = new Map();
     this.posts = [];
@@ -632,7 +634,10 @@ export class City {
     this.runs.set(id, run);
     this.log({ kind: "run", id, event: "ticket", party: donor.id, verdict: slip.state, check: "Slips.verify", note: `${item.title}, safe until ${clockText(due)} (the demo's own rule).${booked ? ` Booked: ready at ${clockText(booked)}.` : ""}` });
     const bag = Array.from(seededBytes(this.r, Custody.RULES.bag_length), (b) => Custody.RULES.bag_letters[b % Custody.RULES.bag_letters.length]).join("");
-    const chain = await Custody.append([ticket], "offered", { to: receiver.origin, to_key: receiver.key.public_x, kind: item.tags, portions, bag, waves: WAVES, ...(booked ? { ready_at: new Date(booked).toISOString() } : {}) }, donor.key);
+    // What the lot is worth to the couriers who carry it: a credit a portion, in the co-op's unit.
+    const value = { credits: Math.min(portions ?? 1, Custody.RULES.max_credits) };
+    this.counts.credits_offered += value.credits;
+    const chain = await Custody.append([ticket], "offered", { to: receiver.origin, to_key: receiver.key.public_x, kind: item.tags, portions, bag, waves: WAVES, value, ...(booked ? { ready_at: new Date(booked).toISOString() } : {}) }, donor.key);
     run.bag = bag;
     run.local = chain;
     if (booked) this.counts.booked += 1;
@@ -1295,8 +1300,11 @@ export class City {
     const reason = this.r.pick(REASONS.handed_on);
     this.as(d);
     const lots = [{ id, held: d }, ...d.riders.map((rider) => ({ id: rider.id, held: rider }))];
+    // The share of the lot's credit this phone keeps, which the helper's took_over agrees to:
+    // half, three tenths, or none named (then the phones that held it split it equally).
+    const share = [500, 300, undefined][mix(this.seed, "share", id) % 3];
     for (const lot of lots) {
-      lot.held.chain = await Custody.append(lot.held.chain, "handed_on", { to_key: helper.key.public_x, reason }, d.key);
+      lot.held.chain = await Custody.append(lot.held.chain, "handed_on", { to_key: helper.key.public_x, reason, ...(share === undefined ? {} : { share }) }, d.key);
       await this.signed("run", lot.id, lot.held.chain, d);
       this.push(d, "chains", lot.id, lot.held.chain, (reply) => this.driverAnswer(d, lot.id, reply));
     }
@@ -1382,8 +1390,26 @@ export class City {
     for (const room of this.rooms.filter((x) => x.kind === "food")) chains.push(...(await this.store.list(`${room.id}/chain/`)));
     const record = await Vouch.record(chains, d.keys, (chain) => this.verifiedRun(chain));
     d.vouch = await Vouch.sign(this.coop, d.key.public_x, record, this.clock.t, untilMs);
+    // The courier's credit, its own statement apart from the vouch (credit.js).
+    const credit = await Credit.record(chains, d.keys, (chain) => this.verifiedRun(chain));
+    d.credit = await Credit.sign(this.coop, d.key.public_x, credit, this.clock.t);
     this.counts.shift_keys += 1;
     this.log({ kind: "note", event: "new shift key", party: d.id, verdict: "ok", check: "Vouch.sign", note: `${d.label}'s phone has a new key for this shift; the co-op vouched for it (${record.runs} runs, ${record.kept} door times kept, ${record.broken} broken).` });
+    this.log({ kind: "note", event: "credit", party: d.id, verdict: "ok", check: "Credit.sign", note: `The co-op counted ${credit.credits_milli / 1000} credits from ${credit.lots} lots ${d.label} carried, in its own unit (not money), in a statement apart from the vouch.` });
+  }
+
+  /**
+   * A received lot's credit: the parts add up to it exactly, none is negative, and it is never
+   * more than the lot's value, however many phones held it.
+   */
+  checkCredit(id, chain, v) {
+    const split = Credit.split(chain, v);
+    if (!split) return;
+    const value = chain.find((link) => link.event === "offered").data.value.credits * 1000;
+    const sum = split.to.reduce((n, part) => n + part.milli, 0);
+    if (split.to.some((part) => part.milli < 0) || sum !== split.credits_milli || split.credits_milli > value) this.creditViolations.push({ id, split });
+    this.counts.credit_lots += 1;
+    this.counts.credits_milli += split.credits_milli;
   }
 
   /**
@@ -1610,6 +1636,7 @@ export class City {
       if (!(this.clock.t < run.due)) this.safeViolations.push({ id, what: "received past safe-until" });
       run.received = data.portions ?? null;
       this.counts.portions += data.portions ?? 0;
+      this.checkCredit(id, chain, v);
     }
     this.end(run, event);
     this.push(rcv, "chains", id, chain);
@@ -2627,6 +2654,7 @@ export class City {
       booked: { offered: c.booked, taken_ahead: c.booked_taken, waited_at_door: c.booked_waits },
       batched: { trips: c.trips_batched, lots_riding_along: c.riders },
       changed_hands: { handed_on: c.handoffs, given_back: c.released },
+      credits: { offered: c.credits_offered, earned: c.credits_milli / 1000, lots: c.credit_lots },
       eta: { runs: c.eta_n, mean_error_min: c.eta_n ? Math.round((c.eta_err_ms / c.eta_n / MIN) * 10) / 10 : null, late: c.eta_late, legs_known: this.legs.size },
     };
   }
@@ -2642,6 +2670,7 @@ export class City {
       safe_until: { ok: this.safeViolations.length === 0, text: this.safeViolations.length ? `${this.safeViolations.length} handovers or receipts out of their times.` : "No lot handed over after its lease or before its booked time, or received past safe-until (the demo's own rule)." },
       honest_links: { ok: this.honestFailures.length === 0, text: this.honestFailures.length ? `${this.honestFailures.length} honest links failed: ${[...new Set(this.honestFailures.map((x) => x.code))].join(", ")}` : "Every link an honest phone signed verifies with the real code." },
       vouched: { ok: this.vouchViolations.length === 0, text: this.vouchViolations.length ? `${this.vouchViolations.length} lots left a door to a phone no co-op vouched for.` : `Every lot left its door with a phone a co-op vouched for (${this.counts.not_vouched} refused, ${this.counts.shift_keys} shift keys).` },
+      credits: { ok: this.creditViolations.length === 0, text: this.creditViolations.length ? `${this.creditViolations.length} lots split more credit than they were worth, or split it wrong.` : `Every received lot's credit split exactly between the phones that held it, never more than its value (${this.counts.credits_milli / 1000} of ${this.counts.credits_offered} credits offered).` },
       turns: { ok: this.turnViolations.length === 0, text: this.turnViolations.length ? `${this.turnViolations.length} lots left a door out of their district's turn.` : `No lot left a door out of its district's turn (${this.counts.turn_refused} early pickups refused).` },
       forgeries: { ok: forged.length === 0, text: forged.length ? `${forged.length} forgeries got through.` : `Every forgery tried was refused (${this.forgeries.length}).` },
       timebank: { ok: this.timebankView.ok, text: this.timebankView.ok ? `Time bank ${this.timebankView.minutes} min = the ${this.timebankView.truth} min honest posters confirmed. ${this.timebankView.waiting} min wait for a confirm and aren't counted.` : `Time bank ${this.timebankView.minutes} min, but posters confirmed ${this.timebankView.truth} min.` },

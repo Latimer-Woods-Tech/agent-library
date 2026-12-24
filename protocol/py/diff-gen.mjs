@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const { Custody } = await import("../../sites/kitchen/custody.js");
+const { Credit } = await import("../../sites/city/credit.js");
 const { Exchange } = await import("../exchange.js");
 const { Slips } = await import("../../sites/desk/slips.js");
 const noble = await import("../../sites/kitchen/noble-ed25519.js");
@@ -107,6 +108,29 @@ async function custodyCase(name, chain, now = clock, donorKey, rawText) {
       Custody.now = saved;
     }
   });
+}
+// Who earns what on a chain (credit.js), for each chain that verifies and was received.
+// Revboard's invariant, on every case: the parts add up to the lot's credit exactly, none is
+// negative, and the credit is never more than the lot's value (so a loop mints nothing).
+async function creditCase(name, chain, now) {
+  const text = JSON.stringify(chain);
+  const split = await addCase("credit", name, text, {}, now, async () => {
+    const saved = Custody.now;
+    Custody.now = () => now;
+    try {
+      const parsed = JSON.parse(text);
+      return Credit.split(parsed, await Custody.verify(parsed));
+    } finally {
+      Custody.now = saved;
+    }
+  });
+  if (split) {
+    const value = chain.find((link) => link.event === "offered").data.value.credits * 1000;
+    if (split.to.some((part) => part.milli < 0) || split.to.reduce((sum, part) => sum + part.milli, 0) !== split.credits_milli || split.credits_milli > value) {
+      throw new Error(`${name}: credit invariant broken: ${JSON.stringify(split)}`);
+    }
+  }
+  return split;
 }
 async function exchangeCase(name, chain, now = clock, rawText) {
   const text = rawText ?? JSON.stringify(chain);
@@ -332,6 +356,7 @@ function custodyData(event, state) {
       if (chance(0.3)) d.bag = pick(["K7Q2", "K7Q2", "K7Q1", "k7q2", "K7Q2X"]);
       if (chance(0.4)) d.portions = pick([10, 10, 3, 0, 2.5, "4"]);
       if (chance(0.3)) d.kind = pick([["hot"], ["cold", "veg"], "hot"]);
+      if (chance(0.5)) d.value = pick([{ credits: 20 }, { credits: 20 }, { credits: 7 }, { credits: 1 }, { credits: 0 }, { credits: 2.5 }, { credits: 5, usd: 1 }, 5, { credits: 10001 }, null, { credits: "20" }]);
       return d;
     }
     case "accepted":
@@ -365,7 +390,9 @@ function custodyData(event, state) {
       return pick([{ reason: "car trouble" }, { reason: "car trouble" }, { reason: "" }, {}]);
     case "handed_on": {
       const holder = state.driver_key === K.driver2.public_x ? K.driver : K.driver2;
-      return { to_key: pick([holder.public_x, holder.public_x, holder.public_x, state.driver_key, K.donor.public_x, "junk"]), reason: pick(["end of shift", "end of shift", ""]) };
+      const d = { to_key: pick([holder.public_x, holder.public_x, holder.public_x, state.driver_key, K.donor.public_x, K[SITE_KEY[state.destination]]?.public_x, "junk"]), reason: pick(["end of shift", "end of shift", ""]) };
+      if (chance(0.6)) d.share = pick([400, 400, 0, 1000, 333, 1001, 0.5, "400", -1]);
+      return d;
     }
   }
   return {};
@@ -397,6 +424,7 @@ for (let walk = 0; walk < 45; walk += 1) {
     if (verdict.ok) {
       chain = candidate;
       state = verdict;
+      await creditCase(`credit walk ${walk} step ${step}: ${verdict.state}`, chain, now);
     } else if (chance(0.5)) {
       clock -= 60000;
     }
@@ -465,6 +493,42 @@ for (const [n, { chain, now }] of custodyFinals.entries()) {
     c[2].key = key;
     await custodyCase(`custody: donor accepts its own run (${label} key)`, await resign(c, 2), clock + 60000, K.donor.public_x);
   }
+}
+
+// Targeted credit chains: valued lots carried by one to four phones, handed on with and
+// without shares (and back to an earlier phone), received with fewer or more portions counted.
+for (let walk = 0; walk < 60; walk += 1) {
+  clock = START;
+  const portions = pick([10, 10, 7, 3, 1]);
+  const offer = { to: SITES[0], portions: portions, value: { credits: pick([20, 7, 1, 0, 10000, 3]) } };
+  if (chance(0.3)) offer.part = pick([1, 2, 3]);
+  let chain = await Custody.append([TICKET], "offered", offer, K.donor);
+  const next = async (event, data, key) => {
+    clock += 60000 * (1 + Math.floor(rand() * 20));
+    chain = await Custody.append(chain, event, data, key);
+  };
+  const phones = [K.driver, K.driver2, K.stranger];
+  let holder = pick(phones.slice(0, 2));
+  await next("accepted", {}, holder);
+  await next("picked_up", { challenge: "c1" }, holder);
+  for (let hop = Math.floor(rand() * 4); hop > 0; hop -= 1) {
+    const to = pick(phones.filter((key) => key !== holder));
+    const d = { to_key: to.public_x, reason: "end of shift" };
+    if (chance(0.7)) d.share = pick([0, 1000, 500, 333, 400, 999, 1]);
+    await next("handed_on", d, holder);
+    await next("took_over", {}, to);
+    holder = to;
+  }
+  let left = portions;
+  if (portions > 1 && chance(0.3)) {
+    left = pick([portions - 1, portions - 1, 1, 0, portions + 5]);
+    await next("short", { portions_left: left, reason: "dropped" }, holder);
+  }
+  const received = { site: SITES[0] };
+  if (chance(0.6)) received.portions = pick([left, left, left - 1, 1, 1, 0, left + 3]);
+  await next(chance(0.9) ? "received" : "refused", chance(0.9) ? received : { site: SITES[0], reason: "too warm" }, K.shelter);
+  if (chance(0.2)) await next("problem", { site: SITES[0], reason: Custody.RULES.problem_reasons[0] }, K.shelter);
+  await creditCase(`credit targeted ${walk}`, chain, clock + 60000);
 }
 
 // --- exchange chains ---------------------------------------------------------------------

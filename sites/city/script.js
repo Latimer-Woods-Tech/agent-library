@@ -444,14 +444,14 @@ function renderCounts() {
     ["Not collected", s.ended.not_collected], ["Door refused pickup", s.ended.door_refused], ["Lapsed", s.ended.lapsed], ["Arrived short", s.short],
     ["Portions received", s.portions], ["Exchanges confirmed", s.confirmed], ["Time bank, minutes", s.timebank],
     ["Forgeries refused", `${s.forgeries_refused}/${s.forgeries_tried}`], ["Forks seen", s.forks], ["Races lost", s.races_lost],
-    ["Links signed", s.links], ["Waiting in outboxes", s.outbox], ["Messages lost", s.dropped],
+    ["Courier credits earned", `${s.credits.earned}/${s.credits.offered}`], ["Links signed", s.links], ["Waiting in outboxes", s.outbox], ["Messages lost", s.dropped],
   ];
   $("counts").replaceChildren(...tiles.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v))));
 }
 
 function renderInvariants() {
   const inv = ui.city.invariants();
-  const names = { door_once: "Door at most once", safe_until: "Safe-until", honest_links: "Honest links verify", forgeries: "Forgeries refused", timebank: "Time bank = confirmed minutes" };
+  const names = { door_once: "Door at most once", safe_until: "Safe-until", honest_links: "Honest links verify", forgeries: "Forgeries refused", timebank: "Time bank = confirmed minutes", vouched: "Couriers vouched for", turns: "District turns kept", credits: "Credits split exactly" };
   $("invariants").replaceChildren(...Object.entries(inv).map(([k, v]) => el("li", { class: v.ok ? "" : "bad" }, el("strong", {}, names[k]), " ", badge(v.ok ? "ok" : "broken"), ` ${v.text}`)));
 }
 

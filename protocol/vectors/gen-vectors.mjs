@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const { Custody } = await import("../../sites/kitchen/custody.js");
 const { Slips } = await import("../../sites/desk/slips.js");
 const { Exchange } = await import("../exchange.js");
+const { Credit } = await import("../../sites/city/credit.js");
 
 const encoder = new TextEncoder();
 const sha256 = (text) => createHash("sha256").update(text).digest();
@@ -89,6 +90,8 @@ export async function replay(vector, keys) {
       return plain(Custody.lotKey(input.ticket));
     case "Custody.temperatureOk":
       return plain(Custody.temperatureOk(input.tags, input.readings));
+    case "Credit.split":
+      return plain(Credit.split(input.chain, await Custody.verify(input.chain, options)));
     case "Exchange.verify":
       return plain(await Exchange.verify(input.chain, options));
     case "Exchange.lapsedAt":
@@ -270,6 +273,45 @@ export async function build() {
     await verify("bad_link_released_no_reason", "Giving a run back without saying why.", await step(accepted, "released", {}, ed.driver, 8), {}, NOW, "bad_link");
     await verify("bad_order_released_after_pickup", "A run given back after the pickup: on the way it's handed on instead.", await step(pickedUp, "released", { reason: "late" }, ed.driver, 25), {}, NOW, "bad_order");
     await verify("bad_order_took_over_without_handoff", "took_over with no handoff before it.", await step(check1, "took_over", {}, ed.taker, 40), {}, NOW, "bad_order");
+    // What a lot is worth, and who earns it (credit.js): only received, only what was counted,
+    // shared by the phones that held it.
+    const valued = await step([ticket], "offered", { ...offer, value: { credits: 20 } }, ed.donor, 2);
+    const vPicked = await step(await step(valued, "accepted", {}, ed.driver, 5), "picked_up", { challenge: CHALLENGE }, ed.driver, 20);
+    const LOT = "veg-soup@2026-12-20#1";
+    const [A, B, C] = [ed.driver.public_x, ed.taker.public_x, ed.stranger.public_x];
+    const credit = (name, description, chain, want, nowMs = NOW) => add("custody", name, description, "Credit.split", { chain: chain }, {}, nowMs, want);
+    const arrive = (chain, data = { portions: 12 }) => step(chain, "received", { site: SHELTER, bag: BAG, ...data }, ed.receiver, 60);
+    const vReceived = await arrive(vPicked);
+    await verify("offered_with_value", "The donor's offer says what the lot is worth to its couriers, in the co-op's own unit.", valued, {}, NOW, "offered");
+    await verify("offered_value_zero", "A lot worth nothing to its couriers.", await step([ticket], "offered", { ...offer, value: { credits: 0 } }, ed.donor, 2), {}, NOW, "offered");
+    await verify("bad_link_value_fraction", "A value that isn't a whole number of credits.", await step([ticket], "offered", { ...offer, value: { credits: 2.5 } }, ed.donor, 2), {}, NOW, "bad_link");
+    await verify("bad_link_value_extra_field", "A value with a field this protocol doesn't know: refused, not ignored.", await step([ticket], "offered", { ...offer, value: { credits: 5, usd: 5 } }, ed.donor, 2), {}, NOW, "bad_link");
+    await verify("bad_link_value_too_big", "A value over the most a lot can carry.", await step([ticket], "offered", { ...offer, value: { credits: 10001 } }, ed.donor, 2), {}, NOW, "bad_link");
+    await verify("bad_link_value_not_object", "A value written as a bare number.", await step([ticket], "offered", { ...offer, value: 5 }, ed.donor, 2), {}, NOW, "bad_link");
+    await credit("credit_received", "Received with every portion counted: the phone that carried it earns the whole value.", vReceived, { lot: LOT, credits_milli: 20000, to: [{ key: A, milli: 20000 }] });
+    await credit("credit_counted_fewer", "The receiver counted 9 of the 12 offered: three quarters of the value.", await arrive(vPicked, { portions: 9 }), { lot: LOT, credits_milli: 15000, to: [{ key: A, milli: 15000 }] });
+    const vShort = await step(vPicked, "short", { portions_left: 9, reason: "container cracked" }, ed.driver, 30);
+    await credit("credit_short", "Three portions lost on the way, the rest received uncounted: the credit is for the 9 left.", await arrive(vShort, {}), { lot: LOT, credits_milli: 15000, to: [{ key: A, milli: 15000 }] });
+    const overclaim = await step(vPicked, "short", { portions_left: 50, reason: "test" }, ed.driver, 30);
+    await credit("credit_short_overclaim", "A short claiming more portions than offered, all counted: the credit stops at the value offered.", await arrive(overclaim, { portions: 50 }), { lot: LOT, credits_milli: 20000, to: [{ key: A, milli: 20000 }] });
+    const handTo = (chain, from, to, extra, minutes) => step(chain, "handed_on", { to_key: to.public_x, reason: "car stopped", ...extra }, from, minutes);
+    const vShared = await step(await handTo(vPicked, ed.driver, ed.taker, { share: 400 }, 40), "took_over", {}, ed.taker, 42);
+    await credit("credit_shared", "Handed on keeping 400 per mille: the first phone earns 40%, the one that took over the rest.", await arrive(vShared), { lot: LOT, credits_milli: 20000, to: [{ key: A, milli: 8000 }, { key: B, milli: 12000 }] });
+    const vEqual = await step(await handTo(vPicked, ed.driver, ed.taker, {}, 40), "took_over", {}, ed.taker, 42);
+    await credit("credit_equal", "A handoff naming no share: the phones that held the lot share it equally.", await arrive(vEqual), { lot: LOT, credits_milli: 20000, to: [{ key: A, milli: 10000 }, { key: B, milli: 10000 }] });
+    const vBack = await step(await handTo(vShared, ed.taker, ed.driver, { share: 500 }, 44), "took_over", {}, ed.driver, 46);
+    await credit("credit_handed_back", "Handed on and back again (A to B to A): each share is of what was still to earn, so the parts still add up to the value.", await arrive(vBack), { lot: LOT, credits_milli: 20000, to: [{ key: A, milli: 14000 }, { key: B, milli: 6000 }] });
+    const one = await step(await step(await step([ticket], "offered", { ...offer, value: { credits: 1 } }, ed.donor, 2), "accepted", {}, ed.driver, 5), "picked_up", { challenge: CHALLENGE }, ed.driver, 20);
+    const three = await step(await handTo(await step(await handTo(one, ed.driver, ed.taker, {}, 40), "took_over", {}, ed.taker, 42), ed.taker, ed.stranger, {}, 44), "took_over", {}, ed.stranger, 46);
+    await credit("credit_equal_remainder", "One credit shared by three phones: 333 milli-credits each, and the 1 left over to the phone that delivered.", await arrive(three), { lot: LOT, credits_milli: 1000, to: [{ key: A, milli: 333 }, { key: B, milli: 333 }, { key: C, milli: 334 }] });
+    await credit("credit_refused", "Refused at the door: no credit.", await step(vPicked, "refused", { site: SHELTER, reason: "too_warm" }, ed.receiver, 60), null);
+    await credit("credit_no_value", "Received, but the offer named no value: no credit.", received, null);
+    await credit("credit_problem_later", "A problem reported after received doesn't take the credit back.", await step(vReceived, "problem", { site: SHELTER, reason: "packaging_damaged" }, ed.receiver, 120), { lot: LOT, credits_milli: 20000, to: [{ key: A, milli: 20000 }] }, at(125));
+    await verify("bad_link_share_over", "A share over 1000 per mille.", await handTo(vPicked, ed.driver, ed.taker, { share: 1001 }, 40), {}, NOW, "bad_link");
+    await verify("bad_link_share_fraction", "A share that isn't a whole per-mille.", await handTo(vPicked, ed.driver, ed.taker, { share: 0.5 }, 40), {}, NOW, "bad_link");
+    await verify("bad_link_handed_on_to_receiver", "A handoff naming the receiver's own key: the receiver signs how the run ends, so it can't carry it.", await handTo(vPicked, ed.driver, ed.receiver, {}, 40), {}, NOW, "bad_link");
+    const unoffered = await step(await step([ticket], "accepted", { to: SHELTER }, ed.driver, 5), "picked_up", { challenge: CHALLENGE }, ed.driver, 20);
+    await verify("bad_link_handed_on_to_donor_checked", "No offer link, and the donor checks at its own door: a handoff naming the donor's key.", await handTo(unoffered, ed.driver, ed.donor, {}, 40), { donorKey: ed.donor.public_x }, NOW, "bad_link");
     const problem = await step(received, "problem", { site: SHELTER, reason: "packaging_damaged" }, ed.receiver, 120);
     await verify("problem_after_received", "The receiver reports a problem within 24 hours; the state stays received.", problem, {}, at(125), "received");
     const driverOnly = await step([ticket], "accepted", { to: SHELTER }, ed.driver, 5);

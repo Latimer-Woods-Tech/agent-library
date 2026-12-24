@@ -52,6 +52,8 @@ def run(vector):
         return tc.double_offer(inp["a"], inp["b"], now=now)
     if fn == "Custody.lotKey":
         return tc.lot_key(inp["ticket"])
+    if fn == "Credit.split":
+        return tc.credit_split(inp["chain"], tc.custody_verify(inp["chain"], now=now))
     if fn == "Custody.temperatureOk":
         return tc.temperature_ok(inp["tags"], inp["readings"])
     if fn == "Exchange.verify":

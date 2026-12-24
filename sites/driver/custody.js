@@ -43,6 +43,11 @@ const RULES = {
     released: { by: "driver", after: ["accepted"] },
     handed_on: { by: "driver", after: ["picked_up", "checkpoint", "rerouted", "short", "took_over", "handed_on"] },
     took_over: { by: "driver", after: ["handed_on"] },
+    // What a lot is worth to the couriers who carry it: the donor's offer may carry
+    // value: {credits}, a whole number in the co-op's own unit (not money; the record never
+    // converts it). A phone handing a lot on may name share: the per-mille of what is still to
+    // be earned that it keeps; the phone taking over signs after it, so both agreed. Who
+    // earns what is credit.js's to count; the chain only carries the numbers.
     // After the end: the receiver found something wrong once the lot was inside (opened it
     // that night). It doesn't undo the run; the kitchen sees it on the run's record.
     problem: { by: "destination", after: ["received"] },
@@ -58,6 +63,8 @@ const RULES = {
   max_links: 40,
   // A donor splitting one lot between sites offers each share as its own part.
   max_parts: 20,
+  max_credits: 10000,
+  share_scale: 1000,
   // Events a run may still end on: once the ticket's due_at passes, a run not ended this way has
   // lapsed. Its food is past safe, and a pickup the door refused has nothing true left to sign.
   ended: ["received", "refused", "withdrawn", "lost", "problem"],
@@ -413,6 +420,10 @@ export class Custody {
         if (link.data.part !== undefined && !(Number.isInteger(link.data.part) && link.data.part >= 1 && link.data.part <= RULES.max_parts)) {
           return fail("bad_link", i, `A lot split between sites is offered in parts 1 to ${RULES.max_parts}.`);
         }
+        const value = link.data.value;
+        if (value !== undefined && !(value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).join() === "credits" && Number.isInteger(value.credits) && value.credits >= 0 && value.credits <= RULES.max_credits)) {
+          return fail("bad_link", i, `A lot's value is {credits}: a whole number from 0 to ${RULES.max_credits}, in the co-op's own unit.`);
+        }
         offeredTo = link.data.to;
         offerKey = link.key;
         receiverKey = link.data.to_key ?? null;
@@ -451,8 +462,13 @@ export class Custody {
           return fail("bad_link", i, "Giving a run back says why.");
         }
         if (link.event === "handed_on") {
-          if (!Custody.isKey(link.data?.to_key) || link.data.to_key === driverKey || link.data.to_key === offerKey || typeof link.data?.reason !== "string" || !link.data.reason) {
-            return fail("bad_link", i, "Handing a lot on names the other phone's device key (not this one's, not the donor's) and says why.");
+          const toKey = link.data?.to_key;
+          if (!Custody.isKey(toKey) || toKey === driverKey || toKey === offerKey || toKey === receiverKey || (options.donorKey && toKey === options.donorKey) || typeof link.data?.reason !== "string" || !link.data.reason) {
+            return fail("bad_link", i, "Handing a lot on names the other phone's device key (not this one's, the donor's or the receiver's) and says why.");
+          }
+          const share = link.data.share;
+          if (share !== undefined && !(Number.isInteger(share) && share >= 0 && share <= RULES.share_scale)) {
+            return fail("bad_link", i, `A handoff's share is the per-mille (0 to ${RULES.share_scale}) of the lot's credit the phone handing on keeps.`);
           }
           handedTo = link.data.to_key;
         }

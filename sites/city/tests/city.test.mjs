@@ -9,6 +9,7 @@ import test from "node:test";
 
 const { City, FORGER_ACTS, HOUR, MIN } = await import("../city.js");
 const { Custody } = await import("../custody.js");
+const { Credit } = await import("../credit.js");
 const { Exchange } = await import("../exchange.js");
 const { Slips } = await import("../slips.js");
 
@@ -268,5 +269,15 @@ test("a car that breaks down hands its lot on: only the named phone takes it ove
   const atHandoff = chain.slice(0, chain.findIndex((link) => link.event === "handed_on") + 1);
   const other = c.drivers.find((x) => x !== d && x !== helper);
   assert.equal((await Custody.verify(await Custody.append(atHandoff, "took_over", {}, other.key))).code, "wrong_signer");
+  // A received lot's credit is shared by both phones, as the handoff's share says, and adds up.
+  const split = Credit.split(chain, await Custody.verify(chain));
+  if (run.end === "received") {
+    assert.deepEqual(split.to.map((part) => part.key), [first.public_x, handed.data.to_key]);
+    assert.equal(split.to[0].milli + split.to[1].milli, split.credits_milli);
+    const share = handed.data.share;
+    assert.equal(split.to[0].milli, share === undefined ? Math.floor(split.credits_milli / 2) : Math.floor((split.credits_milli * share) / 1000));
+  } else {
+    assert.equal(split, null);
+  }
   Custody.now = saved;
 });

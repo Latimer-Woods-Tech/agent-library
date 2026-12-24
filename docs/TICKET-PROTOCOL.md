@@ -231,23 +231,32 @@ Then, for each link `i ≥ 1`, these checks run in order. The first failure retu
 
 | Event | Signed by | May follow | Data rules (failure: `bad_link` unless shown) |
 |---|---|---|---|
-| `offered` | donor (any key; must equal `donorKey` if given, else **`not_our_offer`**) | ticket | `to` string (site) required. `to_key`, if present, is a key. `bag`, if present, is 4 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`. `kind` (array) and `portions` (int) are optional. `part`, if present, is an int 1–20: one share of a lot split between sites (default 1). |
-| `accepted` | driver: any key ≠ the offer's key (else **`wrong_signer`**). This key becomes the driver key. | ticket, offered | `to` is optional when an offer exists and MUST equal it. It is required when there is no offer. |
+| `offered` | donor (any key; must equal `donorKey` if given, else **`not_our_offer`**) | ticket | `to` string (site) required. `to_key`, if present, is a key. `bag`, if present, is 4 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`. `kind` (array) and `portions` (int) are optional. `part`, if present, is an int 1–20: one share of a lot split between sites (default 1). `value`, if present, is exactly `{credits}`, an int 0–10000: what the lot is worth to the couriers who carry it, in their co-op's own unit (section 6.7). |
+| `accepted` | driver: any key ≠ the offer's key (else **`wrong_signer`**). This key becomes the driver key. | ticket, offered, released | `to` is optional when an offer exists and MUST equal it. It is required when there is no offer. |
 | `picked_up` | driver key | accepted | `challenge` (section 9). |
-| `checkpoint` | driver key | picked_up, checkpoint, rerouted, short | `temp_c` is optional. `source` is `"sensor"`; anything else counts as `"manual"`. |
-| `rerouted` | driver key | accepted, picked_up, checkpoint, rerouted, short | `to` string ≠ the current destination. `to_key` is optional and must be a key. It replaces the receiver key, which is now "named by driver". |
-| `short` | driver key | picked_up, checkpoint, rerouted, short | `portions_left` int ≥ 1 and fewer than any earlier `short`. `reason` string. |
-| `lost` | driver key | picked_up, checkpoint, rerouted, short | `reason` non-empty string. |
-| `received` | destination (see below) | picked_up, checkpoint, rerouted, short | `site` = destination (else **`wrong_destination`**). If the offer has a `bag`, `bag` must equal it (else **`wrong_bag`**). `portions`, if present, is an int from 1 to the portions sent (`portions_left`, else the offer's `portions`). |
-| `refused` | destination | picked_up, checkpoint, rerouted, short | `site` = destination (else **`wrong_destination`**). |
-| `withdrawn` | donor: = the offer's key if there is an offer; = `donorKey` if given; ≠ the driver key (else **`wrong_signer`**) | ticket, offered, accepted | `reason` non-empty string. |
+| `checkpoint` | driver key | picked_up, checkpoint, rerouted, short, took_over | `temp_c` is optional. `source` is `"sensor"`; anything else counts as `"manual"`. |
+| `rerouted` | driver key | accepted, picked_up, checkpoint, rerouted, short, took_over | `to` string ≠ the current destination. `to_key` is optional and must be a key. It replaces the receiver key, which is now "named by driver". |
+| `short` | driver key | picked_up, checkpoint, rerouted, short, took_over | `portions_left` int ≥ 1 and fewer than any earlier `short`. `reason` string. |
+| `lost` | driver key | picked_up, checkpoint, rerouted, short, took_over | `reason` non-empty string. |
+| `received` | destination (see below) | picked_up, checkpoint, rerouted, short, took_over | `site` = destination (else **`wrong_destination`**). If the offer has a `bag`, `bag` must equal it (else **`wrong_bag`**). `portions`, if present, is an int from 1 to the portions sent (`portions_left`, else the offer's `portions`). |
+| `refused` | destination | picked_up, checkpoint, rerouted, short, took_over | `site` = destination (else **`wrong_destination`**). |
+| `withdrawn` | donor: = the offer's key if there is an offer; = `donorKey` if given; ≠ the driver key (else **`wrong_signer`**) | ticket, offered, accepted, released | `reason` non-empty string. |
 | `problem` | the key that signed `received` (else **`wrong_signer`**) | received only, once | `site` = destination. `reason` is one of `wrong_contents`, `spoiled`, `fewer_portions`, `packaging_damaged`, `other`. `at` ≤ received `at` + 24 h (else **`too_late`**). It doesn't change the state. |
+| `released` | driver key | accepted | `reason` non-empty string. The driver gives the run back before the pickup; anyone may accept it again. |
+| `handed_on` | driver key | picked_up, checkpoint, rerouted, short, took_over, handed_on | `to_key` is a key, and not the driver key, the offer's key, the receiver key, or `donorKey` if given. `reason` non-empty string. `share`, if present, is an int 0–1000 (section 6.7). |
+| `took_over` | the last `handed_on`'s `to_key` | handed_on | None. From here on, the driver key is this key. |
 
 A non-driver event signed by a different key from the driver key gives **`wrong_signer`**.
 
 **Destination signer.** For `received`, `refused` and `problem`, the key MUST NOT be the driver
 key or the offer's key. If the offer or a reroute named a receiver key, the key MUST equal it.
 Otherwise **`wrong_signer`**.
+
+**Changing hands.** Before the pickup a driver gives a run back with `released`. After it, the
+holder names the phone it hands the lot on to (`handed_on`), and only that phone can sign
+`took_over`. Until then the holder may name another phone instead. A key that ever held the run
+(accepted it or took it over) MUST NOT sign `received`, `refused` or `problem`. A key that held
+the run earlier may take it over again (A to B to A).
 
 **Final states:** `received`, `refused`, `withdrawn`, `lost`. Only `problem` may follow a final
 state.
@@ -340,6 +349,51 @@ profile, 37 to 10 rural, 22 to 0 normal and 13 to 5 drawer. `--no-gossip` gives 
 This detects a double offer; it doesn't prevent one. The donor's door still hands the lot over
 once, so the food is never in two places; what's fixed is that nobody counts on food that is
 promised elsewhere without being told.
+
+### 6.7 Lot values and courier credits: `Credit.split(chain, verified)` (`sites/city/credit.js`)
+
+A donor's `offered` may sign `value: {credits}`. Credits are the couriers' co-op's own unit. The
+protocol never converts them to money; a co-op, or a partner it chooses, may exchange them on its
+own terms, outside this protocol.
+
+All sums are in milli-credits, as whole numbers (an implementation uses big integers or exact
+integer arithmetic), so every implementation counts the same.
+
+1. **Earned only at `received`.** A chain in any other state earns nothing: `refused`, `lost`,
+   `withdrawn`, or still on the way. A `problem` after `received` keeps the credit. The
+   receiver's report stays on the record.
+2. **Scaled by what arrived.** `credits_milli = credits × 1000 × min(counted, offered) ÷ offered`,
+   rounded down. Here `offered` is the offer's `portions`, and `counted` is `received_portions`,
+   else `portions_left`. With no portions on the offer, or nothing counted, the full value
+   counts. Capping at `offered` stops a first `short` that claims more portions than were
+   offered from minting credit.
+3. **Shared by the phones that held the lot.** The holders are the `picked_up` key, then each
+   `took_over` key, in order, each listed once.
+   - If every `handed_on` that was taken over names `share`, each step keeps
+     `floor(left × share ÷ 1000)` for the phone handing on, and the rest carries on. The phone
+     taking over signs after the share, so both sides agreed to it.
+   - If any handoff names no share, the credit splits equally between the distinct holders, and
+     the remainder goes to the final holder.
+   - The last holder keeps what is left. The parts always add up to `credits_milli` exactly, so
+     a loop (A to B to A) mints nothing. No part is counted from time or distance, which no
+     chain proves.
+4. **Result.** `{lot, credits_milli, to: [{key, milli}]}`, in the order the phones first held the
+   lot, or null. `lot` is `<lot key>#<part>`.
+
+**The co-op's statement** (`Credit.record`, `Credit.sign`, `Credit.verify`). The co-op counts a
+courier's credit itself, from chains it verifies, each lot once, over the shift keys it knows
+belong to that courier. It signs
+`{v: 1, kind: "credit", coop, phone, lots, credits_milli, at, key, sig}` with Ed25519 over the
+canonical body, for the phone's current key.
+
+The statement is separate from the vouch. A door needs to know a phone is trusted, not what its
+courier has earned, and the two age and are revoked on different terms.
+
+`Credit.verify` fails with:
+- `bad_credit`: not a statement;
+- `unknown_coop`: a co-op the checker doesn't trust;
+- `bad_signature`;
+- `wrong_phone`: for another phone.
 
 ## 7. Exchange chain
 

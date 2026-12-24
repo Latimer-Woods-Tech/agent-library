@@ -638,6 +638,8 @@ CUSTODY_RULES = {
     "bag_length": 4,
     "max_links": 40,
     "max_parts": 20,
+    "max_credits": 10000,
+    "share_scale": 1000,
     "ended": ["received", "refused", "withdrawn", "lost", "problem"],
     "max_skew_ms": 5 * 60000,
     "chilled_max_c": 5,
@@ -723,6 +725,9 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
             part = get(data, "part")
             if part is not UNDEF and not (is_integer(part) and 1 <= part <= rules["max_parts"]):
                 return fail("bad_link", i, f"A lot split between sites is offered in parts 1 to {rules['max_parts']}.")
+            value = get(data, "value")
+            if value is not UNDEF and not (isinstance(value, dict) and list(value.keys()) == ["credits"] and is_integer(value["credits"]) and 0 <= value["credits"] <= rules["max_credits"]):
+                return fail("bad_link", i, f"A lot's value is {{credits}}: a whole number from 0 to {rules['max_credits']}, in the co-op's own unit.")
             offered_to = data["to"]
             offer_key = key
             receiver_key = nullish(get(data, "to_key"), None)
@@ -758,8 +763,11 @@ def custody_verify(chain, donor_key=UNDEF, now=None) -> dict:
             if event == "handed_on":
                 to_key = get(data, "to_key")
                 reason = get(data, "reason")
-                if not is_key(to_key) or strict_eq(to_key, driver_key) or strict_eq(to_key, offer_key) or not isinstance(reason, str) or not reason:
-                    return fail("bad_link", i, "Handing a lot on names the other phone's device key (not this one's, not the donor's) and says why.")
+                if not is_key(to_key) or strict_eq(to_key, driver_key) or strict_eq(to_key, offer_key) or strict_eq(to_key, receiver_key) or (truthy(donor_key) and strict_eq(to_key, donor_key)) or not isinstance(reason, str) or not reason:
+                    return fail("bad_link", i, "Handing a lot on names the other phone's device key (not this one's, the donor's or the receiver's) and says why.")
+                share = get(data, "share")
+                if share is not UNDEF and not (is_integer(share) and 0 <= share <= rules["share_scale"]):
+                    return fail("bad_link", i, f"A handoff's share is the per-mille (0 to {rules['share_scale']}) of the lot's credit the phone handing on keeps.")
                 handed_to = to_key
             if event == "rerouted":
                 to = get(data, "to")
@@ -865,6 +873,52 @@ def offer_of(chain, now=None):
 def lot_key(ticket) -> str:
     """Custody.lotKey: "item_id@YYYY-MM-DD"."""
     return f"{js_string(get(ticket, 'item_id'))}@{utf16_slice(js_string(get(ticket, 'due_at')), 0, 10)}"
+
+
+def credit_split(chain, verified):
+    """Credit.split (sites/city/credit.js): who earned what on one received lot, else None. Whole milli-credits."""
+    if not truthy(get(verified, "ok")) or get(verified, "state") != "received":
+        return None
+    offered = next((link for link in chain if get(link, "event") == "offered"), None)
+    credits = get(get(get(offered, "data"), "value"), "credits")
+    if not is_integer(credits):
+        return None
+    milli = int(credits) * 1000
+    offered_portions = verified["portions"]
+    counted = verified["received_portions"] if verified["received_portions"] is not None else verified["portions_left"]
+    if is_integer(offered_portions) and is_integer(counted):
+        milli = milli * int(min(counted, offered_portions)) // int(offered_portions)
+    holder = None
+    pending = None
+    steps = []
+    for link in chain:
+        event = get(link, "event")
+        if event == "picked_up":
+            holder = link["key"]
+        if event == "handed_on":
+            pending = link
+        if event == "took_over":
+            steps.append({"from": holder, "share": get(pending["data"], "share")})
+            holder = link["key"]
+            pending = None
+    parts = {}
+    for step in steps:
+        parts.setdefault(step["from"], 0)
+    parts.setdefault(holder, 0)
+    if any(step["share"] is UNDEF for step in steps):
+        each = milli // len(parts)
+        for key in parts:
+            parts[key] += each
+        parts[holder] += milli - each * len(parts)
+    else:
+        left = milli
+        for step in steps:
+            kept = left * int(step["share"]) // CUSTODY_RULES["share_scale"]
+            parts[step["from"]] += kept
+            left -= kept
+        parts[holder] += left
+    part = nullish(get(offered["data"], "part"), 1)
+    return {"lot": f"{lot_key(chain[0])}#{num_text(part)}", "credits_milli": milli, "to": [{"key": key, "milli": n} for key, n in parts.items()]}
 
 
 def door_check(chain, donor_key, challenge, collected=frozenset(), withdrawn=frozenset(), vouched=False, now=None) -> dict:

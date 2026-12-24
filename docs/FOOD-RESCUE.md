@@ -58,6 +58,8 @@ Food is physical. A lot sits in one place, and the donor's door is the only way 
 | A driver signs "received" on a second device, to hide keeping the food | Stopped | The receiver's standing request carries its device key, and the donor signs that key into the offer. Only that device can sign received or refused. After a reroute the driver names the new receiver's key, which proves less, and the record says so. | Built |
 | A driver keeps or resells the food | Detected, not stopped | No "received" link by the safe-until time. The chain names the device, and both organizations see it. | Being built |
 | A false manual temperature reading | Not stopped | Readings are labelled manual or sensor. A sensor with its own signing key would close most of this gap. | Labels being built |
+| A courier claims credit for a lot it didn't carry, or more than the lot is worth | Stopped | The co-op counts credit itself, from chains it verifies, only for keys it knows are that courier's, and each lot once. A lot's parts never add up to more than its value, however many times it changed hands. | Built (city demo) |
+| A receiver counts fewer portions to cut a courier's credit | Recorded | The count is in the receiver's signed "received", where the donor and the co-op both see it. | Built (city demo) |
 | Driver and receiver collude | Not stopped | An audit trail only, as with paper today. | n/a |
 
 What's left is people lying about the physical world, which no system stops, with or without a server. The difference is that every claim is signed by a device, so a lie leaves a trace that can't be denied. And nothing here is sold, so there is little money to gain by cheating.
@@ -80,6 +82,18 @@ Food turns up during the night, and some of it never does. Each donor's lots arr
 | A phone's clock is wrong | The bar says by how much once it's over a minute, before the relay refuses its records. |
 | A driver forgets the run after accepting | The page says when to pick up by; after 30 minutes the run opens to other drivers. |
 | A phone opens another room's link | Its seats, code and waiting records for the first room are kept, and the bar links back. |
+| A driver can't make the run after accepting | Before the pickup, the phone gives the run back ("released"), and any driver may accept it again. |
+| A driver's car stops with food on it | The phone hands the lot on to a named phone ("handed_on"). Only that phone can take it over, and from then on the first phone's links are refused. |
+
+## Courier credits
+
+A donor's offer can say what a lot is worth to the couriers who carry it, in the couriers' co-op's own unit. The city demo uses one credit a portion. A courier earns the credit only when the receiver signs "received", and only for the portions the receiver counted out of those offered. Refused, lost and withdrawn lots earn nothing.
+
+When a lot changes hands, the phone handing it on names the share it keeps, and the phone taking over signs after it, so both agreed. With no share named, the phones that held the lot split it equally. Either way the parts add up to the lot's credit exactly, so handing a lot back and forth earns nothing extra.
+
+The co-op counts each courier's credit from the signed chains, each lot once, and signs a credit statement for the phone. It is separate from the vouch: a door needs to know a phone is trusted, not what its courier has earned.
+
+Credits are not money, and the protocol never converts them. Couriers earn credits a partner can exchange, on the partner's own terms and outside this protocol. The rules are in [TICKET-PROTOCOL.md section 6.7](TICKET-PROTOCOL.md#67-lot-values-and-courier-credits-creditsplitchain-verified-sitescitycreditjs).
 
 ## Rooms: phones that never met, with no dispatcher
 A kitchen tablet, a shelter phone and a volunteer's phone usually share no app and no account. A **room** lets them see the same runs without pasting records: one link (`?room=...`) opened on each device. The relay at relay.altruist.work (`relay/`, a Cloudflare Worker with one SQLite Durable Object that handles requests one at a time) keeps the room's signed records. It can't change them.

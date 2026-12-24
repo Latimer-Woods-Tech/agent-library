@@ -42,7 +42,8 @@ export class DoorNote {
    *
    * :param note: From give().
    * :param options: run, fromKey (the sealer's device key, public_x), member (this side's key-agreement key).
-   * :return: A promise of {ok: true, drop} or {ok: false, code, reason}.
+   * :return: A promise of {ok: true, drop} or {ok: false, code, reason}; code is bad_signature,
+   *     not_the_sender, wrong_run, not_for_this_phone, sealed, or bad_drop (opens, but no drop in it).
    */
   static async open(note, { run, fromKey, member }) {
     const fail = (code, reason) => ({ ok: false, code, reason });
@@ -53,6 +54,10 @@ export class DoorNote {
     const pair = await Exchange.pairKey(member, note.from.member, salt(run), LABEL);
     const bytes = await Exchange.unseal(pair, note.env, `${LABEL}:${run}`);
     if (!bytes) return fail("sealed", "The note doesn't open with this phone's key.");
-    return { ok: true, drop: JSON.parse(decoder.decode(bytes)) };
+    try {
+      return { ok: true, drop: JSON.parse(decoder.decode(bytes)) };
+    } catch {
+      return fail("bad_drop", "The note opens but doesn't hold a drop.");
+    }
   }
 }

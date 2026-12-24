@@ -48,6 +48,8 @@ def python_answer(case):
         return tc.slip_verify(tc.get(value, "slip"), tc.get(value, "meta"), now=now, expected_origin=tc.get(value, "expectedOrigin"))
     if kind == "custody":
         return tc.custody_verify(value, donor_key=case["options"].get("donorKey", tc.UNDEF), now=now)
+    if kind == "credit":
+        return tc.credit_split(value, tc.custody_verify(value, now=now))
     if kind == "exchange":
         return tc.exchange_verify(value, now=now)
     raise ValueError(kind)
