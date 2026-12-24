@@ -691,4 +691,11 @@ export const App = {
 };
 
 const fromUrl = Number.parseInt(new URLSearchParams(location.search).get("seed") ?? "", 10);
-App.ready = start(Number.isFinite(fromUrl) ? fromUrl : 2026);
+App.ready = start(Number.isFinite(fromUrl) ? fromUrl : 2026).then(() => {
+  // A first visit starts the clock, so something is moving on the first screen. A link
+  // with a seed (someone's saved city) and a reduced-motion setting both wait for Play.
+  if (!Number.isFinite(fromUrl) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    setPlaying(true);
+    say($("status"), `Quillbrook from seed ${ui.city.seed} is running. Pause stops the clock.`);
+  }
+});

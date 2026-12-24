@@ -38,7 +38,7 @@ const sites = [
   // The city: a fictional city running the protocol in one page, with its own relay inside it,
   // and its city desk (one agent per sector). It calls no other host, so nothing in it is
   // rewritten.
-  { id: "city", network: "city_desk", placeholder: "https://city.agentlibrary.example", rewrite: [] },
+  { id: "city", network: "city_desk", placeholder: "https://city.agentlibrary.example", rewrite: ["index.html"] },
   // The relay (relay/): not a static site. Only its host is swapped into the pages; the build
   // writes relay-issuers.json, the kitchens whose tickets it carries, for its deploy.
   { id: "relay", network: null, placeholder: "https://relay.agentlibrary.example", rewrite: [], hostOnly: true },
