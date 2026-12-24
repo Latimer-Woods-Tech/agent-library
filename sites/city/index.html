@@ -13,6 +13,8 @@
 </head>
 <body>
   <div class="banner" role="note">Demo: Quillbrook and every organization in it are fictional. No real food moves, nothing is charged, and nobody is named. Safe-until is the demo's own rule, not food-safety advice.</div>
+  <div class="hero">
+  <div class="hero-side">
   <header class="top">
     <h1>Quillbrook</h1>
     <p class="lede">Tonight kitchens across town have food left over, and fridges and shelters could serve it. Nobody runs a dispatch desk. Each place has its own agent, working for its own side, and a signed ticket is the only contract between them.</p>
@@ -28,6 +30,30 @@
       <button type="button" id="cheat" class="quiet">Try to cheat</button>
     </div>
   </header>
+
+  <section id="story" aria-labelledby="story-h">
+    <h2 id="story-h">What's happening</h2>
+    <p class="note small">Each step in plain words, newest first. Every one is a signed record the other side checked. Press Proof to see it.</p>
+    <ol id="feed" class="feed" aria-live="off"><li class="note">Press Watch the city run, or Play, to start the clock.</li></ol>
+  </section>
+  </div>
+
+  <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+    <h2 id="assistant-heading">Ask the city desk</h2>
+    <p>Every part of the city has its own agent: donors, receivers, drivers, neighbours, the time bank, and one that makes trouble. The desk hands your request to the right one, and you confirm each signed act before it happens.</p>
+    <p class="small">Try: <q>Have Lantern Row Kitchen release its leftover food.</q> <q>Which runs are on the road right now?</q> <q>Forge a pickup and show me it gets refused.</q></p>
+    <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
+    <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+    <div id="agent-app">
+      <div data-ns-slot="header"></div>
+      <div class="assistant-panels">
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+      </div>
+      <div data-ns-slot="settings"></div>
+    </div>
+  </section>
+  </div>
 
   <main>
     <section class="controls" aria-labelledby="controls-h">
@@ -81,27 +107,7 @@
 
 
 
-    <section id="story" aria-labelledby="story-h">
-      <h2 id="story-h">What's happening</h2>
-      <p class="note small">Each step in plain words, newest first. Every one is a signed record the other side checked. Press Proof to see it.</p>
-      <ol id="feed" class="feed" aria-live="off"><li class="note">Press Watch the city run, or Play, to start the clock.</li></ol>
-    </section>
 
-    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-      <h2 id="assistant-heading">Ask the city desk</h2>
-      <p>Each sector of Quillbrook has its own agent: food donors, receivers, volunteer drivers, neighbours, the time bank, and one that makes trouble. The city desk hands your request to the right one, and you confirm each signed act before it happens. Everything they do shows on the map and in the steps above.</p>
-      <p class="small">Try: <q>Have Lantern Row Kitchen release its leftover food.</q> <q>Which runs are on the road right now?</q> <q>Forge a pickup and show me it gets refused.</q></p>
-      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
-      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-      <div id="agent-app">
-        <div data-ns-slot="header"></div>
-        <div class="assistant-panels">
-          <div data-ns-slot="chat"></div>
-          <div data-ns-slot="agents"></div>
-        </div>
-        <div data-ns-slot="settings"></div>
-      </div>
-    </section>
 
     <section aria-labelledby="trouble-h">
       <h2 id="trouble-h">Try to break it</h2>

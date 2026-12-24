@@ -237,3 +237,24 @@ a.button { display:inline-flex; align-items:center; min-height:44px; padding:8px
 details.engineers { margin-block:16px; }
 details.engineers > summary { cursor:pointer; padding:12px 16px; background:var(--card); border:1px solid var(--border); border-radius:10px; }
 details.engineers > summary h2 { display:inline; font-size:1.05rem; margin:0; }
+
+/* The first screen: what this is on the left, the city desk's agents on the right. */
+.hero { max-width:1400px; margin:0 auto; padding-inline:16px; display:grid; grid-template-columns:minmax(0,1fr); gap:0 24px; align-items:start; }
+.hero .top { padding-inline:0; max-width:none; }
+.hero .assistant { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; margin-block:16px; min-width:0; }
+.hero .assistant > p { margin:0 0 8px; }
+.hero .assistant [role="status"] { margin-top:8px; }
+@media (min-width:1100px) {
+  .hero { grid-template-columns:minmax(0,5fr) minmax(0,6fr); }
+  .hero .how { grid-template-columns:1fr 1fr; }
+  .hero .how li { font-size:.92rem; }
+  #agent-app.ns-composed-app [data-ns-slot="chat"] { height:440px; }
+}
+.hero-side { min-width:0; }
+/* On one column, the agents come straight after the intro and the feed follows them. */
+@media (max-width:1099px) {
+  .hero-side { display:contents; }
+  .hero #story { order:2; }
+}
+.hero #story { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; margin-block:16px; }
+.hero .assistant-panels { grid-template-columns:minmax(0,1fr); }
