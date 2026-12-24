@@ -165,6 +165,42 @@ test("a run given back and accepted again lapses from the new acceptance, not th
   assert.equal(taken.status, 200, taken.body.reason);
 });
 
+test("a lot handed on: the named phone's takeover and the old phone handing it elsewhere race, and one wins", async () => {
+  const { call } = await fresh();
+  const { chain, id } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  const [a, b, c] = [await Custody.newDeviceKey(), await Custody.newDeviceKey(), await Custody.newDeviceKey()];
+  let held = await Custody.append(chain, "accepted", {}, a);
+  held = await Custody.append(held, "picked_up", { challenge: Custody.challenge() }, a);
+  held = await Custody.append(held, "handed_on", { to_key: b.public_x, reason: "car stopped", share: 400 }, a);
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: held })).status, 200);
+  const took = await Custody.append(held, "took_over", {}, b);
+  const elsewhere = await Custody.append(held, "handed_on", { to_key: c.public_x, reason: "car stopped", share: 900 }, a);
+  // Sent at once, as two phones would.
+  const answers = await Promise.all([call("PUT", `/chains/${id}`, { chain: took }), call("PUT", `/chains/${id}`, { chain: elsewhere })]);
+  assert.deepEqual(answers.map((r) => r.status), [200, 409]);
+  assert.equal(answers[1].body.chain.at(-1).event, "took_over");
+  // The old phone can't sign on after the takeover, or change the share it agreed to.
+  const after = await Custody.append(took, "checkpoint", {}, a);
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: after })).body.code, "wrong_signer");
+  const reshared = structuredClone(took);
+  reshared[4].data.share = 900;
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: reshared })).status, 400, "an edited share breaks its signature");
+  // The same takeover sent again, as an outbox does after a lost answer, is no conflict.
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: took })).status, 200);
+});
+
+test("two phones writing the same run at once: the relay answers one at a time, so one wins", async () => {
+  const { call } = await fresh();
+  const { chain, id } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  const first = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  const second = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  const answers = await Promise.all([call("PUT", `/chains/${id}`, { chain: first }), call("PUT", `/chains/${id}`, { chain: second })]);
+  assert.deepEqual(answers.map((r) => r.status), [200, 409]);
+  assert.equal((await call("GET", `/chains/${id}`)).body.chain[2].key, first[2].key);
+});
+
 test("a forged ticket, an unknown kitchen, a changed link and a wrong id are refused", async () => {
   const { call } = await fresh();
   const { chain, id } = await offered();

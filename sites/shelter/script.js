@@ -174,7 +174,16 @@ export class App {
    *
    * :return: A promise that settles when the list is drawn.
    */
-  static async sync() {
+  static sync() {
+    // One at a time, in the order asked: a sync that read the room before a report was sent
+    // can't draw over the one that read it after.
+    App.syncing = App.syncing.then(App.draw, App.draw);
+    return App.syncing;
+  }
+
+  static syncing = Promise.resolve();
+
+  static async draw() {
     const runs = Intake.origin ? await RelayLink.runs(Intake.origin) : [];
     RoomBar.draw();
     const list = document.getElementById("runs-list");
@@ -270,8 +279,9 @@ export class App {
       return;
     }
     const sent = await RelayLink.push(done.chain);
+    // Draw the run with its report first, so the answer never shows beside a button for a second one.
+    await App.sync().catch(() => null);
     App.show(box, `Reported: ${reason.replaceAll("_", " ")}. ${sent.ok ? "The kitchen sees it on the run's record." : sent.queued ? "It waits on this phone and goes to the room when the relay answers." : `The room didn't take it: ${sent.reason}`}`, !sent.ok && !sent.queued);
-    await App.sync();
   }
 
   /**

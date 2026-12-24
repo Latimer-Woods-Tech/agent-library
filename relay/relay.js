@@ -93,6 +93,9 @@ export class Relay {
    */
   constructor(store, options = {}) {
     this.store = store;
+    // One request at a time, whoever hosts the relay: two phones writing the same run at once
+    // would otherwise both read the record held and both win.
+    this.turn = Promise.resolve();
     this.issuers = options.issuers ?? {};
     this.now = options.now ?? (() => Date.now());
     // How long a signed record may take to reach this relay: 0 on one planet's internet. A
@@ -118,7 +121,13 @@ export class Relay {
    * @param text The body as text, or "".
    * @return A promise of {status, body}: body is plain JSON.
    */
-  async handle(method, path, text = "") {
+  handle(method, path, text = "") {
+    const turn = this.turn.then(() => this.answer(method, path, text));
+    this.turn = turn.catch(() => null);
+    return turn;
+  }
+
+  async answer(method, path, text) {
     const fail = (status, code, reason, extra = {}) => ({ status: status, body: { ok: false, code: code, reason: reason, ...extra } });
     if (encoder.encode(text).length > RULES.max_body_bytes) {
       return fail(413, "too_big", `A record is at most ${RULES.max_body_bytes} bytes.`);

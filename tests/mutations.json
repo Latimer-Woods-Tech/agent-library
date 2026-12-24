@@ -1,0 +1,253 @@
+{
+  "about": "Each mutation breaks one rule on purpose; at least one of its tests must then fail. Add one for every rule that guards custody, value or trust. Run: node scripts/mutate.mjs",
+  "tests": {
+    "vectors": "node --test protocol/tests/vectors.test.mjs",
+    "python": "python3 -I protocol/py/test_vectors.py",
+    "credit": "node --test sites/city/tests/credit.test.mjs",
+    "relay": "node --test relay/tests/relay.test.mjs",
+    "city": "node --test sites/city/tests/city.test.mjs",
+    "trust": "node --test sites/city/tests/trust.test.mjs"
+  },
+  "mutations": [
+    {
+      "name": "a link needn't follow the one before",
+      "file": "sites/kitchen/custody.js",
+      "find": "if (link.prev !== (await Custody.hash(chain[i - 1]))) {",
+      "replace": "if (false) {",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "a link's signature isn't checked",
+      "file": "sites/kitchen/custody.js",
+      "find": "if (!(await Custody.signatureOk(link))) {\n        return fail(\"bad_signature\"",
+      "replace": "if (false) {\n        return fail(\"bad_signature\"",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "any phone can take a handed-on lot over",
+      "file": "sites/kitchen/custody.js",
+      "find": "if (link.key !== handedTo) {",
+      "replace": "if (false) {",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "a driver can sign received",
+      "file": "sites/kitchen/custody.js",
+      "find": "if (drivers.has(link.key) || link.key === offerKey) {",
+      "replace": "if (link.key === offerKey) {",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "a lot's value has no ceiling",
+      "file": "sites/kitchen/custody.js",
+      "find": "value.credits >= 0 && value.credits <= RULES.max_credits",
+      "replace": "value.credits >= 0",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "a value may carry other fields",
+      "file": "sites/kitchen/custody.js",
+      "find": "Object.keys(value).join() === \"credits\"",
+      "replace": "true",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "a share may be over 1000",
+      "file": "sites/kitchen/custody.js",
+      "find": "share >= 0 && share <= RULES.share_scale",
+      "replace": "share >= 0",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "a lot may be handed on to its receiver",
+      "file": "sites/kitchen/custody.js",
+      "find": "toKey === offerKey || toKey === receiverKey ||",
+      "replace": "toKey === offerKey ||",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "credit is earned before received",
+      "file": "sites/city/credit.js",
+      "find": "verified.state !== \"received\"",
+      "replace": "verified.state === \"ticket\"",
+      "tests": [
+        "vectors",
+        "credit"
+      ]
+    },
+    {
+      "name": "a count above the offer mints credit",
+      "file": "sites/city/credit.js",
+      "find": "BigInt(Math.min(counted, offeredPortions))",
+      "replace": "BigInt(counted)",
+      "tests": [
+        "vectors",
+        "credit"
+      ]
+    },
+    {
+      "name": "a handoff's share is kept twice",
+      "file": "sites/city/credit.js",
+      "find": "        left -= kept;\n",
+      "replace": "",
+      "tests": [
+        "vectors",
+        "credit"
+      ]
+    },
+    {
+      "name": "an equal split drops the remainder",
+      "file": "sites/city/credit.js",
+      "find": "add(holder, milli - each * BigInt(parts.size));",
+      "replace": "",
+      "tests": [
+        "vectors",
+        "credit"
+      ]
+    },
+    {
+      "name": "a lot is counted once per copy",
+      "file": "sites/city/credit.js",
+      "find": "if (!split || seen.has(split.lot)) continue;",
+      "replace": "if (!split) continue;",
+      "tests": [
+        "credit"
+      ]
+    },
+    {
+      "name": "a courier is credited for other phones' parts",
+      "file": "sites/city/credit.js",
+      "find": "keys.has(part.key)",
+      "replace": "true",
+      "tests": [
+        "credit"
+      ]
+    },
+    {
+      "name": "a credit statement works for any phone",
+      "file": "sites/city/credit.js",
+      "find": "if (statement.phone !== phone)",
+      "replace": "if (false)",
+      "tests": [
+        "credit"
+      ]
+    },
+    {
+      "name": "Python: a count above the offer mints credit",
+      "file": "protocol/py/ticketcheck.py",
+      "find": "int(min(counted, offered_portions))",
+      "replace": "int(counted)",
+      "tests": [
+        "python"
+      ]
+    },
+    {
+      "name": "Python: a handoff's share is kept twice",
+      "file": "protocol/py/ticketcheck.py",
+      "find": "            left -= kept\n",
+      "replace": "",
+      "tests": [
+        "python"
+      ]
+    },
+    {
+      "name": "Python: a share may be over 1000",
+      "file": "protocol/py/ticketcheck.py",
+      "find": "0 <= share <= rules[\"share_scale\"]",
+      "replace": "0 <= share",
+      "tests": [
+        "python"
+      ]
+    },
+    {
+      "name": "Python: a driver can sign received",
+      "file": "protocol/py/ticketcheck.py",
+      "find": "if (isinstance(key, str) and key in drivers) or strict_eq(key, offer_key):",
+      "replace": "if strict_eq(key, offer_key):",
+      "tests": [
+        "python"
+      ]
+    },
+    {
+      "name": "the relay answers writes at once, not in turn",
+      "file": "relay/relay.js",
+      "find": "const turn = this.turn.then(() => this.answer(method, path, text));",
+      "replace": "const turn = this.answer(method, path, text);",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "the relay lets a run's record be replaced",
+      "file": "relay/relay.js",
+      "find": "if (!(await this.extends(chain, prefix))) {\n        return fail(409, \"conflict\", \"This run moved on",
+      "replace": "if (false) {\n        return fail(409, \"conflict\", \"This run moved on",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "an exchange step needn't follow the one before",
+      "file": "protocol/exchange.js",
+      "find": "if (link.prev !== (await Custody.hash(chain[i - 1]))) {\n        return fail(\"broken_chain\", i, `Step",
+      "replace": "if (false) {\n        return fail(\"broken_chain\", i, `Step",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "a poster can take their own post",
+      "file": "protocol/exchange.js",
+      "find": "if (link.key === post.key) {\n          return fail(\"self_accept\"",
+      "replace": "if (false) {\n          return fail(\"self_accept\"",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "anyone can sign an exchange step",
+      "file": "protocol/exchange.js",
+      "find": "if (!signers.includes(link.key) || (rule.by === \"either\" && !strand.taker)) {",
+      "replace": "if (false) {",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "a vouch works for any phone",
+      "file": "sites/city/vouch.js",
+      "find": "if (vouch.phone !== phone)",
+      "replace": "if (false)",
+      "tests": [
+        "trust",
+        "city"
+      ]
+    },
+    {
+      "name": "a drop-off note opens for another run",
+      "file": "sites/city/door-note.js",
+      "find": "if (note.run !== run)",
+      "replace": "if (false)",
+      "tests": [
+        "trust",
+        "city"
+      ]
+    }
+  ]
+}

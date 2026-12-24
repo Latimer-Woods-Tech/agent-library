@@ -1,0 +1,79 @@
+# Testing
+
+What could go wrong, which tests would catch it, and what no test here can catch yet. When
+you add a rule, add a row.
+
+## Run everything
+
+```
+tests/run-all.sh                                  # every site's tests, the relay, the protocol vectors and the guards
+python3 -I protocol/py/test_vectors.py            # the Python checker against the same vectors
+python3 -I protocol/py/diff_test.py               # JS and Python on random chains: both must answer the same
+node scripts/mutate.mjs                           # break each guarded rule in a copy; a test must fail
+node sites/city/tests/fuzz.mjs --seed 9 --runs 6  # the city under random histories
+node tests/e2e/<city|rescue|neighbors|room>.e2e.mjs <built root> --skill SKILL_DIR --chrome <chromium>
+node scripts/compat-check.mjs <dir with an older custody.js>   # before a deploy that changes the rules
+```
+
+`run-all.sh` and the two Python runs take under a few minutes and need no network. The e2e
+runs need a build (`scripts/build-deployment.mjs`) and a headless Chromium. `mutate.mjs` takes
+longer: it runs the named tests once per mutation.
+
+## The guards
+
+`protocol/tests/coverage.test.mjs` runs with the protocol tests, and fails when:
+
+- `custody.js` or `exchange.js` gains a refusal code that no vector expects;
+- a custody event never appears in a chain that verifies;
+- `credit.js`, `vouch.js` or `door-note.js` gains a code no city test names;
+- the city gains an invariant without its label on the page;
+- a file that guards custody, value or trust has no mutation in `tests/mutations.json`, or a
+  mutation's text is no longer in its file (the code moved on and the mutation must follow).
+
+So the rule for a change is: a new event, refusal code, invariant or checker comes with the
+vector or test that pins it, and a mutation that breaks it. `mutate.mjs` then proves the test
+notices.
+
+## Risks and the tests that catch them
+
+| Risk | Caught by |
+| --- | --- |
+| A link signed by the wrong phone, out of order, edited, or past its time is taken | custody vectors (every code), `diff_test.py` random walks, mutations on prev, signature, signer |
+| The JS and Python checkers disagree | `diff_test.py` (custody, exchange, credit), the vectors run by both |
+| A lot is handed to its own receiver, or taken over by a phone it wasn't handed to | the handed_on and took_over custody vectors; mutations |
+| A lot is worth more than its offer, or a value carries other fields (money, say) | custody vectors on value; mutations on the ceiling and extra fields |
+| Credit is earned before a lot is received, or more than the lot was worth | `credit.test.mjs`, the credit vectors, the city's `credits` invariant, `diff_test.py` |
+| Handing a lot round and round mints credit | `credit.test.mjs` "passing a lot round and round" |
+| One lot is counted twice (copies, a fork, parts) | `credit.test.mjs` |
+| A courier's statement is edited, borrowed by another phone, or signed by an unknown co-op | `credit.test.mjs`; vouches in `trust.test.mjs` |
+| A drop-off note opens for the wrong run, sender or phone | `trust.test.mjs` |
+| Two phones write the same run at once and both win | `relay.test.mjs` races; mutation on the relay's queue |
+| The relay lets a run's record be replaced rather than extended | `relay.test.mjs`; mutation on `extends` |
+| An exchange step is signed by a stranger, or a poster takes their own post | exchange vectors; mutations |
+| A rule change breaks the pages already deployed | `compat-check.mjs` against the deployed `custody.js` |
+| The city misbehaves over a long run | the city invariants, `fuzz.mjs`, the e2e city run |
+
+## Mixed versions
+
+The relay imports the kitchen's `custody.js`, so the relay and the pages ship together. Before
+a deploy that changes the rules, run `compat-check.mjs` against the deployed copy. Against the
+copy deployed on 2026-12-24 (commit 53c5a94, before handing on and lot values), it found:
+
+- 6 chains today's code takes that the old code refuses: every chain with `released`,
+  `handed_on` or `took_over` (`bad_link`). This fails closed.
+- 4 offers with a bad value (a fraction, an extra field, too large, not an object) that the old
+  code takes, because it ignores `value`. Only new code counts credit, and new code refuses
+  those chains, so no credit comes of it; but an old page will show such an offer as fine.
+
+## What no test here covers yet
+
+- **Real phones and the live site.** The e2e runs use headless Chromium on a local build. The
+  live city and real phones need a deploy and a person with the phones.
+- **An outside read.** These tests were written by the same hands as the code. A second reader
+  is asked for each protocol change.
+- **Which courier is credited on a fork.** If the relay ever held two chains for one lot, the
+  count takes the first it reads, so the order decides who gets it. It never counts twice, and
+  the relay refuses forks, but the choice isn't principled.
+- **How old a drop-off note is.** `DoorNote.open` doesn't check `note.at`.
+- **Release and accept again.** A run can be released and accepted about 19 times before its
+  chain is too long; nothing bounds that sooner.
