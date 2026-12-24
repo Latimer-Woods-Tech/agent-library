@@ -146,3 +146,6 @@ fieldset { border: 1px solid var(--border, #767676); margin: 0.5rem 0; }
 .sites { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 16px; padding:6px 16px; border-bottom:1px solid var(--border); font-size:14px; }
 .sites a { color:var(--primary); text-decoration:none; padding:4px 0; }
 .sites a[aria-current="page"] { font-weight:700; text-decoration:underline; }
+/* How tonight works: the four steps a visitor reads first. */
+.story { border-color:var(--primary); }
+.story .steps { margin:8px 0; padding-left:1.4em; display:grid; gap:4px; }

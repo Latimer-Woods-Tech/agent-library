@@ -18,31 +18,35 @@
     <p class="tag">Take tonight's surplus from partner kitchens. Each kitchen releases a lot in its own window and signs a pickup ticket with a safe-until time. Any volunteer can take the run; only the phone that accepts it collects the lot.</p>
   </header>
   <main>
-    <section id="room-bar" class="room" aria-labelledby="room-h">
-      <h2 id="room-h">Room</h2>
-      <p id="room-line" role="status">This page works on this browser alone until it joins a room.</p>
-      <button type="button" id="room-open">Open a new room</button>
-      <ul id="room-links" class="room-links"></ul>
+    <section class="story" aria-labelledby="story-h">
+      <h2 id="story-h">How tonight works</h2>
+      <ol class="steps">
+        <li><strong>Ask.</strong> Tell the partner kitchens what you can take tonight, and until when.</li>
+        <li><strong>Offers.</strong> Each kitchen's own agent decides what it can spare and signs a pickup ticket naming you.</li>
+        <li><strong>Drive.</strong> Any volunteer's phone can take the run; only the phone that took it can collect.</li>
+        <li><strong>Check.</strong> At your door you check the driver's ticket, then receive the food or refuse it.</li>
+      </ol>
+      <p class="note">No model key? <a href="https://city.agentlibrary.example/#assistant">Watch a recorded run of the agents</a> on the city page.</p>
     </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask the fridge's assistant</h2>
+      <p>Ask what the partner kitchens have tonight. The assistant asks each kitchen's own assistant, claims a lot after you confirm in the kitchen's window, and expects the delivery here only if it meets the fridge's rules.</p>
+      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. You confirm anything that cannot be undone before it happens. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+
     <section aria-labelledby="kitchens-h">
       <h2 id="kitchens-h">Partner kitchens</h2>
       <ul id="kitchen-list" class="plain"></ul>
-    </section>
-
-    <section aria-labelledby="rules-h">
-      <h2 id="rules-h">Our rules</h2>
-      <dl class="facts">
-        <dt>Safe time</dt><dd id="rule-minutes"></dd>
-        <dt>Room</dt><dd id="rule-room"></dd>
-      </dl>
-      <h3>Tonight's needs</h3>
-      <p class="note">Published so each kitchen's agent can offer what fits. Facts about the building, never about the people here.</p>
-      <dl class="facts">
-        <dt>Portions</dt><dd id="need-portions"></dd>
-        <dt>Equipment</dt><dd id="need-equipment"></dd>
-        <dt>Takes</dt><dd id="need-takes"></dd>
-        <dt>Serving</dt><dd id="need-serving"></dd>
-      </dl>
     </section>
 
     <section aria-labelledby="ask-h">
@@ -118,19 +122,28 @@
       <p id="problem-result" role="status" aria-live="polite" hidden></p>
     </section>
 
-    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-      <h2 id="assistant-heading">Ask the fridge's assistant</h2>
-      <p>Ask what the partner kitchens have tonight. The assistant asks each kitchen's own assistant, claims a lot after you confirm in the kitchen's window, and expects the delivery here only if it meets the fridge's rules.</p>
-      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. You confirm anything that cannot be undone before it happens. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
-      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-      <div id="agent-app">
-        <div data-ns-slot="header"></div>
-        <div class="assistant-panels">
-          <div data-ns-slot="chat"></div>
-          <div data-ns-slot="agents"></div>
-        </div>
-        <div data-ns-slot="settings"></div>
-      </div>
+    <section aria-labelledby="rules-h">
+      <h2 id="rules-h">Our rules</h2>
+      <dl class="facts">
+        <dt>Safe time</dt><dd id="rule-minutes"></dd>
+        <dt>Room</dt><dd id="rule-room"></dd>
+      </dl>
+      <h3>Tonight's needs</h3>
+      <p class="note">Published so each kitchen's agent can offer what fits. Facts about the building, never about the people here.</p>
+      <dl class="facts">
+        <dt>Portions</dt><dd id="need-portions"></dd>
+        <dt>Equipment</dt><dd id="need-equipment"></dd>
+        <dt>Takes</dt><dd id="need-takes"></dd>
+        <dt>Serving</dt><dd id="need-serving"></dd>
+      </dl>
+    </section>
+
+    <section id="room-bar" class="room" aria-labelledby="room-h">
+      <h2 id="room-h">Share across tabs</h2>
+      <p class="note">Optional. A room links this page with the kitchen, courier and receiver pages open in other tabs or on other phones, so one run moves between them.</p>
+      <p id="room-line" role="status">This page works on this browser alone until it joins a room.</p>
+      <button type="button" id="room-open">Open a new room</button>
+      <ul id="room-links" class="room-links"></ul>
     </section>
   </main>
   <footer><p>Food rescue demo on the Agent Library protocol, by Latimer + Woods Tech, LLC. MIT licensed. All organizations here are fictional.</p></footer>

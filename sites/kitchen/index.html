@@ -18,61 +18,15 @@
     <p class="tag">Tonight's surplus, released for rescue. Claim a lot and the kitchen signs a pickup ticket that ends when the food is no longer safe. A driver collects with the phone that accepted the run.</p>
   </header>
   <main>
-    <section id="room-bar" class="room" aria-labelledby="room-h">
-      <h2 id="room-h">Room</h2>
-      <p id="room-line" role="status">This page works on this browser alone until it joins a room.</p>
-      <button type="button" id="room-open">Open a new room</button>
-      <ul id="room-links" class="room-links"></ul>
-    </section>
-    <section aria-labelledby="terms-h">
-      <h2 id="terms-h">Ticket terms</h2>
-      <dl class="facts">
-        <dt>Safe until</dt><dd id="terms-period"></dd>
-        <dt>Tickets</dt><dd id="terms-limit"></dd>
-        <dt>Extensions</dt><dd id="terms-renew"></dd>
-        <dt>Who can collect</dt><dd id="terms-bearer"></dd>
-        <dt>Cost</dt><dd id="terms-billing"></dd>
-        <dt>Privacy</dt><dd id="terms-privacy"></dd>
-        <dt>Terms version</dt><dd id="terms-version"></dd>
-        <dt>Lots and terms hash (SHA-256)</dt><dd id="terms-hash" class="mono"></dd>
-      </dl>
-    </section>
-
-    <section aria-labelledby="loans-h">
-      <h2 id="loans-h">Your pickup tickets (<span id="loan-count">0</span>)</h2>
-      <ul id="loan-list" class="plain"></ul>
-      <div id="shelf-status" role="status" aria-live="polite" hidden></div>
-      <pre id="opened-item" hidden></pre>
-    </section>
-
-    <section aria-labelledby="requests-h">
-      <h2 id="requests-h">Standing requests</h2>
-      <p class="note">Receivers leave these from their own page, or through their assistant: what they take and until when. Offer a lot that fits; in a room, the receiver and the drivers see the offer at once.</p>
-      <ul id="request-list" class="plain"></ul>
-    </section>
-
-    <section aria-labelledby="ended-h">
-      <h2 id="ended-h">How runs ended</h2>
-      <p class="note">In a room: each run this kitchen offered that has ended, from the receiver's own signed record. Portions counted at the door, why a lot was refused, and a problem the receiver found once the lot was opened.</p>
-      <ul id="ended-list" class="plain"></ul>
-    </section>
-
-    <section aria-labelledby="door-h">
-      <h2 id="door-h">At the door</h2>
-      <p class="note">Hand food only to a driver whose phone signs the code showing here, for a lot this kitchen offered. A ticket a receiver claimed for itself needs you to know the receiver. Each code works once, and each lot leaves once.</p>
-      <button type="button" id="door-code-button">Show a pickup code</button>
-      <p aria-live="polite">Code: <span id="door-code" class="mono door-code">none yet</span></p>
-      <label for="door-chain">The driver's custody record (in a room, leave this empty: the phone has already sent it)</label>
-      <textarea id="door-chain" rows="4" spellcheck="false"></textarea>
-      <button type="button" id="door-check-button">Check and hand over</button>
-      <button type="button" id="door-vouch-button" hidden>Hand over anyway (I know this receiver)</button>
-      <p id="door-result" role="status" aria-live="polite"></p>
-      <label><input type="checkbox" id="bag-codes"> Write a code on each bag offered from now on. The receiver types it at its door, so a swapped bag isn't signed for.</label>
-    </section>
-
-    <section aria-labelledby="catalog-h">
-      <h2 id="catalog-h">Tonight's surplus</h2>
-      <ul id="catalog-list" class="plain catalog"></ul>
+    <section class="story" aria-labelledby="story-h">
+      <h2 id="story-h">How tonight works</h2>
+      <ol class="steps">
+        <li><strong>Release.</strong> At closing, the kitchen puts tonight's surplus up as lots, each with a time it stays good until.</li>
+        <li><strong>Claim.</strong> A shelter or fridge claims a lot, and the kitchen signs a pickup ticket naming it.</li>
+        <li><strong>Drive.</strong> Any volunteer's phone can take the run; only the phone that took it can collect here.</li>
+        <li><strong>Check.</strong> At each door, the ticket is checked before the food changes hands.</li>
+      </ol>
+      <p class="note">No model key? <a href="https://city.agentlibrary.example/#assistant">Watch a recorded run of the agents</a> on the city page.</p>
     </section>
 
     <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
@@ -88,6 +42,65 @@
         </div>
         <div data-ns-slot="settings"></div>
       </div>
+    </section>
+
+    <section aria-labelledby="catalog-h">
+      <h2 id="catalog-h">Tonight's surplus</h2>
+      <ul id="catalog-list" class="plain catalog"></ul>
+    </section>
+
+    <section aria-labelledby="loans-h">
+      <h2 id="loans-h">Your pickup tickets (<span id="loan-count">0</span>)</h2>
+      <ul id="loan-list" class="plain"></ul>
+      <div id="shelf-status" role="status" aria-live="polite" hidden></div>
+      <pre id="opened-item" hidden></pre>
+    </section>
+
+    <section aria-labelledby="requests-h">
+      <h2 id="requests-h">Standing requests</h2>
+      <p class="note">Receivers leave these from their own page, or through their assistant: what they take and until when. Offer a lot that fits; in a room, the receiver and the drivers see the offer at once.</p>
+      <ul id="request-list" class="plain"></ul>
+    </section>
+
+    <section aria-labelledby="door-h">
+      <h2 id="door-h">At the door</h2>
+      <p class="note">Hand food only to a driver whose phone signs the code showing here, for a lot this kitchen offered. A ticket a receiver claimed for itself needs you to know the receiver. Each code works once, and each lot leaves once.</p>
+      <button type="button" id="door-code-button">Show a pickup code</button>
+      <p aria-live="polite">Code: <span id="door-code" class="mono door-code">none yet</span></p>
+      <label for="door-chain">The driver's custody record (in a room, leave this empty: the phone has already sent it)</label>
+      <textarea id="door-chain" rows="4" spellcheck="false"></textarea>
+      <button type="button" id="door-check-button">Check and hand over</button>
+      <button type="button" id="door-vouch-button" hidden>Hand over anyway (I know this receiver)</button>
+      <p id="door-result" role="status" aria-live="polite"></p>
+      <label><input type="checkbox" id="bag-codes"> Write a code on each bag offered from now on. The receiver types it at its door, so a swapped bag isn't signed for.</label>
+    </section>
+
+    <section aria-labelledby="ended-h">
+      <h2 id="ended-h">How runs ended</h2>
+      <p class="note">In a room: each run this kitchen offered that has ended, from the receiver's own signed record. Portions counted at the door, why a lot was refused, and a problem the receiver found once the lot was opened.</p>
+      <ul id="ended-list" class="plain"></ul>
+    </section>
+
+    <section aria-labelledby="terms-h">
+      <h2 id="terms-h">Ticket terms</h2>
+      <dl class="facts">
+        <dt>Safe until</dt><dd id="terms-period"></dd>
+        <dt>Tickets</dt><dd id="terms-limit"></dd>
+        <dt>Extensions</dt><dd id="terms-renew"></dd>
+        <dt>Who can collect</dt><dd id="terms-bearer"></dd>
+        <dt>Cost</dt><dd id="terms-billing"></dd>
+        <dt>Privacy</dt><dd id="terms-privacy"></dd>
+        <dt>Terms version</dt><dd id="terms-version"></dd>
+        <dt>Lots and terms hash (SHA-256)</dt><dd id="terms-hash" class="mono"></dd>
+      </dl>
+    </section>
+
+    <section id="room-bar" class="room" aria-labelledby="room-h">
+      <h2 id="room-h">Share across tabs</h2>
+      <p class="note">Optional. A room links this page with the kitchen, courier and receiver pages open in other tabs or on other phones, so one run moves between them.</p>
+      <p id="room-line" role="status">This page works on this browser alone until it joins a room.</p>
+      <button type="button" id="room-open">Open a new room</button>
+      <ul id="room-links" class="room-links"></ul>
     </section>
   </main>
   <footer><p>Part of the Agent Library food-rescue demo by Latimer + Woods Tech, LLC. MIT licensed. The kitchen, its food and its address are fictional.</p></footer>
