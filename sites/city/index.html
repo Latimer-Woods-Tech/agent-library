@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="script.js"></script>
   <script type="module" src="site.js"></script>
+  <script type="module" src="replay.js"></script>
 </head>
 <body>
   <div class="banner" role="note">Demo: Quillbrook and every organization in it are fictional. No real food moves, nothing is charged, and nobody is named. Safe-until is the demo's own rule, not food-safety advice.</div>
@@ -42,6 +43,12 @@
   <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
     <h2 id="assistant-heading">Ask the city desk</h2>
     <p>Every part of the city has its own agent: donors, receivers, drivers, neighbours, the time bank, and one that makes trouble. The desk hands your request to the right one, and you confirm each signed act before it happens.</p>
+    <div class="replay" role="group" aria-labelledby="replay-h">
+      <h3 id="replay-h">A recorded run</h3>
+      <p class="note small">One real session with the city's agents on 24 December 2026, replayed here and not live. Add your own key below to ask them yourself.</p>
+      <ol id="replay-steps" class="replay-steps" aria-live="off"></ol>
+      <button type="button" id="replay-again" class="quiet">Watch it again</button>
+    </div>
     <p class="small">Try: <q>Have Lantern Row Kitchen release its leftover food.</q> <q>Which runs are on the road right now?</q> <q>Forge a pickup and show me it gets refused.</q></p>
     <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
     <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>

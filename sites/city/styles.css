@@ -263,3 +263,18 @@ details.engineers > summary h2 { display:inline; font-size:1.05rem; margin:0; }
 .sites { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 16px; padding:6px 16px; border-bottom:1px solid var(--border); font-size:14px; }
 .sites a { color:var(--primary); text-decoration:none; padding:4px 0; }
 .sites a[aria-current="page"] { font-weight:700; text-decoration:underline; }
+
+/* A recorded run of the city desk, for visitors without a model key. */
+.replay { border:1px solid var(--border); border-radius:10px; padding:12px; margin:8px 0 12px; background:var(--bg); }
+.replay h3 { margin:0 0 4px; }
+.replay-steps { list-style:none; padding:0; margin:0 0 8px; display:grid; gap:6px; }
+.replay-steps li { padding:6px 10px; border-radius:8px; background:var(--card); border:1px solid var(--border); overflow-wrap:anywhere; }
+.replay-steps li.you { border-color:var(--primary); }
+.replay-steps li.handoff, .replay-steps li.act { color:var(--muted); font-size:.9rem; }
+.replay-steps li.city { background:var(--ok-bg); font-size:.9rem; }
+.replay-steps li p { margin:4px 0 0; white-space:pre-line; }
+.replay-steps li dl { display:grid; grid-template-columns:max-content 1fr; gap:2px 10px; margin:4px 0 0; font-size:.9rem; }
+.replay-steps li dd { margin:0; }
+.replay-steps li .answer { font-weight:600; color:var(--primary); }
+.replay-steps li.reply details { margin-top:4px; font-size:.9rem; }
+.replay-steps li.reply summary { cursor:pointer; color:var(--primary); }
