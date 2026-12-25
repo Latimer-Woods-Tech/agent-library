@@ -14,6 +14,8 @@ echo "== every site's action schemas"
 node --test tests/schema.test.mjs
 echo "== every page's own words"
 node --test tests/copy.test.mjs
+echo "== every agent's own words, network builds and prompt budgets"
+node --test tests/agent-words.test.mjs
 echo "== relay"
 node --test "relay/tests/*.test.mjs"
 echo "== protocol"

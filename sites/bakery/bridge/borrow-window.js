@@ -2,7 +2,7 @@
 // bridge-actions.js registers it.
 //
 // A partner's claim runs in a window on the kitchen's own site that the person sees, not in
-// the partner's page. This module shows there which lot is released, until when it is safe,
+// the partner's page. This module shows there which lot is released, when it ends,
 // and the terms, with the kitchen's stylesheet. It asks for no details at all: a ticket
 // needs no name or email. The ticket is kept in the kitchen's own storage, the same place
 // its page keeps it, and the calling assistant gets back only the signed pickup ticket.
@@ -35,7 +35,7 @@ export class BorrowWindow {
   static definition() {
     return {
       name: "claim_lot",
-      description: `Claim one surplus lot for pickup, free, in one call. Call website_get_lots first and use its ids. A window opens on ${Library.CATALOG.shelf}'s own site, where the person checks the lot and its safe-until time and confirms; it asks for no name or email. It returns only once they have confirmed or cancelled there. Returns the ticket's reference (issuer_origin and slip_id) with item_id, due_at = safe until and pickup_by; the receiving site fetches the signed ticket from this site itself, so pass on only the reference. Or ok false with the kitchen's reason, such as reference_only (not released), slot_unavailable or the person cancelling. For a later pickup, pass a slot from the lot's pickup_slots; to take half a lot, claim the item whose part_of names it. The safe-until time is fixed per lot; a ticket cannot be extended.`,
+      description: `Claim one surplus lot for pickup, free, in one call. Call website_get_lots first and use its ids. A window opens on ${Library.CATALOG.shelf}'s own site, where the person checks the lot and its end time and confirms; it asks for no name or email. It returns only once they have confirmed or cancelled there. Returns the ticket's reference (issuer_origin and slip_id) with item_id, due_at = the lot's end time and pickup_by; the receiving site fetches the signed ticket from this site itself, so pass on only the reference. Or ok false with the kitchen's reason, such as reference_only (not released), slot_unavailable or the person cancelling. For a later pickup, pass a slot from the lot's pickup_slots; to take half a lot, claim the item whose part_of names it. The end time is fixed per lot; a ticket cannot be extended.`,
       effect: "irreversible",
       availability: "bridge",
       callerOrigins: BorrowWindow.CALLERS,
@@ -112,7 +112,7 @@ export class BorrowWindow {
     card.setAttribute("aria-label", "What you are confirming");
     for (const line of [
       `Lot: ${state.check.item.title}`,
-      `Safe until: ${state.check.due_at}. The ticket ends then and cannot be extended.`,
+      `Ends: ${state.check.due_at}. The ticket ends then and cannot be extended.`,
       ...(state.check.slot ? [`Pickup slot: from ${state.check.starts_at}. The ticket can't be used before then.`] : []),
       ...(state.check.pickup_by ? [`Collect by: ${state.check.pickup_by}, or the ticket goes back to ${Library.CATALOG.shelf}.`] : []),
       Library.TERMS.bearer,
@@ -162,7 +162,7 @@ export class BorrowWindow {
     const done = BorrowWindow.element("section", "", "confirmation");
     done.append(
       BorrowWindow.element("h2", "Claimed"),
-      BorrowWindow.element("p", `${result.title} is released to the holder of ticket ${result.slip.slip_id}, safe until ${result.slip.due_at}.`),
+      BorrowWindow.element("p", `${result.title} is released to the holder of ticket ${result.slip.slip_id}, ending ${result.slip.due_at}.`),
       BorrowWindow.element("p", `This window closes now. The chat on ${state.caller} has the ticket too.`),
     );
     box.replaceChildren(done);

@@ -13,11 +13,11 @@ export const CONFIG = {
     { id: "bakery", label: "Calder Street Bakery", about: "A bakery café that releases soup, sandwiches and bread at closing.", site: "https://bakery.agentlibrary.example/", origin: "https://bakery.agentlibrary.example", network: "https://bakery.agentlibrary.example/bakery_rescue" },
   ],
   rules: {
-    // Food must stay safe long enough to serve after it arrives.
+    // A lot must have long enough before its end time (the demo's own rule) to serve after it arrives.
     min_minutes_left: 30,
     // The walk-in fridge and the hot cabinet hold this many lots at once.
     max_expected: 3,
-    note: "The shelter expects a lot only when its ticket verifies, the food stays safe at least 30 minutes after the check, and there is room for it.",
+    note: "The shelter expects a lot only when its ticket verifies, at the check the lot has at least 30 minutes left before its end time, and there is room for it.",
   },
   // What the shelter can use tonight, published so a donor's agent can match against it.
   // Facts about the building, never about residents.
