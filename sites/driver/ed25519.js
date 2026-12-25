@@ -2,8 +2,10 @@
 // custody.js and slips.js import this first. Where crypto.subtle signs Ed25519 itself, nothing
 // changes. Where it refuses (NotSupportedError), generateKey, importKey, exportKey, sign and
 // verify for Ed25519 go to the vendored noble-ed25519 (MIT, see noble-ed25519.LICENSE; v3.2.0 from npm,
-// unmodified). The signatures are the same bytes either way, so a phone on the fallback and a
-// phone without it check each other's records.
+// with its strict verify changed to check cofactorless, as native engines do). The signatures
+// are the same bytes either way, and both refuse the same ones: a signature with a small-order
+// point added to R, which upstream noble took, fails on both (vector bad_signature_torsion_R).
+// So a phone on the fallback and a phone without it give every record the same verdict.
 // The cost, stated on the page: a fallback key's private half is kept as bytes in this
 // browser's storage, where a native key is one the browser won't export.
 import * as ed from "./noble-ed25519.js";

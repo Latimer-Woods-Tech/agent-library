@@ -850,19 +850,28 @@ own codes:
   and base64url decoding is lenient, so one key once had many spellings: a donor could sign
   `accepted` under a respelling of its own key and pass the "driver is not the donor" rule.
   Separately, the Ed25519 engines in use accept trivial signatures under keys of small order:
-  Node's WebCrypto verifies `R` = identity, `S` = 0 under the identity key over any message,
-  and the `noble` fallback verifies `S` = 0 forms under the all-zero key, an order-8 key and a
-  y ≥ p encoding, which Node refuses. So anyone could have signed as such a "key" in either
-  engine. Every verifier (custody, exchange, relay, `ticketcheck.py`) now refuses these keys and
+  Node's WebCrypto verifies `R` = identity, `S` = 0 under the identity key over any message.
+  So anyone could have signed as such a "key". Every verifier (custody, exchange, relay, `ticketcheck.py`) now refuses these keys and
   any second spelling before verifying (section 5). Vectors `bad_signature_key_respelled`,
   `bad_signature_sig_respelled` and `bad_signature_identity_key*` pin it.
+- **One verdict on every engine.** The vendored `noble` fallback checked signatures cofactored
+  (`[8][S]B = [8]R + [8][k]A`), so it took a signature whose `R` had a point of order 8 added,
+  which native WebCrypto (OpenSSL, BoringSSL) refuses: two phones could disagree about one
+  record. Its strict verify now compares `[S]B − [k]A` with `R` byte for byte, as native does
+  (one change, marked `IJUSTUS CHANGE`). Vectors `bad_signature_torsion_R` and
+  `bad_signature_zero_key` pin it; the vector suite replays every vector through the fallback
+  as well, and `diff_test.py` checks WebCrypto, the fallback and Python agree on every
+  small-order `R` and key.
 - **Hash covers unsigned fields.** The chain id commits to `key_id` and to the signature
   bytes. Ed25519 here rejects non-canonical `S`, so the id can't be changed without breaking
   the signature.
 - **Canonical form.** `undefined` values produce non-JSON output (section 4). A signer must
   build bodies from plain JSON values only.
 - **Signature cache.** `Exchange.signatureOk` caches only successes, keyed by the whole
-  canonical text (signature included). So a changed link is always checked again.
+  canonical text (signature included). `Custody.signatureOk` does the same, keyed by the
+  link's hash (signature included), holding at most `Custody.CHECKED_MAX` (8192) and dropping
+  the least recently used. So a changed link is always checked again, and a failure is never
+  remembered.
 - **Lot key granularity.** At-most-once is per item per UTC day of `due_at`. Two genuine
   batches of one item on one day collide. A lot whose `due_at` crosses midnight UTC gets the
   next day's key.
@@ -941,12 +950,12 @@ a deliberate, visible change to the vectors.
 
 ## 17. Test vectors
 
-`protocol/vectors/` holds 225 vectors:
+`protocol/vectors/` holds 270 vectors:
 
 | File | Count | Covers |
 |---|---|---|
 | `slips.json` | 17 | Every `Slips.verify` state, and the edges: `due_at` exactly now, 1 ms before, `key_id` not signed, `issued_at` not checked. |
-| `custody.json` | 90 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, `lotKey`, and `doubleOffer`. |
+| `custody.json` | 135 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, `lotKey`, and `doubleOffer`. |
 | `door.json` | 10 | Every `doorCheck` outcome, vouching, and a copied chain. |
 | `exchange.json` | 78 | A valid path for every profile, ring lapse/set/done, shifts retake and release, every `Exchange.verify` code, `careLog`, `timebank` and `lapsedAt`. |
 | `notes.json` | 30 | offer, words, member, talk, room key, report (with and without a message), hide, and the envelope. |

@@ -63,9 +63,9 @@ def compare(case, got):
     """(agree, note): note names a known divergence when they differ on purpose."""
     want = case["expected"]
     if case["kind"] == "ed25519":
-        # Python (OpenSSL) must agree with WebCrypto (Node's OpenSSL); noble is the browser
-        # fallback and is reported, not required.
-        return got["python"] == want["webcrypto"], None
+        # Python (OpenSSL), WebCrypto (Node's OpenSSL) and the browser fallback (ed25519.js over
+        # noble) must all agree: a link gets one verdict whichever engine checks it.
+        return got["python"] == want["webcrypto"] == want["noble"], None
     got = as_json(got)
     if got == want:
         return True, None
@@ -151,7 +151,7 @@ def main(argv):
         for (note, fam, want, code), n in sorted(groups.items(), key=lambda kv: (kv[0][0], -kv[1])):
             print(f"  {n:4} x [{note}] {fam}: JS {want} | Python {code}")
     if noble_notes:
-        print("\nEd25519 cases where noble (browser fallback) and WebCrypto disagree:")
+        print("\nEd25519 cases where the fallback (noble) and WebCrypto disagree (counted as mismatches):")
         for c in noble_notes:
             print(f"  {c['name']}: webcrypto={c['expected']['webcrypto']} noble={c['expected']['noble']}")
     if mismatches:
