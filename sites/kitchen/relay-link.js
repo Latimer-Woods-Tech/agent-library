@@ -35,6 +35,12 @@ const RULES = {
   // Recovery codes: 12 of these (60 bits), shown as XXXX-XXXX-XXXX. No I, O, 0 or 1.
   code_letters: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
   timeout_ms: 8000,
+  // The donors whose tickets a run may start from. A run is shown only when its ticket checks
+  // against the key the donor publishes in its agent-manifest.json ("slips").
+  donors: ["https://kitchen.agentlibrary.example", "https://bakery.agentlibrary.example"],
+  // What a ticket signs, in this order, after the protocol line (slips.js, Slips.payload).
+  ticket_protocol: "agentlibrary-slip/v1",
+  ticket_fields: ["slip_id", "item_id", "issuer_origin", "terms_version", "terms_hash", "issued_at", "due_at"],
 };
 // --- END RELAY LINK RULES --------------------------------------------------------------
 
@@ -491,14 +497,77 @@ export class RelayLink {
    * Check a record the relay sent: its links, and that its id is its ticket's hash.
    */
   static async checked(run) {
-    const verified = await Custody.verify(run.chain);
+    const verified = await Custody.verify(run?.chain);
     if (!verified.ok || (run.id && run.id !== (await Custody.hash(run.chain[0])))) {
       return { ok: false, code: "bad_record", reason: "The relay sent a record that doesn't verify. Ignored." };
+    }
+    // Custody.verify doesn't check link 0: without this, a relay could show a run made up
+    // from an unsigned ticket offered under any key (a phantom run).
+    if (!(await RelayLink.ticketOk(run.chain[0]))) {
+      return { ok: false, code: "bad_ticket", reason: "The relay sent a run whose ticket no partner donor signed. Ignored." };
     }
     // The relay's word that the donor offered this lot elsewhere too, checked here from the
     // two signed offers: a relay can't make it up, only pass it on.
     const twice = run.double_offer?.other ? await Custody.doubleOffer(run.chain, run.double_offer.other) : null;
     return { ok: true, id: run.id, chain: run.chain, state: verified.state, lapsed: run.lapsed === true, double_offer: twice, verified: verified };
+  }
+
+  // Each donor's published ticket key, read once per page: origin -> a promise of its
+  // "slips" block, or of null. A test may set one ahead of time.
+  static issuers = new Map();
+
+  /**
+   * A partner donor's published ticket key, from its own agent-manifest.json.
+   *
+   * :param origin: One of RULES.donors.
+   * :return: A promise of the manifest's "slips" block, or null when it can't be read.
+   */
+  static issuer(origin) {
+    if (!RelayLink.issuers.has(origin)) {
+      const read = (async () => {
+        try {
+          const response = await RelayLink.fetch(new URL("/agent-manifest.json", origin).href, { method: "GET", credentials: "omit", cache: "no-store" });
+          const slips = response.ok === false ? null : (await response.json())?.slips;
+          return slips?.issuer_origin === origin && slips.public_key_jwk ? slips : null;
+        } catch {
+          return null;
+        }
+      })();
+      RelayLink.issuers.set(origin, read);
+      // A manifest that didn't come is read again next time.
+      read.then((meta) => meta || RelayLink.issuers.delete(origin));
+    }
+    return RelayLink.issuers.get(origin);
+  }
+
+  /**
+   * Whether a ticket is one a partner donor signed: every signed field there, an issuer in
+   * RULES.donors, and its signature good for the key that donor publishes. Its window and
+   * terms are the doors' business; a run past them is still a real record.
+   *
+   * :param ticket: Link 0 of a chain.
+   * :return: A promise of true or false.
+   */
+  static async ticketOk(ticket) {
+    if (!ticket || RULES.ticket_fields.some((key) => ticket[key] === undefined || ticket[key] === null || ticket[key] === "")) {
+      return false;
+    }
+    if (!RULES.donors.includes(ticket.issuer_origin) || typeof ticket.signature !== "string" || !/^([0-9a-f]{2}){64}$/.test(ticket.signature)) {
+      return false;
+    }
+    const meta = await RelayLink.issuer(ticket.issuer_origin);
+    if (!meta) {
+      return false;
+    }
+    const ordered = Object.fromEntries(RULES.ticket_fields.map((key) => [key, ticket[key]]));
+    const payload = new TextEncoder().encode(`${RULES.ticket_protocol}\n${JSON.stringify(ordered)}`);
+    const signature = Uint8Array.from(ticket.signature.match(/../g), (pair) => parseInt(pair, 16));
+    try {
+      const key = await globalThis.crypto.subtle.importKey("jwk", meta.public_key_jwk, { name: "Ed25519" }, false, ["verify"]);
+      return await globalThis.crypto.subtle.verify({ name: "Ed25519" }, key, signature, payload);
+    } catch {
+      return false;
+    }
   }
 
   /**

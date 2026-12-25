@@ -7,7 +7,8 @@
     "relay": "node --test relay/tests/relay.test.mjs",
     "city": "node --test sites/city/tests/city.test.mjs",
     "trust": "node --test sites/city/tests/trust.test.mjs",
-    "replay": "node --test sites/city/tests/replay.test.mjs"
+    "replay": "node --test sites/city/tests/replay.test.mjs",
+    "driver": "node scripts/vendor.mjs > /dev/null && node --test sites/driver/tests/driver.test.mjs"
   },
   "mutations": [
     {
@@ -367,6 +368,51 @@
       "replace": "if (false) continue;",
       "tests": [
         "trust"
+      ]
+    },
+    {
+      "name": "a page shows a run whose ticket nobody checked",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "if (!(await RelayLink.ticketOk(run.chain[0]))) {",
+      "replace": "if (false) {",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a page takes any issuer's ticket",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "if (!RULES.donors.includes(ticket.issuer_origin) || typeof",
+      "replace": "if (typeof",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a page takes a ticket missing a signed field",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "if (!ticket || RULES.ticket_fields.some((key) => ticket[key] === undefined || ticket[key] === null || ticket[key] === \"\")) {",
+      "replace": "if (!ticket) {",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a page takes a manifest naming another issuer",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "return slips?.issuer_origin === origin && slips.public_key_jwk ? slips : null;",
+      "replace": "return slips?.public_key_jwk ? slips : null;",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a donor manifest that didn't come is never read again",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "read.then((meta) => meta || RelayLink.issuers.delete(origin));",
+      "replace": "",
+      "tests": [
+        "driver"
       ]
     }
   ]
