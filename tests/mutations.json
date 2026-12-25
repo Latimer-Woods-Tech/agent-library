@@ -8,7 +8,8 @@
     "city": "node --test sites/city/tests/city.test.mjs",
     "trust": "node --test sites/city/tests/trust.test.mjs",
     "replay": "node --test sites/city/tests/replay.test.mjs",
-    "schema": "node --test tests/schema.test.mjs"
+    "schema": "node --test tests/schema.test.mjs",
+    "copy": "node --test tests/copy.test.mjs"
   },
   "mutations": [
     {
@@ -294,6 +295,33 @@
       "replace": "if (false) {",
       "tests": [
         "schema"
+      ]
+    },
+    {
+      "name": "the kitchen page calls a lot's end time safe again",
+      "file": "sites/kitchen/index.html",
+      "find": "<dt>Lot ends</dt>",
+      "replace": "<dt>Safe until</dt>",
+      "tests": [
+        "copy"
+      ]
+    },
+    {
+      "name": "the chat's message box has no name for a screen reader",
+      "file": "sites/kitchen/chat-dress.js",
+      "find": "if (!input.hasAttribute(\"aria-label\")) input.setAttribute(\"aria-label\", LABEL);",
+      "replace": "",
+      "tests": [
+        "copy"
+      ]
+    },
+    {
+      "name": "the key settings stay open over the page's content",
+      "file": "sites/kitchen/chat-dress.js",
+      "find": "    settings.open = false;\n",
+      "replace": "",
+      "tests": [
+        "copy"
       ]
     }
   ]

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="script.js"></script>
   <script type="module" src="site.js"></script>
+  <script type="module" src="chat-dress.js"></script>
   <script type="module" src="replay.js"></script>
 </head>
 <body>
@@ -22,9 +23,9 @@
     <p class="lede">Tonight kitchens across town have food left over, and fridges and shelters could serve it. Nobody runs a dispatch desk. Each place has its own agent, working for its own side, and a signed ticket is the only contract between them.</p>
     <ol class="how" aria-label="How a run works">
       <li><strong>Offer.</strong> A kitchen's agent decides what it can spare and signs a ticket for each lot, naming the receiver it goes to.</li>
-      <li><strong>Take the run.</strong> A volunteer courier's phone, vouched for by its co-op, takes the run. Only one phone can hold it.</li>
+      <li><strong>Take the run.</strong> A volunteer driver's phone, vouched for by its co-op, takes the run. Only one phone can hold it.</li>
       <li><strong>Carry.</strong> The kitchen's door checks the phone's ticket before it hands the lot over. At the end of a shift, the phone may hand the lot on to another.</li>
-      <li><strong>Sign for it.</strong> The receiver signs on arrival, and the couriers earn credits a partner can exchange.</li>
+      <li><strong>Sign for it.</strong> The receiver signs on arrival, and the drivers earn credits a partner can exchange.</li>
     </ol>
     <div class="row cta">
       <button type="button" id="watch">Watch the city run</button>
@@ -58,7 +59,7 @@
         <div data-ns-slot="chat"></div>
         <div data-ns-slot="agents"></div>
       </div>
-      <div data-ns-slot="settings"></div>
+      <details class="key-settings"><summary>⚙ Ask with your own model key</summary><div data-ns-slot="settings"></div></details>
     </div>
   </section>
   </div>

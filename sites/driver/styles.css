@@ -47,3 +47,7 @@ fieldset { border: 1px solid var(--border, #767676); margin: 0.5rem 0; }
 .sites { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 16px; padding:6px 16px; border-bottom:1px solid var(--border); font-size:14px; }
 .sites a { color:var(--primary); text-decoration:none; padding:4px 0; }
 .sites a[aria-current="page"] { font-weight:700; text-decoration:underline; }
+
+/* Tap targets: every control at least 24px each way, so a thumb on a phone can hit it. */
+input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; }
+#agent-app summary { min-height: 1.75rem; }

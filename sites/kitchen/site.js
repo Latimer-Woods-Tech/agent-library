@@ -15,7 +15,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = `I work for ${Library.CATALOG.shelf}. I can show tonight's surplus lots, explain the pickup ticket terms, release a lot to you on a signed pickup ticket that lasts until the lot's safe-until time, and show or release your tickets. ${Library.CATALOG.shelf} is fictional, and nothing is ever charged.`;
+  static GREETING = `I work for ${Library.CATALOG.shelf}. I can show tonight's surplus lots, explain the pickup ticket terms, release a lot to you on a signed pickup ticket that lasts until the lot's end time, and show or release your tickets. ${Library.CATALOG.shelf} is fictional, and nothing is ever charged.`;
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -25,7 +25,7 @@ export class AssistantMount {
   static DIALOGS = {
     "claim_lot": {
       title: "Claim this lot for pickup?",
-      sentence: `${Library.CATALOG.shelf} releases it on a signed pickup ticket that ends at the lot's safe-until time below. Collect it by the pickup-by time, or it goes back to ${Library.CATALOG.shelf}. Only the driver phone that accepts the run can collect it. No name, email or payment is taken.`,
+      sentence: `${Library.CATALOG.shelf} releases it on a signed pickup ticket that ends at the lot's end time below. Collect it by the pickup-by time, or it goes back to ${Library.CATALOG.shelf}. Only the driver phone that accepts the run can collect it. No name, email or payment is taken.`,
       confirm: "Claim the lot",
       decline: "Don't claim",
     },
@@ -226,7 +226,7 @@ export class AssistantMount {
       return {
         "Kitchen": Library.CATALOG.shelf,
         "Lot": check.item.title,
-        "Safe until": check.due_at,
+        "Lot ends": check.due_at,
         "Cost": "Free: nothing is charged",
       };
     }
@@ -239,7 +239,7 @@ export class AssistantMount {
         "For": offer.card.from,
         "Lot": offer.check.item.title,
         "Pickup from": offer.check.starts_at,
-        "Safe until": offer.check.due_at,
+        "Lot ends": offer.check.due_at,
         "Cost": "Free: nothing is charged",
       };
     }

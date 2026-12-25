@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "description": "A fictional restaurant's agent: releases tonight's surplus food on signed pickup tickets that end at each lot's safe-until time. Browse lots, claim, show a pickup card, release.",
+    "description": "A fictional restaurant's agent: releases tonight's surplus food on signed pickup tickets that end at each lot's end time. Browse lots, claim, show a pickup card, release.",
     "sample_queries": [
       "What surplus do you have tonight, and how long is each lot safe?",
       "Claim the chicken and rice for the shelter.",
@@ -26,7 +26,7 @@
     {
       "name": "front_man",
       "function": {
-        "description": "Juniper Row Kitchen's agent. Releases tonight's surplus food on signed pickup tickets that end at each lot's safe-until time: lists lots, claims one, shows a ticket's pickup card, releases a ticket.",
+        "description": "Juniper Row Kitchen's agent. Releases tonight's surplus food on signed pickup tickets that end at each lot's end time: lists lots, claims one, shows a ticket's pickup card, releases a ticket.",
         "parameters": {
           "type": "object",
           "properties": {

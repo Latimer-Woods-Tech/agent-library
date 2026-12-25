@@ -155,7 +155,7 @@ export class Intake {
     }
     const meta = await Intake.loadSlipMeta(kitchen);
     const verdict = await Slips.verify(ticket, meta, { nowMs: Intake.now(), expectedOrigin: kitchen.origin });
-    const detail = verdict.state === "loan_ended" ? `The food passed its safe-until time at ${ticket.due_at}. Do not serve it.` : verdict.detail;
+    const detail = verdict.state === "loan_ended" ? `The lot passed its end time at ${ticket.due_at}. Do not serve it.` : verdict.detail;
     return { ok: verdict.state === "verified", state: verdict.state === "loan_ended" ? "past_safe_time" : verdict.state, detail, kitchen, verdict, pickup_by: Intake.pickupBy(ticket, meta) };
   }
 
@@ -175,7 +175,7 @@ export class Intake {
     const { kitchen, verdict } = check;
     const minutesLeft = Math.floor((Date.parse(ticket.due_at) - Intake.now()) / 60000);
     if (minutesLeft < Intake.RULES.min_minutes_left) {
-      return { ok: false, code: "too_close_to_safe_time", reason: `The ticket verifies, but the food is safe for only ${minutesLeft} more minutes. ${Intake.NAME} needs at least ${Intake.RULES.min_minutes_left} to serve it. Release the ticket on the kitchen's page so someone else can take it.` };
+      return { ok: false, code: "too_close_to_safe_time", reason: `The ticket verifies, but the lot ends in ${minutesLeft} minutes. ${Intake.NAME} needs at least ${Intake.RULES.min_minutes_left} to serve it. Release the ticket on the kitchen's page so someone else can take it.` };
     }
     const others = Intake.expected().filter((k) => k.ticket.slip_id !== ticket.slip_id && !(k.kitchen === kitchen.id && k.ticket.item_id === ticket.item_id));
     if (others.length >= Intake.RULES.max_expected) {

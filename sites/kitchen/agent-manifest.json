@@ -5,7 +5,7 @@
       "name": "kitchen_rescue",
       "front_man": "front_man",
       "hocon": "./kitchen_rescue.network.json",
-      "description": "A fictional restaurant's agent: releases tonight's surplus food on signed pickup tickets that end at each lot's safe-until time. Browse lots, claim, show a pickup card, release.",
+      "description": "A fictional restaurant's agent: releases tonight's surplus food on signed pickup tickets that end at each lot's end time. Browse lots, claim, show a pickup card, release.",
       "tags": [
         "agentified-website",
         "agent-library",

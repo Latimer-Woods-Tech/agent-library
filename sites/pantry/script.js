@@ -13,6 +13,10 @@ const CARD = {
   avoids: ["milk", "eggs", "wheat", "soy", "peanuts", "tree_nuts", "fish", "shellfish", "sesame", "celery", "mustard", "pork"],
 };
 
+// A refusal reason as the page says it. The code past_safe_until stays as the record's word;
+// the page calls it what it is, the lot's end time (the demo's own rule, not food advice).
+const said = (code) => (code === "past_safe_until" ? "past the lot's end time" : String(code).replaceAll("_", " "));
+
 /**
  * The page object: reads the intake and expects deliveries.
  */
@@ -51,7 +55,7 @@ class ShelterPage {
       this.version += 1;
     }
     App.showExpected();
-    App.say(result.ok ? `Expecting ${result.ticket.item_id} from ${result.kitchen}, safe until ${result.ticket.due_at}.` : `Not expected: ${result.reason}`, !result.ok);
+    App.say(result.ok ? `Expecting ${result.ticket.item_id} from ${result.kitchen}, ends ${result.ticket.due_at}.` : `Not expected: ${result.reason}`, !result.ok);
     return result;
   }
 }
@@ -78,7 +82,7 @@ export class App {
       li.append(link, about);
       list.append(li);
     }
-    App.set("rule-minutes", `At least ${Intake.RULES.min_minutes_left} minutes of safe time left when the ticket is checked`);
+    App.set("rule-minutes", `At least ${Intake.RULES.min_minutes_left} minutes left before the lot ends when the ticket is checked`);
     App.set("rule-room", `${Intake.RULES.max_expected} lots at a time`);
     App.set("need-portions", `About ${Intake.NEEDS.portions_tonight} tonight`);
     App.set("need-equipment", Intake.NEEDS.equipment);
@@ -91,14 +95,14 @@ export class App {
     for (const reason of Intake.REFUSE_REASONS) {
       const option = document.createElement("option");
       option.value = reason;
-      option.textContent = reason.replaceAll("_", " ");
+      option.textContent = said(reason);
       why?.append(option);
     }
     const problem = document.getElementById("problem-why");
     for (const reason of Custody.RULES.problem_reasons) {
       const option = document.createElement("option");
       option.value = reason;
-      option.textContent = reason.replaceAll("_", " ");
+      option.textContent = said(reason);
       problem?.append(option);
     }
     document.getElementById("arrive-form")?.addEventListener("submit", App.onArrive);
@@ -212,7 +216,7 @@ export class App {
       const li = document.createElement("li");
       const counted = run.verified.received_portions;
       const sent = run.verified.portions_left ?? run.verified.portions;
-      li.textContent = `${run.chain[0].item_id}${run.verified.portions ? `, ${run.verified.portions} portions` : ""}, safe until ${run.chain[0].due_at}: ${run.lapsed ? "the driver never picked it up; open to another driver" : steps[run.state] ?? run.state}${run.verified.ended?.reason ? ` (${String(run.verified.ended.reason).replace(/_/g, " ")})` : ""}${counted && sent && counted < sent ? `, ${counted} of ${sent} portions counted` : ""}${run.verified.problem ? `. Problem reported: ${run.verified.problem.reason.replaceAll("_", " ")}` : ""}.${run.double_offer ? " The donor's device offered this same lot to another site too; only one gets it. Ask the donor before you count on it." : ""}${note} `;
+      li.textContent = `${run.chain[0].item_id}${run.verified.portions ? `, ${run.verified.portions} portions` : ""}, ends ${run.chain[0].due_at}: ${run.lapsed ? "the driver never picked it up; open to another driver" : steps[run.state] ?? run.state}${run.verified.ended?.reason ? ` (${said(run.verified.ended.reason)})` : ""}${counted && sent && counted < sent ? `, ${counted} of ${sent} portions counted` : ""}${run.verified.problem ? `. Problem reported: ${said(run.verified.problem.reason)}` : ""}.${run.double_offer ? " The donor's device offered this same lot to another site too; only one gets it. Ask the donor before you count on it." : ""}${note} `;
       if (["picked_up", "checkpoint", "rerouted", "short"].includes(run.state)) {
         const button = document.createElement("button");
         button.type = "button";
@@ -281,7 +285,7 @@ export class App {
     const sent = await RelayLink.push(done.chain);
     // Draw the run with its report first, so the answer never shows beside a button for a second one.
     await App.sync().catch(() => null);
-    App.show(box, `Reported: ${reason.replaceAll("_", " ")}. ${sent.ok ? "The kitchen sees it on the run's record." : sent.queued ? "It waits on this phone and goes to the room when the relay answers." : `The room didn't take it: ${sent.reason}`}`, !sent.ok && !sent.queued);
+    App.show(box, `Reported: ${said(reason)}. ${sent.ok ? "The kitchen sees it on the run's record." : sent.queued ? "It waits on this phone and goes to the room when the relay answers." : `The room didn't take it: ${sent.reason}`}`, !sent.ok && !sent.queued);
   }
 
   /**
@@ -354,8 +358,8 @@ export class App {
     }
     const portions = seen.portions_left ?? seen.portions;
     const readings = seen.readings.length ? ` Readings: ${seen.readings.map((r) => `${r.temp_c} °C (${r.source})`).join(", ")}.` : "";
-    const verdict = seen.can_receive ? "You can sign received, or refuse with a reason." : `Refuse only: ${seen.refuse_because.replaceAll("_", " ")}.`;
-    App.show(box, `${seen.item_id} from ${seen.kitchen}${portions ? `, ${portions} portions` : ""}, safe until ${seen.due_at}.${readings} ${seen.warnings.join(" ")} ${verdict}`, !seen.can_receive);
+    const verdict = seen.can_receive ? "You can sign received, or refuse with a reason." : `Refuse only: ${said(seen.refuse_because)}.`;
+    App.show(box, `${seen.item_id} from ${seen.kitchen}${portions ? `, ${portions} portions` : ""}, ends ${seen.due_at}.${readings} ${seen.warnings.join(" ")} ${verdict}`, !seen.can_receive);
     if (!seen.can_receive) {
       document.getElementById("refuse-why").value = seen.refuse_because;
     }
@@ -401,7 +405,7 @@ export class App {
     App.enableArrival(false, false);
     App.page.version += 1;
     App.showExpected();
-    App.show(box, event === "received" ? `Signed received${done.portions ? `: ${done.portions} portions` : ""}${done.short_by ? `, ${done.short_by} fewer than sent` : ""}. ${sent.ok ? "The kitchen and the driver see it in the room." : sent.queued ? "It waits on this phone and goes to the room when the relay answers; the driver can also copy the signed record now." : "Copy the signed record for the driver."}` : `Signed refused: ${reason.replaceAll("_", " ")}. The run ends here, and the record says why.`, false);
+    App.show(box, event === "received" ? `Signed received${done.portions ? `: ${done.portions} portions` : ""}${done.short_by ? `, ${done.short_by} fewer than sent` : ""}. ${sent.ok ? "The kitchen and the driver see it in the room." : sent.queued ? "It waits on this phone and goes to the room when the relay answers; the driver can also copy the signed record now." : "Copy the signed record for the driver."}` : `Signed refused: ${said(reason)}. The run ends here, and the record says why.`, false);
   }
 
   /**
@@ -454,7 +458,7 @@ export class App {
       const minutes = Math.max(0, Math.floor((Date.parse(kept.ticket.due_at) - Intake.now()) / 60000));
       const from = Date.parse(kept.ticket.issued_at) > Intake.now() ? ` Pickup slot from ${kept.ticket.issued_at}.` : "";
       const collect = kept.pickup_by ? ` Collect by ${kept.pickup_by}${Date.parse(kept.pickup_by) <= Intake.now() ? " (passed: unless a driver has it, the lot went back to the kitchen)" : ""}.` : "";
-      li.textContent = `${kept.label}: ${kept.ticket.item_id}, safe until ${kept.ticket.due_at} (${minutes} min left).${from}${collect} Ticket ${kept.ticket.slip_id}, signature verified.`;
+      li.textContent = `${kept.label}: ${kept.ticket.item_id}, ends ${kept.ticket.due_at} (${minutes} min left).${from}${collect} Ticket ${kept.ticket.slip_id}, signature verified.`;
       // The whole ticket, to hand to whichever driver takes the run. It names no one.
       const fold = document.createElement("details");
       const summary = document.createElement("summary");

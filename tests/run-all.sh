@@ -12,6 +12,8 @@ for s in desk mimir reference kitchen bakery shelter pantry driver neighbors cit
 done
 echo "== every site's action schemas"
 node --test tests/schema.test.mjs
+echo "== every page's own words"
+node --test tests/copy.test.mjs
 echo "== relay"
 node --test "relay/tests/*.test.mjs"
 echo "== protocol"

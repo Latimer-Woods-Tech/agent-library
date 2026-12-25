@@ -14,7 +14,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Browser, Tap, pause, waitFor } from "./harness.mjs";
+import { Browser, Tap, pause, phoneChecks, waitFor } from "./harness.mjs";
 
 const PORT = 9109;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -246,6 +246,14 @@ async function main() {
     check(/goes to the room when the relay answers/.test(queued), "with the relay gone, a post waits on the phone", queued);
     await ben.until(`document.querySelector("#mine-list").textContent.includes("Ask for a hand: groceries")`, 15000);
     check(true, "and shows on that phone's board");
+
+    // A first-time visitor's phone: 390px wide, nothing scrolls sideways (a long post kind once
+    // made it 478px), no food called safe, every control big enough for a thumb.
+    const phone = await browser.open(`${ORIGIN}/`, await browser.context());
+    await pause(1500);
+    await phoneChecks(phone, check, "neighbours", { taps: true });
+    check(await phone.eval(`document.querySelector("#ns-input")?.getAttribute("aria-label")?.length > 0`), "neighbours: the message box has a name a screen reader says");
+    check(await phone.eval(`document.querySelector("nav.sites a[aria-current]")?.textContent === "Neighbours"`), "neighbours: the page has the demo's nav");
 
     check(browser.errors.length === 0, "no page threw an uncaught error", browser.errors);
   } catch (error) {

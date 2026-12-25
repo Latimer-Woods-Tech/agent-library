@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Browser, Tap, pause, waitFor } from "./harness.mjs";
+import { Browser, Tap, pause, phoneChecks, waitFor } from "./harness.mjs";
 
 const PORT = 9111;
 const ORIGIN = `http://127.0.0.1:${PORT}`;

@@ -28,6 +28,8 @@ const SHARED = [
   // Ed25519 with its fallback for browsers without it, on every site that signs or checks.
   ...["ed25519.js", "noble-ed25519.js", "noble-ed25519.LICENSE"]
     .map((f) => [`sites/kitchen/${f}`, ["bakery", "shelter", "pantry", "driver", "desk", "neighbors", "city"].map((s) => `sites/${s}/${f}`)]),
+  // The chat panel's finishing touches (a name for the message box, settings start closed).
+  ["sites/kitchen/chat-dress.js", ["bakery", "shelter", "pantry", "desk", "mimir", "reference", "neighbors", "city"].map((s) => `sites/${s}/chat-dress.js`)],
   ["sites/shelter/slips.js", ["sites/desk/slips.js", "sites/city/slips.js"]],
   // The exchange protocol and the relay, with their import paths changed for a site folder.
   ["protocol/exchange.js", ["sites/neighbors/exchange.js", "sites/city/exchange.js"], [['"../sites/kitchen/custody.js"', '"./custody.js"']]],
