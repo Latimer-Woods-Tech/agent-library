@@ -1,14 +1,14 @@
 // Checks the deploy's _headers rules and the build's check that a site's pages fit its own
 // Content-Security-Policy (scripts/deploy-headers.mjs).
-// Run: node --test tests/deploy-headers.test.mjs
+// Run: node --test protocol/tests/deploy-headers.test.mjs   (tests/run-all.sh runs it with the protocol tests.)
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { cspValue, headersFile, policyProblems, runtimeOrigins, WORKER_CSP } from "../scripts/deploy-headers.mjs";
+import { cspValue, headersFile, policyProblems, runtimeOrigins, WORKER_CSP } from "../../scripts/deploy-headers.mjs";
 
-const ROOT = path.resolve(import.meta.dirname, "..");
+const ROOT = path.resolve(import.meta.dirname, "../..");
 const RELAY = "https://relay.agentlibrary.example";
 const KITCHEN = "https://kitchen.agentlibrary.example";
 const SHELTER = "https://shelter.agentlibrary.example";

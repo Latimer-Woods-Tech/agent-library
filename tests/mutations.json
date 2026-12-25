@@ -10,7 +10,7 @@
     "replay": "node --test sites/city/tests/replay.test.mjs",
     "shelter": "node --test sites/shelter/tests/agentified.test.mjs",
     "kitchen": "node --test sites/kitchen/tests/agentified.test.mjs",
-    "headers": "node --test tests/deploy-headers.test.mjs"
+    "headers": "node --test protocol/tests/deploy-headers.test.mjs"
   },
   "mutations": [
     {
