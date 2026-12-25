@@ -279,7 +279,9 @@ portions_left, receiver_key, receiver_named_by, ended, bag, received_portions, p
 
 This is a demo rule. It is not a food-handling standard. With `"cold"` in tags, a reading that
 isn't ≤ 5 °C fails. With `"hot"`, a reading that isn't ≥ 57 °C fails. A reading that isn't a
-number fails either rule. A failure gives **`temperature_breach`**.
+finite JSON number fails either rule: `null`, `""`, `[]`, `false` and `"4"` too, which `Number()`
+would read as 0 or 4 °C (vectors `temperature_breach_null`, `_empty`, `_list`, `_false`,
+`_numeric_text`). A failure gives **`temperature_breach`**.
 
 A reading can only shorten a lot's life. Readings are as trustworthy as the phone that typed
 them: `source: "sensor"` is a field the driver's key signs, not an attestation from a sensor.
@@ -327,8 +329,11 @@ the two offers into a proof anyone can check:
 It returns `{lot_key, part, key, offers: [hash, hash]}` (sorted), or `null`. A split is not a
 double offer: part 1 to one site and part 2 to another is fine.
 
-**The relay.** Each run's `[ticket, offered]` is kept under its lot key, outside any room, until
-a day after `due_at` (at most 4 per lot). A run's listing and write reply carry
+**The relay.** Each run's `[ticket, offered]` is kept under its lot key, part and offer key,
+outside any room, until a day after `due_at`: the first offer, and the first other one, and no
+more. Only offers whose ticket and offer verify are kept. Since anyone may sign an offer of a
+public ticket, offers kept per lot alone (as before, 4 a lot) let strangers' offers fill the
+place before the donor's second offer came, so it was never shown; per key, they can't. A run's listing and write reply carry
 `double_offer: {...proof, other: [ticket, offered]}` when another held offer makes a proof.
 Pages don't take the relay's word: they run `doubleOffer` on the two signed offers themselves
 (`relay-link.js`), and the shelter and driver pages say so on the run. The other offer shows
@@ -821,8 +826,18 @@ own codes:
 | 404 | `no_room`, `no_chain`, `no_exchange`, `no_words`, `no_recovery`, `not_found` |
 | 405 | `bad_method` |
 | 409 | `conflict` (the held chain is returned), `closed`, `wrong_epoch`, `stale`, `replayed` |
-| 413 | `too_big` |
-| 429 | `room_full`, `full`, `busy`, `relay_busy`, `recovery_locked` |
+| 413 | `too_big` (a body over 64 KB, counted in UTF-8 bytes, not characters) |
+| 425 | `too_early` (an acceptance stamped in a wave of the offer that the relay's clock hasn't reached; `opens_at` says when) |
+| 429 | `room_full` (among others, a room's 201st run), `full`, `busy`, `relay_busy`, `recovery_locked` |
+
+`recover` and `seats` requests are refused `bad_signature` if the body changed after signing,
+whatever code or key they carry. A read (`GET /chains`) checks a held run again only if it
+moved since the relay last looked: the relay keeps what it found under the room, the run's
+length and its last link's key and signature (whose `prev` commits to all before it), at most
+4096 runs. Lapse and double offers are worked out on every read, the double offer from the
+run's ticket and offer only. With 166 runs of 40 links in one room, one read took 5086 ms of
+relay CPU before and 32 ms after; a relay that just started still checks each run once (about
+4.6 s for that room), since what it found is kept in memory, not stored.
 
 ## 14. Security considerations
 
@@ -837,6 +852,11 @@ own codes:
 - **Self-asserted time.** `at` is the signer's clock. The forward bound is the checker's clock
   + 5 min. There is no backward bound beyond the previous link. Windows measured between two
   links that the same party signs (problem within 24 h) can be gamed by backdating.
+  An offer in waves (`offered.data.waves`) is checked at the door against the acceptance's own
+  `at`, so a driver could stamp it up to 5 minutes ahead and land in a wave not yet open; no
+  later link bounds it, since the driver signs those too. The relay, which sees the acceptance
+  first, refuses one stamped in a wave its clock (plus 30 s) hasn't reached, with `too_early`
+  (section 13.5). A phone that never reaches the relay is still checked by its own stamp.
 - **Self-asserted readings.** `source: "sensor"` is a claim by the driver's key. The temperature
   rule is a demo rule: it is not a statement that food is fit to eat, and must never be shown
   as one.
@@ -850,19 +870,28 @@ own codes:
   and base64url decoding is lenient, so one key once had many spellings: a donor could sign
   `accepted` under a respelling of its own key and pass the "driver is not the donor" rule.
   Separately, the Ed25519 engines in use accept trivial signatures under keys of small order:
-  Node's WebCrypto verifies `R` = identity, `S` = 0 under the identity key over any message,
-  and the `noble` fallback verifies `S` = 0 forms under the all-zero key, an order-8 key and a
-  y ≥ p encoding, which Node refuses. So anyone could have signed as such a "key" in either
-  engine. Every verifier (custody, exchange, relay, `ticketcheck.py`) now refuses these keys and
+  Node's WebCrypto verifies `R` = identity, `S` = 0 under the identity key over any message.
+  So anyone could have signed as such a "key". Every verifier (custody, exchange, relay, `ticketcheck.py`) now refuses these keys and
   any second spelling before verifying (section 5). Vectors `bad_signature_key_respelled`,
   `bad_signature_sig_respelled` and `bad_signature_identity_key*` pin it.
+- **One verdict on every engine.** The vendored `noble` fallback checked signatures cofactored
+  (`[8][S]B = [8]R + [8][k]A`), so it took a signature whose `R` had a point of order 8 added,
+  which native WebCrypto (OpenSSL, BoringSSL) refuses: two phones could disagree about one
+  record. Its strict verify now compares `[S]B − [k]A` with `R` byte for byte, as native does
+  (one change, marked `IJUSTUS CHANGE`). Vectors `bad_signature_torsion_R` and
+  `bad_signature_zero_key` pin it; the vector suite replays every vector through the fallback
+  as well, and `diff_test.py` checks WebCrypto, the fallback and Python agree on every
+  small-order `R` and key.
 - **Hash covers unsigned fields.** The chain id commits to `key_id` and to the signature
   bytes. Ed25519 here rejects non-canonical `S`, so the id can't be changed without breaking
   the signature.
 - **Canonical form.** `undefined` values produce non-JSON output (section 4). A signer must
   build bodies from plain JSON values only.
 - **Signature cache.** `Exchange.signatureOk` caches only successes, keyed by the whole
-  canonical text (signature included). So a changed link is always checked again.
+  canonical text (signature included). `Custody.signatureOk` does the same, keyed by the
+  link's hash (signature included), holding at most `Custody.CHECKED_MAX` (8192) and dropping
+  the least recently used. So a changed link is always checked again, and a failure is never
+  remembered.
 - **Lot key granularity.** At-most-once is per item per UTC day of `due_at`. Two genuine
   batches of one item on one day collide. A lot whose `due_at` crosses midnight UTC gets the
   next day's key.
@@ -941,12 +970,12 @@ a deliberate, visible change to the vectors.
 
 ## 17. Test vectors
 
-`protocol/vectors/` holds 225 vectors:
+`protocol/vectors/` holds 275 vectors:
 
 | File | Count | Covers |
 |---|---|---|
 | `slips.json` | 17 | Every `Slips.verify` state, and the edges: `due_at` exactly now, 1 ms before, `key_id` not signed, `issued_at` not checked. |
-| `custody.json` | 90 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, `lotKey`, and `doubleOffer`. |
+| `custody.json` | 140 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, `lotKey`, and `doubleOffer`. |
 | `door.json` | 10 | Every `doorCheck` outcome, vouching, and a copied chain. |
 | `exchange.json` | 78 | A valid path for every profile, ring lapse/set/done, shifts retake and release, every `Exchange.verify` code, `careLog`, `timebank` and `lapsedAt`. |
 | `notes.json` | 30 | offer, words, member, talk, room key, report (with and without a message), hide, and the envelope. |

@@ -2,7 +2,7 @@
   "suite": "custody",
   "protocol": "docs/TICKET-PROTOCOL.md",
   "generated_by": "protocol/vectors/gen-vectors.mjs",
-  "count": 129,
+  "count": 140,
   "vectors": [
     {
       "name": "ticket_only",
@@ -7292,6 +7292,147 @@
       }
     },
     {
+      "name": "bad_signature_zero_key",
+      "description": "A link signed as the all-zero key (a point of order 4) with an all-zero signature, which noble's ZIP-215 check takes.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "lost",
+            "at": "2026-12-20T17:30:00.000Z",
+            "data": {
+              "reason": "spilled"
+            },
+            "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_signature",
+        "at_link": 4,
+        "reason": "Link 4's signature doesn't match its contents."
+      }
+    },
+    {
+      "name": "bad_signature_torsion_R",
+      "description": "The driver's pickup signed with a point of order 8 added to R: a cofactored check passes it, a cofactorless one (every native engine) refuses.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "qhDNJEGfCp6P966HoUHGUQbgaFKrNELYn-pJIv461gznAGmEtnTIGFAE1k4_X_GopoTOJdXx-8j7AsRQ97AEDA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_signature",
+        "at_link": 3,
+        "reason": "Link 3's signature doesn't match its contents."
+      }
+    },
+    {
       "name": "bad_order_skip_accept",
       "description": "picked_up straight after offered.",
       "fn": "Custody.verify",
@@ -9906,6 +10047,288 @@
       }
     },
     {
+      "name": "bad_link_part_too_big",
+      "description": "An offer's part is at most max_parts (20).",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12,
+              "part": 21
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "Rnd05_pDQGvkzhzZL9JD13QCDBo4zA7b4e052hSYCIRVi5tvn4odn8tNa8S_Jii58fTBBiSyMeCaa-7-7WrvAA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_link",
+        "at_link": 1,
+        "reason": "A lot split between sites is offered in parts 1 to 20."
+      }
+    },
+    {
+      "name": "offered_part_last",
+      "description": "Part 20, the last a lot splits into.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12,
+              "part": 20
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "jGh2iF7JuBPHD-LuAbPYo1egO0kehICB99Qnqe9xd2fhjCrzy87rw7dylxvuZhfjhnBxZu60n3mAvQhUsZNnAg"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": true,
+        "state": "offered",
+        "destination": null,
+        "driver_key": null,
+        "offered_to": "https://shelter.example.test",
+        "kind": [
+          "cold"
+        ],
+        "portions": 12,
+        "last_at": "2026-12-20T17:02:00.000Z",
+        "lapsed": false,
+        "readings": [],
+        "portions_left": null,
+        "receiver_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+        "receiver_named_by": "donor",
+        "ended": null,
+        "bag": "K7QM",
+        "received_portions": null,
+        "problem": null
+      }
+    },
+    {
+      "name": "bad_link_hand_on_to_donor",
+      "description": "With no donorKey given, the driver hands the lot on to the key that signed the offer: the donor would earn as a courier.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "handed_on",
+            "at": "2026-12-20T17:30:00.000Z",
+            "data": {
+              "to_key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+              "reason": "flat tyre"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "CLNtMza6FIdbQce3xpQVhIC2T32OePZKR3M-73MPPSmb2J9DZOlubN46sx7rhQHHbyJlQCiCTQh7EtcuTRSJAA"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "bad_link",
+        "at_link": 4,
+        "reason": "Handing a lot on names the other phone's device key (not this one's, the donor's or the receiver's) and says why."
+      }
+    },
+    {
+      "name": "checkpoint_source_other",
+      "description": "A reading whose source is neither sensor nor manual reads as manual: only \"sensor\" is ever reported as one.",
+      "fn": "Custody.verify",
+      "input": {
+        "chain": [
+          {
+            "slip_id": "s_tqcwq0_4ae195_20d5f565",
+            "item_id": "veg-soup",
+            "issuer_origin": "https://kitchen.example.test",
+            "terms_version": "2026-12-20.1",
+            "terms_hash": "4ae195fe46dc587d578f92418eb4611cc5271234ba242f97b04ca273b8b6e089",
+            "issued_at": "2026-12-20T17:00:00.000Z",
+            "due_at": "2026-12-20T18:30:00.000Z",
+            "signature": "1b49f0daea3c399c5cd9de50e73f5905e90f90117af67b828ac9f10370411de85753f709ad477ad3bf9a776b73fc1fe7bd6b0783a7981bdc74c127a1fd89870b",
+            "key_id": "test-kitchen-1"
+          },
+          {
+            "v": 1,
+            "prev": "1d4d835ba94f705def3d86ae00c57d5fc0c1ebc890f312290604ada7bf2d4af4",
+            "event": "offered",
+            "at": "2026-12-20T17:02:00.000Z",
+            "data": {
+              "to": "https://shelter.example.test",
+              "to_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+              "bag": "K7QM",
+              "kind": [
+                "cold"
+              ],
+              "portions": 12
+            },
+            "key": "SJFbFEM9ChInOyafcuxD8nBJ0ScD-pPV_jfDONSolzI",
+            "sig": "bs6lQIDd1ACU7qaHeKryuKz7gmN5Q6BSrBE08VaR01G3sZwz9cADXNgWBMQSyIpAQRbkvcog8jqeBcpC5rl3DA"
+          },
+          {
+            "v": 1,
+            "prev": "7ace8f0b820fc7dcf5c5a1b7f0a748270cd6d0faceafeaff10cd8dd31488e73f",
+            "event": "accepted",
+            "at": "2026-12-20T17:05:00.000Z",
+            "data": {},
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "jHlrhyffThkIAUFSVKxxm9Jo7bOTd6V3S93HOCZyRS7B3QU6HZBH3PXC_Q2GvLR6NeWKmH51Ftxz5bJ1vW2HDg"
+          },
+          {
+            "v": 1,
+            "prev": "ed8b58dedd26714a1a6ca51032e01af0e02f2a3d1ddff8cac3a20d1e2f83cc9a",
+            "event": "picked_up",
+            "at": "2026-12-20T17:20:00.000Z",
+            "data": {
+              "challenge": "c2VlZGVkLWRvb3ItY29kZQ"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "5a4EQh5JyV22EGwkvCoSsdUvdcbCm-x8lxZ4pp-Kb5rXymcA8R-cxWXrVJfPPbuD2ykfKTyz64KxT8eF0WsyDA"
+          },
+          {
+            "v": 1,
+            "prev": "bd97ac23f50ff667c4d1874ec5d0054cd94c8e147c4b3436d3ff5c8337137447",
+            "event": "checkpoint",
+            "at": "2026-12-20T17:30:00.000Z",
+            "data": {
+              "temp_c": 4,
+              "source": "satellite"
+            },
+            "key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+            "sig": "gORZ-n7eDVMiJGsIhoYs9N8LGw_agdvosk-erpoluf4Q2VCueZg7Pl1op4VBP6QURtWp0mBjfl9Xfv8cLtWmBQ"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": true,
+        "state": "checkpoint",
+        "destination": "https://shelter.example.test",
+        "driver_key": "i4ckMNZG8v5jXKks3kX7britCK0gYJ2RU_is30OblUg",
+        "offered_to": "https://shelter.example.test",
+        "kind": [
+          "cold"
+        ],
+        "portions": 12,
+        "last_at": "2026-12-20T17:30:00.000Z",
+        "lapsed": false,
+        "readings": [
+          {
+            "at": "2026-12-20T17:30:00.000Z",
+            "temp_c": 4,
+            "source": "manual"
+          }
+        ],
+        "portions_left": null,
+        "receiver_key": "bPad-FgzAWC-eyRzCJzDioEmT07R1L6p38yyORkDrsg",
+        "receiver_named_by": "donor",
+        "ended": null,
+        "bag": "K7QM",
+        "received_portions": null,
+        "problem": null
+      }
+    },
+    {
       "name": "double_offer_same_ticket",
       "description": "One ticket offered to the shelter and to the fridge: the two offers prove it.",
       "fn": "Custody.doubleOffer",
@@ -10610,6 +11033,126 @@
         "ok": false,
         "code": "temperature_breach",
         "reason": "A hot lot read warm °C at 2026-12-20T17:35:00.000Z, below this demo's 57 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_null",
+      "description": "A chilled lot's reading of null isn't a number, so it fails the rule (Number() would read it as 0 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": null,
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read null °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_empty",
+      "description": "A chilled lot's reading of \"\" isn't a number, so it fails the rule (Number() would read it as 0 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": "",
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read  °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_list",
+      "description": "A chilled lot's reading of [] isn't a number, so it fails the rule (Number() would read it as 0 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": [],
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read  °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_false",
+      "description": "A chilled lot's reading of false isn't a number, so it fails the rule (Number() would read it as 0 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": false,
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read false °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_numeric_text",
+      "description": "A chilled lot's reading of \"4\" isn't a number, so it fails the rule (Number() would read it as 4 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": "4",
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read 4 °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
       }
     },
     {

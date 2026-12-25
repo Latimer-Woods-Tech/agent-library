@@ -35,8 +35,15 @@ const RULES = {
   lapse_minutes: 30,
   max_body_bytes: 64 * 1024,
   max_chains: 200,
-  // Offers kept per lot key, across rooms, so a donor's second offer of a lot can be shown.
-  max_lot_offers: 4,
+  // Offers kept per lot key, part and donor key, across rooms, so a donor's second offer of a
+  // lot can be shown: the first offer, and the first other one. Kept per donor key, so offers
+  // other keys sign (anyone may sign an offer of a public ticket) can't push a donor's out.
+  max_lot_offers: 2,
+  // Chains whose verdict the relay remembers (see describe), across rooms.
+  max_described: 4096,
+  // How far ahead of the relay's clock an acceptance may be stamped when that stamp opens a
+  // wave of the offer (offered.data.waves, minutes) that the relay's clock hasn't reached.
+  wave_ahead_ms: 30000,
   max_cards: 50,
   max_marks: 500,
   // How far a signed card or mark's time may be from the relay's clock.
@@ -102,6 +109,9 @@ export class Relay {
     // relay behind a slow link (a ship, a station, a phone in a drawer for a week) sets more,
     // and takes records signed that long ago. Nonces are kept as long, so none replays.
     this.maxTransitMs = Math.max(0, Number(options.max_transit_ms) || 0);
+    // What describe found for the chains this relay stored, so a read doesn't check every link
+    // of every run again (a full room is 200 runs of 41 links).
+    this.described = new Map();
   }
 
   /**
@@ -169,7 +179,7 @@ export class Relay {
     if (what[0] === "chains" && what.length === 2 && CHAIN_ID.test(what[1])) {
       if (method === "GET") {
         const chain = await this.store.get(`${room.id}/chain/${what[1]}`);
-        return chain ? { status: 200, body: { ok: true, ...(await this.describe(chain)), chain: chain } } : fail(404, "no_chain", "This room holds no such run.");
+        return chain ? { status: 200, body: { ok: true, ...(await this.describe(chain, room.id)), chain: chain } } : fail(404, "no_chain", "This room holds no such run.");
       }
       if (method === "PUT") {
         return this.putChain(room.id, what[1], body?.chain, body);
@@ -427,11 +437,40 @@ export class Relay {
 
   /**
    * State, lapse and the sites a chain touches: for listing and for the reply to a write.
+   *
+   * A chain read from the room's store (roomId given) passed Custody.verify when it was
+   * written, and its last link names the hash of the one before it, back to the ticket. So
+   * the verdict is kept under the room, the length and the last link's key and signature, and
+   * a read of a run that hasn't moved checks nothing again. Lapse and double offers change
+   * with time and with other rooms, so they are worked out every time.
+   *
+   * :param chain: A chain.
+   * :param roomId: The room whose store it was read from, or null for a chain sent in.
    */
-  async describe(chain) {
-    const verified = await Custody.verify(chain);
-    const sites = [chain[0]?.issuer_origin, verified.offered_to, verified.destination].filter(Boolean);
-    return { id: await Custody.hash(chain[0]), state: verified.ok ? verified.state : "bad", item_id: chain[0]?.item_id ?? null, sites: [...new Set(sites)], lapsed: this.lapsedAt(chain) !== -1, double_offer: await this.doubleOffer(chain) };
+  async describe(chain, roomId = null) {
+    const last = chain.at(-1);
+    const memo = roomId !== null && chain.length > 1 ? `${roomId} ${chain.length} ${last?.key} ${last?.sig}` : null;
+    let seen = memo === null ? undefined : this.described.get(memo);
+    if (seen === undefined) {
+      const verified = await Custody.verify(chain);
+      const sites = [chain[0]?.issuer_origin, verified.offered_to, verified.destination].filter(Boolean);
+      seen = { id: await Custody.hash(chain[0]), state: verified.ok ? verified.state : "bad", item_id: chain[0]?.item_id ?? null, sites: [...new Set(sites)] };
+      if (memo !== null && verified.ok) {
+        this.described.set(memo, seen);
+        while (this.described.size > RULES.max_described) {
+          this.described.delete(this.described.keys().next().value);
+        }
+      }
+    }
+    return { ...seen, sites: [...seen.sites], lapsed: this.lapsedAt(chain) !== -1, double_offer: await this.doubleOffer(chain, seen.state) };
+  }
+
+  /**
+   * Where a run's offer is kept: its lot key, part and donor key. Only that donor's offers of
+   * that part can prove a double offer (Custody.doubleOffer), so only they share a place.
+   */
+  static lotPlace(chain) {
+    return `lot/${Custody.lotKey(chain[0])}/${chain[1].data?.part ?? 1}/${chain[1].key}`;
   }
 
   /**
@@ -440,10 +479,10 @@ export class Relay {
    * then shown to both receivers with the two signed offers, which they can check themselves.
    */
   async noteOffer(chain) {
-    if (chain[1]?.event !== "offered") {
+    if (chain[1]?.event !== "offered" || !(await Custody.verify(chain.slice(0, 2))).ok) {
       return;
     }
-    const key = `lot/${Custody.lotKey(chain[0])}`;
+    const key = Relay.lotPlace(chain);
     const held = await this.lotOffers(key);
     const hash = await Custody.hash(chain[1]);
     for (const other of held.offers) {
@@ -467,16 +506,54 @@ export class Relay {
 
   /**
    * Proof that this run's donor offered its lot twice (Custody.doubleOffer), with the other
-   * offer, or null.
+   * offer, or null. Only the run's ticket and offer are checked again, with its state from
+   * describe (a withdrawn run offers nothing), so a read doesn't check whole runs twice.
+   *
+   * :param chain: A chain.
+   * :param state: Its state, as describe found it.
    */
-  async doubleOffer(chain) {
-    if (chain[1]?.event !== "offered") {
+  async doubleOffer(chain, state) {
+    if (chain[1]?.event !== "offered" || state === "withdrawn" || !Custody.isKey(chain[1].key)) {
       return null;
     }
-    for (const other of (await this.lotOffers(`lot/${Custody.lotKey(chain[0])}`)).offers) {
-      const proof = await Custody.doubleOffer(chain, other);
+    const mine = await Custody.hash(chain[1]);
+    for (const other of (await this.lotOffers(Relay.lotPlace(chain))).offers) {
+      if ((await Custody.hash(other[1])) === mine) {
+        continue;
+      }
+      const proof = await Custody.doubleOffer(chain.slice(0, 2), other);
       if (proof) {
         return { ...proof, other: other };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * An offer in waves opens to nearer districts first, and the door reads the acceptance's own
+   * time (Witness.turnCheck). A phone's clock may run 5 minutes fast (Custody's max_skew), so a
+   * driver could stamp an acceptance 5 minutes ahead and be in a wave not yet open. The relay
+   * is the first to see the acceptance, so it refuses one whose stamp is in a wave its own clock
+   * (plus wave_ahead_ms) hasn't reached. A phone whose clock is fast but not across a wave
+   * opening is taken as before; one that is can send it again once the wave opens.
+   *
+   * :param chain: The chain sent.
+   * :param from: The first link that is new.
+   * :return: A failure, or null.
+   */
+  earlyTurn(chain, from) {
+    const offered = chain[1]?.event === "offered" ? chain[1] : null;
+    const waves = offered?.data?.waves;
+    if (!Array.isArray(waves) || !waves.every((w) => Number.isFinite(w))) {
+      return null;
+    }
+    const offeredMs = Date.parse(offered.at);
+    const seen = this.now() + RULES.wave_ahead_ms;
+    for (let i = Math.max(2, from); i < chain.length; i += 1) {
+      const at = Date.parse(chain[i].at);
+      const opens = waves.map((w) => offeredMs + w * 60000).filter((open) => open <= at && open > seen).sort((a, b) => a - b).at(-1);
+      if (chain[i].event === "accepted" && opens !== undefined) {
+        return { status: 425, body: { ok: false, code: "too_early", reason: `This acceptance is stamped ${new Date(at).toISOString()}, in a wave of the offer that opens at ${new Date(opens).toISOString()}, and it isn't that time yet. Check this phone's clock.`, opens_at: new Date(opens).toISOString() } };
       }
     }
     return null;
@@ -501,7 +578,7 @@ export class Relay {
   async chainsFor(roomId, site) {
     const out = [];
     for (const chain of await this.store.list(`${roomId}/chain/`)) {
-      const seen = await this.describe(chain);
+      const seen = await this.describe(chain, roomId);
       if (!site || seen.sites.includes(site)) {
         out.push({ ...seen, chain: chain });
       }
@@ -550,6 +627,10 @@ export class Relay {
       }
       keep = prefix.length;
     }
+    const early = this.earlyTurn(chain, Math.max(1, keep));
+    if (early) {
+      return early;
+    }
     for (let i = Math.max(1, keep); i < chain.length; i += 1) {
       const link = chain[i];
       const rule = Custody.RULES.events[link.event];
@@ -564,7 +645,7 @@ export class Relay {
       return full;
     }
     await this.noteOffer(chain);
-    return { status: held ? 200 : 201, body: { ok: true, ...(await this.describe(chain)) } };
+    return { status: held ? 200 : 201, body: { ok: true, ...(await this.describe(chain, roomId)) } };
   }
 
   /**

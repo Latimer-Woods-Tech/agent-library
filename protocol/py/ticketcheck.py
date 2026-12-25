@@ -979,7 +979,9 @@ def temperature_ok(tags, readings) -> dict:
     r = CUSTODY_RULES
     tag_list = tags if isinstance(tags, list) else []
     for reading in readings:
-        t = js_number(reading["temp_c"])
+        raw = reading["temp_c"]
+        # Only a finite number is a reading: null, "", [], false and "4" fail the rule.
+        t = float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(raw) else math.nan
         if "cold" in tag_list and not (t <= r["chilled_max_c"]):
             return {"ok": False, "code": "temperature_breach", "reason": f"A chilled lot read {js_string(reading['temp_c'])} °C at {js_string(reading['at'])}, above this demo's {r['chilled_max_c']} °C rule."}
         if "hot" in tag_list and not (t >= r["hot_min_c"]):

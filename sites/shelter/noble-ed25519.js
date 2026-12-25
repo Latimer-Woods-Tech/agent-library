@@ -1,4 +1,6 @@
 /*! noble-ed25519 - MIT License (c) 2019 Paul Miller (paulmillr.com) */
+// IJUSTUS: v3.2.0 from npm with one change, marked "IJUSTUS CHANGE": verify with
+// { zip215: false } checks cofactorless, byte for byte as native WebCrypto does.
 /**
  * 5KB JS implementation of ed25519 EdDSA signatures.
  * Targets RFC8032, FIPS 186-5, and ZIP215 behavior.
@@ -106,6 +108,15 @@ const hexToBytes = (hex) => {
 };
 // WebCrypto is available in all modern environments
 /** Copies several Uint8Arrays into one. */
+// IJUSTUS CHANGE: byte comparison for the strict verify below.
+const equalBytesCT = (a, b) => {
+    if (a.length !== b.length)
+        return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++)
+        diff |= a[i] ^ b[i];
+    return diff === 0;
+};
 const concatBytes = (...arrays) => {
     let sum = 0;
     for (const a of arrays)
@@ -669,7 +680,10 @@ const _verify = (sig, msg, publicKey, options) => {
         // zip215=true is good for consensus-critical apps. =false follows RFC8032 / NIST186-5.
         // zip215=true:  0 <= y < MASK (2^256 for ed25519)
         // zip215=false: 0 <= y < P (2^255-19 for ed25519)
-        A = Point.fromBytes(publicKey, zip215);
+        // IJUSTUS CHANGE (strict branch only): read A as OpenSSL and BoringSSL do (any y below
+        // 2^255, x=0 with the sign bit), so the fallback refuses exactly what native WebCrypto
+        // refuses. Custody.isKey refuses those spellings and small-order keys before a check.
+        A = Point.fromBytes(publicKey, true);
         R = Point.fromBytes(r, zip215);
         SB = G.multiply(s, false); // 0 <= s < l is done inside
         // ZIP-215 accepts noncanonical / unreduced point encodings, so the challenge hash must use the
@@ -681,13 +695,16 @@ const _verify = (sig, msg, publicKey, options) => {
     const finish = (hashed) => {
         if (!finished)
             return false;
-        // Policy: strict mode intentionally rejects all small-order public keys, even though the raw RFC
-        // equation text is looser here. This matches libsodium and avoids weak / ambiguous verification
-        // outcomes where unusual low-order public keys can make distinct key/signature combinations verify.
-        if (!zip215 && A.isSmallOrder())
-            return false;
         // k = SHA512(dom2(F, C) || R || A || PH(M))
         const k = modL_LE(hashed);
+        // IJUSTUS CHANGE: the strict branch checks cofactorless, as RFC 8032 5.1.7 allows and as
+        // Node, Chrome, Firefox, Safari and Python's cryptography do: [S]B - [k]A, written out, must
+        // be the signature's R bytes. Upstream checked [8]([S]B - R - [k]A) = 0 here, so it took a
+        // signature whose R had a small-order point added, which every native engine refuses
+        // (vector bad_signature_torsion_R), and refused small-order keys native takes. Two
+        // engines must never give one link two verdicts.
+        if (!zip215)
+            return equalBytesCT(SB.subtract(A.multiply(k, false)).toBytes(), r);
         const RkA = R.add(A.multiply(k, false));
         // Extended group equation
         // [8][S]B = [8]R + [8][k]A'

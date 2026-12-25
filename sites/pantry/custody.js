@@ -317,20 +317,41 @@ export class Custody {
     return [...chain, { ...body, sig: Custody.toBase64Url(signature) }];
   }
 
+  // Links whose signature checked out, by the hash of the whole link (signature and key
+  // included), so a chain read again (each listing, each door, each tick of the city) checks only
+  // its new links. Only successes are kept: a changed link has another hash and is checked
+  // again, and a link that failed is never remembered as anything. Oldest used dropped first;
+  // CHECKED_MAX holds a full room of runs (200 runs of 40 links).
+  static checked = new Map();
+  static CHECKED_MAX = 8192;
+
   /**
    * Check one link's signature against the key it names.
    *
    * :param link: A link after the ticket.
+   * :param linkHash: Custody.hash(link), when the caller has just worked it out.
    * :return: A promise of true when the signature verifies.
    */
-  static async signatureOk(link) {
+  static async signatureOk(link, linkHash = null) {
     try {
       const { sig, ...body } = link;
       if (!Custody.isKey(body.key) || !Custody.isSignature(sig)) {
         return false;
       }
+      const id = linkHash ?? (await Custody.hash(link));
+      if (Custody.checked.delete(id)) {
+        Custody.checked.set(id, true);
+        return true;
+      }
       const key = await globalThis.crypto.subtle.importKey("raw", Custody.fromBase64Url(body.key), { name: "Ed25519" }, false, ["verify"]);
-      return await globalThis.crypto.subtle.verify({ name: "Ed25519" }, key, Custody.fromBase64Url(sig), encoder.encode(Custody.canonical(body)));
+      const ok = await globalThis.crypto.subtle.verify({ name: "Ed25519" }, key, Custody.fromBase64Url(sig), encoder.encode(Custody.canonical(body)));
+      if (ok === true) {
+        Custody.checked.set(id, true);
+        if (Custody.checked.size > Custody.CHECKED_MAX) {
+          Custody.checked.delete(Custody.checked.keys().next().value);
+        }
+      }
+      return ok;
     } catch {
       return false;
     }
@@ -380,16 +401,19 @@ export class Custody {
     let portionsLeft = null;
     let ended = null;
     let problem = null;
+    let prevHash = chain.length > 1 ? await Custody.hash(chain[0]) : null;
     for (let i = 1; i < chain.length; i += 1) {
       const link = chain[i];
       const rule = typeof link?.event === "string" && Object.hasOwn(RULES.events, link.event) ? RULES.events[link.event] : null;
       if (!rule || link.v !== RULES.version) {
         return fail("bad_link", i, `Link ${i} is not a custody link this site knows.`);
       }
-      if (link.prev !== (await Custody.hash(chain[i - 1]))) {
+      if (link.prev !== prevHash) {
         return fail("broken_chain", i, `Link ${i} doesn't follow link ${i - 1}: something was changed, removed or reordered.`);
       }
-      if (!(await Custody.signatureOk(link))) {
+      // This link's hash: the next link's prev, and its name in the signature cache.
+      prevHash = await Custody.hash(link).catch(() => null);
+      if (prevHash === null || !(await Custody.signatureOk(link, prevHash))) {
         return fail("bad_signature", i, `Link ${i}'s signature doesn't match its contents.`);
       }
       if ((RULES.final.includes(previous) && !RULES.after_final.includes(link.event)) || !rule.after.includes(previous)) {
@@ -652,7 +676,9 @@ export class Custody {
 
   /**
    * The demo's temperature rule: a chilled lot above 5 °C, or a hot lot below 57 °C, at any
-   * reading. A reading can only shorten a lot's life, never extend it.
+   * reading. A reading can only shorten a lot's life, never extend it. A reading that isn't a
+   * finite number (null, "", [], false, "4") fails the rule: Number(null) is 0, which would
+   * read as chilled.
    *
    * :param tags: The lot's tags from the donor's catalog ("hot", "cold", ...).
    * :param readings: From verify().
@@ -660,7 +686,7 @@ export class Custody {
    */
   static temperatureOk(tags, readings) {
     for (const reading of readings) {
-      const t = Number(reading.temp_c);
+      const t = typeof reading.temp_c === "number" && Number.isFinite(reading.temp_c) ? reading.temp_c : NaN;
       if (tags?.includes("cold") && !(t <= RULES.chilled_max_c)) {
         return { ok: false, code: "temperature_breach", reason: `A chilled lot read ${reading.temp_c} °C at ${reading.at}, above this demo's ${RULES.chilled_max_c} °C rule.` };
       }

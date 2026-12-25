@@ -10,7 +10,7 @@
 // Run from the repo root: TZ=UTC node protocol/py/diff-gen.mjs > cases.json
 // Uses no secret: device keys come from fixed seeds; slip tickets are the kitchen's public,
 // pre-signed shards checked against the key its agent-manifest.json publishes.
-import { createPrivateKey } from "node:crypto";
+import { createHash, createPrivateKey } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -186,7 +186,7 @@ for (const v of ["0", "20261220", "null", "true", "[2026]", "[\"2026-12-20T10:00
   });
 }
 
-// --- Ed25519 edge cases: WebCrypto (what Node runs) and noble (the browser fallback) --------
+// --- Ed25519 edge cases: WebCrypto (what Node runs) and ed25519.js's fallback over noble ---
 {
   const L = (1n << 252n) + 27742317777372353535851937790883648493n;
   const kp = K.donor;
@@ -213,6 +213,35 @@ for (const v of ["0", "20261220", "null", "true", "[2026]", "[\"2026-12-20T10:00
     ["all-zero key and signature", zero, new Uint8Array(64)],
     ["short signature", pub, good.slice(0, 63)],
   ];
+  // Signatures by the donor's key with each small-order point added to R (S honest): a
+  // cofactored check takes them, a cofactorless one refuses. And keys with a small-order point
+  // added, signed honestly over the sum's bytes.
+  {
+    const { Point } = noble;
+    const sha512 = (...parts) => createHash("sha512").update(Buffer.concat(parts.map((part) => Buffer.from(part)))).digest();
+    const h = sha512(kp.seed);
+    const clamped = Uint8Array.from(h.subarray(0, 32));
+    clamped[0] &= 248;
+    clamped[31] &= 127;
+    clamped[31] |= 64;
+    const a = le(clamped) % L;
+    const r = le(sha512(h.subarray(32), msg)) % L;
+    const sign = (R, A) => new Uint8Array([...R, ...toLe((r + (le(sha512(R, A, msg)) % L) * a) % L)]);
+    const small = ["0100000000000000000000000000000000000000000000000000000000000000", "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f", "0000000000000000000000000000000000000000000000000000000000000000", "0000000000000000000000000000000000000000000000000000000000000080", "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a", "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85"];
+    const rB = Point.BASE.multiply(r);
+    for (const [i, t] of small.entries()) {
+      const T = Point.fromBytes(Uint8Array.from(Buffer.from(t, "hex")), true);
+      vectors.push([`R + small-order point ${i}`, pub, sign(rB.add(T).toBytes(), pub)]);
+      const At = Point.fromBytes(pub).add(T).toBytes();
+      vectors.push([`key + small-order point ${i}`, At, sign(rB.toBytes(), At)]);
+      vectors.push([`small-order key ${i}, R = identity, S = 0`, Uint8Array.from(Buffer.from(t, "hex")), new Uint8Array([...identity, ...zero])]);
+    }
+  }
+  // The fallback as pages run it: ed25519.js with every call forced to noble.
+  const { Ed25519 } = await import("../../sites/kitchen/ed25519.js");
+  const native = crypto.subtle;
+  const fallback = { importKey: native.importKey.bind(native), verify: native.verify.bind(native), generateKey: native.generateKey.bind(native), exportKey: native.exportKey.bind(native), sign: native.sign.bind(native) };
+  Ed25519.install(fallback, { force: true });
   for (const [name, key, sig] of vectors) {
     const text = JSON.stringify({ key: Buffer.from(key).toString("hex"), sig: Buffer.from(sig).toString("hex"), msg: Buffer.from(msg).toString("hex") });
     await addCase("ed25519", `ed25519 ${name}`, text, {}, null, async () => {
@@ -225,7 +254,8 @@ for (const v of ["0", "20261220", "null", "true", "[2026]", "[\"2026-12-20T10:00
       }
       let nobleOk;
       try {
-        nobleOk = await noble.verifyAsync(sig, msg, key);
+        const k = await fallback.importKey("raw", key, { name: "Ed25519" }, false, ["verify"]);
+        nobleOk = await fallback.verify({ name: "Ed25519" }, k, sig, msg);
       } catch {
         nobleOk = false;
       }

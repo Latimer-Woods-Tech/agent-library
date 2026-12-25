@@ -15,10 +15,39 @@ const { Custody } = await import("../../sites/kitchen/custody.js");
 const { Slips } = await import("../../sites/desk/slips.js");
 const { Exchange } = await import("../exchange.js");
 const { Credit } = await import("../../sites/city/credit.js");
+const { Point } = await import("../../sites/kitchen/noble-ed25519.js");
 
 const encoder = new TextEncoder();
 const sha256 = (text) => createHash("sha256").update(text).digest();
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
+
+/**
+ * An Ed25519 signature by a test key with a point of order 8 added to R: S is the honest
+ * r + k*a, so [8][S]B = [8]R + [8][k]A holds (a cofactored check passes) while [S]B - [k]A is
+ * not R (a cofactorless check, as native engines do, fails).
+ *
+ * :param seedHex: The key's seed, from keys.json.
+ * :param message: The bytes signed.
+ * :return: The 64 signature bytes.
+ */
+function torsionSign(seedHex, message) {
+  const L = 2n ** 252n + 27742317777372353535851937790883648493n;
+  const sha512 = (...parts) => createHash("sha512").update(Buffer.concat(parts.map((part) => Buffer.from(part)))).digest();
+  const le = (b) => [...b].reduceRight((n, byte) => (n << 8n) | BigInt(byte), 0n);
+  const toLe = (n) => Uint8Array.from({ length: 32 }, (_, i) => Number((n >> BigInt(8 * i)) & 0xffn));
+  const h = sha512(Buffer.from(seedHex, "hex"));
+  const clamped = Uint8Array.from(h.subarray(0, 32));
+  clamped[0] &= 248;
+  clamped[31] &= 127;
+  clamped[31] |= 64;
+  const a = le(clamped) % L;
+  const A = Point.BASE.multiply(a).toBytes();
+  const r = le(sha512(h.subarray(32), message)) % L;
+  const order8 = Point.fromBytes(Uint8Array.from(Buffer.from("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a", "hex")));
+  const R = Point.BASE.multiply(r).add(order8).toBytes();
+  const k = le(sha512(R, A, message)) % L;
+  return new Uint8Array([...R, ...toLe((r + k * a) % L)]);
+}
 const START = Date.parse("2026-12-20T17:00:00Z");
 const at = (minutes) => START + minutes * 60000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -360,6 +389,13 @@ export async function build() {
     const forged = { v: 1, prev: await Custody.hash(pickedUp.at(-1)), event: "lost", at: iso(at(30)), data: { reason: "spilled" }, key: Custody.toBase64Url(weak) };
     await verify("bad_signature_identity_key", "A link signed as the identity point with the trivial signature.", [...accepted, { ...pickedUp[3], key: forged.key, sig: Custody.toBase64Url(trivial) }], {}, NOW, "bad_signature");
     await verify("bad_signature_identity_key_lost", "A stranger, as the identity point, reports the lot lost.", [...pickedUp, { ...forged, sig: Custody.toBase64Url(trivial) }], {}, NOW, "bad_signature");
+    await verify("bad_signature_zero_key", "A link signed as the all-zero key (a point of order 4) with an all-zero signature, which noble's ZIP-215 check takes.", [...pickedUp, { ...forged, key: Custody.toBase64Url(new Uint8Array(32)), sig: Custody.toBase64Url(new Uint8Array(64)) }], {}, NOW, "bad_signature");
+    // The driver's own key, with a point of order 8 added to R. Upstream noble checked
+    // cofactored and took it while Node, browsers and Python refuse it: one link, two verdicts.
+    // Every engine must refuse it (ed25519.js runs the fallback cofactorless).
+    const torsionBody = { v: 1, prev: await Custody.hash(accepted.at(-1)), event: "picked_up", at: iso(at(20)), data: { challenge: CHALLENGE }, key: ed.driver.public_x };
+    const torsionSig = torsionSign(keys.listing.ed25519.driver.seed, encoder.encode(Custody.canonical(torsionBody)));
+    await verify("bad_signature_torsion_R", "The driver's pickup signed with a point of order 8 added to R: a cofactored check passes it, a cofactorless one (every native engine) refuses.", [...accepted, { ...torsionBody, sig: Custody.toBase64Url(torsionSig) }], {}, NOW, "bad_signature");
     await verify("bad_order_skip_accept", "picked_up straight after offered.", await step(offered, "picked_up", { challenge: CHALLENGE }, ed.driver, 20), {}, NOW, "bad_order");
     await verify("bad_order_after_final", "A checkpoint after received.", await step(received, "checkpoint", {}, ed.driver, 61), {}, NOW, "bad_order");
     await verify("bad_order_second_problem", "A run takes one problem report.", await step(problem, "problem", { site: SHELTER, reason: "other" }, ed.receiver, 121), {}, at(125), "bad_order");
@@ -400,6 +436,10 @@ export async function build() {
     await verify("hash_skips_undefined", "A field with no value isn't part of the link: it hashes as JSON reads it back.", await step(offered, "accepted", { note: undefined }, ed.driver, 5), {}, NOW, "accepted");
     await verify("bad_link_part_zero", "An offer's part is 1 to 20.", await step([ticket], "offered", { ...offer, part: 0 }, ed.donor, 2), {}, NOW, "bad_link");
     await verify("offered_part", "A lot split between two sites: this offer is part 2.", await step([ticket], "offered", { ...offer, part: 2 }, ed.donor, 2), {}, NOW, "offered");
+    await verify("bad_link_part_too_big", "An offer's part is at most max_parts (20).", await step([ticket], "offered", { ...offer, part: 21 }, ed.donor, 2), {}, NOW, "bad_link");
+    await verify("offered_part_last", "Part 20, the last a lot splits into.", await step([ticket], "offered", { ...offer, part: 20 }, ed.donor, 2), {}, NOW, "offered");
+    await verify("bad_link_hand_on_to_donor", "With no donorKey given, the driver hands the lot on to the key that signed the offer: the donor would earn as a courier.", await step(pickedUp, "handed_on", { to_key: ed.donor.public_x, reason: "flat tyre" }, ed.driver, 30), {}, NOW, "bad_link");
+    await verify("checkpoint_source_other", "A reading whose source is neither sensor nor manual reads as manual: only \"sensor\" is ever reported as one.", await step(pickedUp, "checkpoint", { temp_c: 4, source: "satellite" }, ed.driver, 30), {}, NOW, "checkpoint");
     // --- A donor offering one lot twice ---
     const twice = (name, description, a, b, want) => add("custody", name, description, "Custody.doubleOffer", { a: a, b: b }, {}, NOW, want);
     const toFridge = await step([ticket], "offered", { to: FRIDGE, kind: ["cold"], portions: 12 }, ed.donor, 3);
@@ -416,6 +456,9 @@ export async function build() {
     await temp("temperature_breach_cold", "Chilled at 5.5 °C.", ["cold"], [{ at: iso(at(35)), temp_c: 4, source: "sensor" }, { at: iso(at(50)), temp_c: 5.5, source: "manual" }], "temperature_breach");
     await temp("temperature_breach_hot", "Hot at 56 °C.", ["hot"], [{ at: iso(at(35)), temp_c: 56, source: "manual" }], "temperature_breach");
     await temp("temperature_breach_not_a_number", "A reading that isn't a number fails the rule.", ["hot"], [{ at: iso(at(35)), temp_c: "warm", source: "manual" }], "temperature_breach");
+    for (const [name, value] of [["null", null], ["empty", ""], ["list", []], ["false", false], ["numeric_text", "4"]]) {
+      await temp(`temperature_breach_${name}`, `A chilled lot's reading of ${JSON.stringify(value)} isn't a number, so it fails the rule (Number() would read it as ${Number(value)} °C).`, ["cold"], [{ at: iso(at(35)), temp_c: value, source: "manual" }], "temperature_breach");
+    }
     await temp("temperature_untagged", "A lot tagged neither hot nor cold passes any reading.", ["dry"], [{ at: iso(at(35)), temp_c: 30, source: "manual" }], true);
     await add("custody", "lot_key", "The door's at-most-once name: item_id and the UTC day of due_at.", "Custody.lotKey", { ticket: ticket }, {}, NOW, "veg-soup@2026-12-20");
 
