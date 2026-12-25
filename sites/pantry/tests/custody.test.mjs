@@ -344,3 +344,73 @@ test("a peer is passed only the ticket and the offer, and never a withdrawn one"
   edited[1].data.to = "https://elsewhere.example";
   assert.equal(await Custody.offerOf(edited), null, "an edited offer isn't passed on");
 });
+
+test("a link checked once isn't checked again, and a changed or failed one always is", async () => {
+  const subtle = globalThis.crypto.subtle;
+  const realVerify = subtle.verify;
+  let checks = 0;
+  subtle.verify = (...args) => {
+    checks += 1;
+    return realVerify(...args);
+  };
+  try {
+    const run = await goodRun();
+    Custody.checked.clear();
+    assert.equal((await Custody.verify(run)).ok, true);
+    assert.equal(checks, 5, "each link's signature checked once");
+    checks = 0;
+    assert.equal((await Custody.verify(run)).ok, true);
+    assert.equal(checks, 0, "a chain read again checks nothing it checked before");
+    // An edit, or another link's signature under the same key: never taken from the cache.
+    const edited = structuredClone(run);
+    edited[4].data.temp_c = 4;
+    const swapped = structuredClone(run);
+    swapped[4].sig = run[3].sig;
+    for (const bad of [edited, swapped]) {
+      const size = Custody.checked.size;
+      assert.equal((await Custody.verify(bad)).code, "bad_signature");
+      assert.equal((await Custody.verify(bad)).code, "bad_signature", "a failure stays a failure");
+      assert.equal(Custody.checked.size, size, "a failure isn't kept");
+    }
+    // Bounded: past CHECKED_MAX the oldest used goes.
+    const max = Custody.CHECKED_MAX;
+    Custody.CHECKED_MAX = 3;
+    try {
+      Custody.checked.clear();
+      assert.equal((await Custody.verify(run)).ok, true);
+      assert.equal(Custody.checked.size, 3);
+    } finally {
+      Custody.CHECKED_MAX = max;
+    }
+  } finally {
+    subtle.verify = realVerify;
+  }
+});
+
+test("the fallback and the browser's own Ed25519 refuse the same signatures", async () => {
+  const ed = await import("../noble-ed25519.js");
+  const { Ed25519 } = await import("../ed25519.js");
+  const native = globalThis.crypto.subtle;
+  const fallback = { generateKey: native.generateKey.bind(native), importKey: native.importKey.bind(native), exportKey: native.exportKey.bind(native), sign: native.sign.bind(native), verify: native.verify.bind(native) };
+  const used = Ed25519.used;
+  Ed25519.install(fallback, { force: true });
+  Ed25519.used = used;
+  const L = 2n ** 252n + 27742317777372353535851937790883648493n;
+  const le = (b) => [...b].reduceRight((n, byte) => (n << 8n) | BigInt(byte), 0n);
+  const toLe = (n) => Uint8Array.from({ length: 32 }, (_, i) => Number((n >> BigInt(8 * i)) & 0xffn));
+  const sha512 = async (...parts) => new Uint8Array(await native.digest("SHA-512", new Uint8Array(parts.flatMap((p) => [...p]))));
+  const secret = new Uint8Array(32).fill(9);
+  const { scalar, prefix, pointBytes: A } = await ed.utils.getExtendedPublicKeyAsync(secret);
+  const message = new TextEncoder().encode('{"event":"received"}');
+  const r = le(await sha512(prefix, message)) % L;
+  const sign = async (R) => new Uint8Array([...R, ...toLe((r + (le(await sha512(R, A, message)) % L) * scalar) % L)]);
+  const order8 = ed.Point.fromBytes(Uint8Array.from("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a".match(/../g), (h) => parseInt(h, 16)));
+  const honest = await sign(ed.Point.BASE.multiply(r).toBytes());
+  const torsion = await sign(ed.Point.BASE.multiply(r).add(order8).toBytes());
+  const check = async (subtle, sig) => subtle.verify({ name: "Ed25519" }, await subtle.importKey("raw", A, { name: "Ed25519" }, false, ["verify"]), sig, message);
+  assert.equal(await check(native, honest), true);
+  assert.equal(await check(fallback, honest), true);
+  // R with a point of order 8 added: [8][S]B = [8]R + [8][k]A holds, [S]B = R + [k]A doesn't.
+  assert.equal(await check(native, torsion), false, "native refuses a torsion R");
+  assert.equal(await check(fallback, torsion), false, "and so does the fallback");
+});

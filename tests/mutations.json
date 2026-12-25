@@ -7,13 +7,14 @@
     "relay": "node --test relay/tests/relay.test.mjs",
     "city": "node --test sites/city/tests/city.test.mjs",
     "trust": "node --test sites/city/tests/trust.test.mjs",
-    "replay": "node --test sites/city/tests/replay.test.mjs"
+    "replay": "node --test sites/city/tests/replay.test.mjs",
+    "custody": "node --test sites/kitchen/tests/custody.test.mjs"
   },
   "mutations": [
     {
       "name": "a link needn't follow the one before",
       "file": "sites/kitchen/custody.js",
-      "find": "if (link.prev !== (await Custody.hash(chain[i - 1]))) {",
+      "find": "if (link.prev !== prevHash) {",
       "replace": "if (false) {",
       "tests": [
         "vectors"
@@ -22,7 +23,7 @@
     {
       "name": "a link's signature isn't checked",
       "file": "sites/kitchen/custody.js",
-      "find": "if (!(await Custody.signatureOk(link))) {\n        return fail(\"bad_signature\"",
+      "find": "if (prevHash === null || !(await Custody.signatureOk(link, prevHash))) {\n        return fail(\"bad_signature\"",
       "replace": "if (false) {\n        return fail(\"bad_signature\"",
       "tests": [
         "vectors"
@@ -275,6 +276,82 @@
       "replace": "There is currently one open run on the road, on time:",
       "tests": [
         "replay"
+      ]
+    },
+    {
+      "name": "the fallback checks the old cofactored way and takes a torsion R",
+      "file": "sites/kitchen/noble-ed25519.js",
+      "find": "if (!zip215)\n            return equalBytesCT(",
+      "replace": "if (false)\n            return equalBytesCT(",
+      "tests": [
+        "vectors",
+        "custody"
+      ]
+    },
+    {
+      "name": "a failed signature check is remembered as a pass",
+      "file": "sites/kitchen/custody.js",
+      "find": "if (ok === true) {\n        Custody.checked.set(id, true);",
+      "replace": "if (true) {\n        Custody.checked.set(id, true);",
+      "tests": [
+        "vectors",
+        "custody"
+      ]
+    },
+    {
+      "name": "the signature cache is keyed by the signer, not the link",
+      "file": "sites/kitchen/custody.js",
+      "find": "const id = linkHash ?? (await Custody.hash(link));",
+      "replace": "const id = body.key;",
+      "tests": [
+        "vectors",
+        "custody"
+      ]
+    },
+    {
+      "name": "the signature cache never finds anything",
+      "file": "sites/kitchen/custody.js",
+      "find": "if (Custody.checked.delete(id)) {",
+      "replace": "if (false) {",
+      "tests": [
+        "custody"
+      ]
+    },
+    {
+      "name": "the signature cache grows without bound",
+      "file": "sites/kitchen/custody.js",
+      "find": "if (Custody.checked.size > Custody.CHECKED_MAX) {",
+      "replace": "if (false) {",
+      "tests": [
+        "custody"
+      ]
+    },
+    {
+      "name": "a lot is offered in more parts than the rule allows",
+      "file": "sites/kitchen/custody.js",
+      "find": "link.data.part <= RULES.max_parts)",
+      "replace": "link.data.part <= RULES.max_parts + 1)",
+      "tests": [
+        "vectors",
+        "python"
+      ]
+    },
+    {
+      "name": "a driver hands the run back to the donor",
+      "file": "sites/kitchen/custody.js",
+      "find": "toKey === driverKey || toKey === offerKey ||",
+      "replace": "toKey === driverKey ||",
+      "tests": [
+        "vectors"
+      ]
+    },
+    {
+      "name": "any source word reads as a sensor",
+      "file": "sites/kitchen/custody.js",
+      "find": "source: link.data.source === \"sensor\" ? \"sensor\" : \"manual\"",
+      "replace": "source: link.data.source ? \"sensor\" : \"manual\"",
+      "tests": [
+        "vectors"
       ]
     }
   ]
