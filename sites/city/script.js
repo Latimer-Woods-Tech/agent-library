@@ -2,6 +2,7 @@
 // chain, the trouble panel, the counters and the invariants. Every verdict shown here comes
 // from the city's ledger or from the protocol's own checks; this file decides none.
 import { City, AVENUES, STREETS, DISTRICTS, GRID, FORGER_ACTS, REASONS, HOUR, MIN, clockText } from "./city.js";
+import { placeLabels } from "./map-labels.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
@@ -137,11 +138,22 @@ function drawMap() {
     ui.shapes.set(p.id, g);
     return g;
   };
+  const names = [];
   for (const p of [...city.donors, ...city.receivers]) {
     const g = add(p, (g) => svg(p.role === "donor" ? "rect" : "rect", { class: "shape", x: -17, y: -17, width: 34, height: 34, rx: p.role === "donor" ? 4 : 17 }, g), GLYPH[p.type], true);
     g.setAttribute("transform", `translate(${X(p.pos.x)} ${Y(p.pos.y)})`);
     const label = svg("text", { class: "bname", "text-anchor": "middle", y: 32 }, g);
     label.textContent = p.org;
+    names.push({ id: p.id, x: X(p.pos.x), y: Y(p.pos.y), label });
+  }
+  // Names on neighbouring corners would overlap: measure each, then move the ones that would.
+  const box = map.viewBox.baseVal;
+  const spots = placeLabels(names.map((n) => ({ id: n.id, x: n.x, y: n.y, width: n.label.getComputedTextLength() || n.label.textContent.length * 7, height: 14 })), { width: box.width, height: box.height });
+  for (const n of names) {
+    const spot = spots.get(n.id);
+    n.label.setAttribute("y", spot.dy);
+    n.label.setAttribute("text-anchor", spot.anchor);
+    if (spot.anchor !== "middle") n.label.setAttribute("x", spot.anchor === "start" ? -17 : 17);
   }
   // Partner shops: a tablet already there signs the stamp that says a phone was here, so offers
   // in this district reach it first (donors' doors stamp too). Nobody acts as a shop.

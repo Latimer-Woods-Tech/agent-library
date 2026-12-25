@@ -17,7 +17,8 @@
     "slips": "node --test sites/shelter/tests/slips.test.mjs",
     "custody": "node --test sites/kitchen/tests/custody.test.mjs",
     "schema": "node --test tests/schema.test.mjs",
-    "copy": "node --test tests/copy.test.mjs"
+    "copy": "node --test tests/copy.test.mjs",
+    "labels": "node --test sites/city/tests/map-labels.test.mjs"
   },
   "mutations": [
     {
@@ -949,6 +950,15 @@
       "replace": "Stretch a ticket's safe-until by six hours",
       "tests": [
         "city"
+      ]
+    },
+    {
+      "name": "map names always go in the first spot, over their neighbours",
+      "file": "sites/city/map-labels.js",
+      "find": "if (cost === 0) break;",
+      "replace": "break;",
+      "tests": [
+        "labels"
       ]
     }
   ]

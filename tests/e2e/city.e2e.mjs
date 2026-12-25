@@ -70,6 +70,11 @@ async function main() {
     check((await page.eval(`document.querySelector("#seed").value`)) === String(SEED), "the seed in the address is the city's seed");
     const parties = await page.eval(`({ donors: document.querySelectorAll("#map .party.donor").length, receivers: document.querySelectorAll("#map .party.receiver").length, drivers: document.querySelectorAll("#map .party.driver").length, neighbours: document.querySelectorAll("#map .party.neighbour").length })`);
     check(parties.donors === 6 && parties.receivers === 5 && parties.drivers === 15 && parties.neighbours === 30, "the map shows 6 donors, 5 receivers, 15 drivers' phones and 30 neighbours", parties);
+    // Buildings on neighbouring corners: no name covers another (seed 7 put two on one line).
+    const covered = await page.eval(`(() => { const r = [...document.querySelectorAll("#map text.bname")].map((t) => [t.textContent, t.getBoundingClientRect()]);
+      const hit = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+      return r.flatMap(([n, a], i) => r.slice(i + 1).filter(([, b]) => hit(a, b)).map(([m]) => n + " / " + m)); })()`);
+    check(covered.length === 0, "no building's name on the map covers another's", covered);
 
     // Play runs the clock; Pause stops it.
     const before = await page.text("#clock");
