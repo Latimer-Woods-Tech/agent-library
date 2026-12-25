@@ -1,6 +1,6 @@
 # The ticket protocol
 
-Status: a description of what the code in this repo does on 2026-12-20. It's not a wish
+Status: a description of what the code in this repo does on 2026-12-25. It's not a wish
 list. Where two parts of the code do the same job differently, see
 [Divergences to unify](#15-divergences-to-unify). Where the code allows something that may
 be a mistake, see [Open issues](#16-open-issues).
@@ -384,6 +384,19 @@ integer arithmetic), so every implementation counts the same.
      chain proves.
 4. **Result.** `{lot, credits_milli, to: [{key, milli}]}`, in the order the phones first held the
    lot, or null. `lot` is `<lot key>#<part>`.
+
+**Whose word counts** (`Credit.witnessed(chain, verified, donors)`). A courier's phone signs its
+own `accepted` and `picked_up`, so one person with a public ticket and a few fresh keys can sign
+a whole chain alone: an offer, a run and a "received". A verified chain therefore counts toward
+credit, and toward a vouch, only when two parties the courier doesn't hold signed it:
+
+- the `offered` link, by the device key the co-op knows for the ticket's `issuer_origin`
+  (`donors`, a Map of issuer origin to that donor's `public_x`); and
+- the final `received` or `refused`, by the very key the offer names in `to_key`.
+
+`Credit.record` and `Vouch.record` take `{donors}`. With no donors given, no run counts. A
+reroute names its new receiver by the driver's word alone, so a lot rerouted to another
+receiver's key earns nothing, even when the reroute was honest (see section 16).
 
 **The co-op's statement** (`Credit.record`, `Credit.sign`, `Credit.verify`). The co-op counts a
 courier's credit itself, from chains it verifies, each lot once, over the shift keys it knows
@@ -967,6 +980,14 @@ a deliberate, visible change to the vectors.
     makes two lot keys, and nothing but the door catches that.
     `lotKey` is by UTC day of `due_at`, so a lot whose two tickets fall either side of midnight
     UTC gets two keys.
+
+16. **What credit can't tell apart (2026-12-25).** Section 6.7's witness rule stops a lone
+    courier from crediting itself. It can't stop a courier who works with the donor or the
+    receiver, whose real devices sign for them. An honest reroute earns nothing, because only the
+    driver names the new receiver. A receiver's co-signature on the reroute would fix that; it
+    isn't built.
+17. **Run squatting (2026-12-25).** The relay lets one phone accept any number of runs. Each one
+    lapses after 30 minutes, but nothing limits how many one key holds at once.
 
 ## 17. Test vectors
 
