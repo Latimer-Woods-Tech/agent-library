@@ -857,7 +857,7 @@ class AgentifiedSiteTest {
     const renew = await Kitchen.renew({ slip_id: ticket.slip_id });
     assert.equal(renew.ok, false);
     assert.equal(renew.code, "no_renewals");
-    assert.match(renew.reason, /can't be extended/);
+    assert.match(renew.reason, /end time can't be moved/);
     Intake.now = () => NOW;
   }
 
@@ -1073,7 +1073,7 @@ test("checking a ticket at the door verifies without keeping it and names a forg
 test("after its safe-until time a ticket is past_safe_time and an expected lot drops out", AgentifiedSiteTest.testSafeTimeEnds);
 test("the site refuses a verified ticket with too little safe time left", AgentifiedSiteTest.testTooCloseToSafeTime);
 test("the site refuses one lot more than it can store", AgentifiedSiteTest.testIntakeFull);
-test("the kitchen sets each lot's safe time, never renews and never releases raw oysters", AgentifiedSiteTest.testKitchenRules);
+test("the kitchen sets each lot's end time, never renews and never releases raw oysters", AgentifiedSiteTest.testKitchenRules);
 test("get_intake returns no personal fields", AgentifiedSiteTest.testGetIntakeHasNoPersonalFields);
 test("the kitchen is asked only behind a consent card, and a decline sends nothing", AgentifiedSiteTest.testPartnersNeedConsent);
 test("DIALOGS is empty because no action is irreversible", AgentifiedSiteTest.testDialogWordsAreFilledIn);

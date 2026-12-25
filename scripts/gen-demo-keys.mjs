@@ -140,7 +140,7 @@ async function generate(shelf, origin, options) {
     // work out pickup_by from the signed issued_at.
     ...(terms.lease_minutes ? { lease_minutes: terms.lease_minutes } : {}),
     signed_through: last,
-    note: "Demo slips: signed ahead of time from a gitignored key. See docs/SLIPS.md.",
+    note: "Demo slips: signed ahead of time from a gitignored key. See https://github.com/Latimer-Woods-Tech/agent-library/blob/HEAD/docs/SLIPS.md.",
   };
   await writeFile(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`${shelf}: ${count} signatures over ${options.days} days (${options.from}..${last}), key ${id}, issuer ${origin}`);

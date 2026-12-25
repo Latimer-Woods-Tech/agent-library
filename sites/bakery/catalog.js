@@ -1,14 +1,14 @@
 // The second rescue donor's catalog: a fictional bakery café, written for this demo. It runs
 // the same lending code as the kitchen and the library shelves (library.js); only this file,
 // its page and its agent's words differ. A "loan" is a pickup ticket, and its due time is the
-// lot's safe-until time.
+// lot's end time.
 //
-// Each lot's hold_minutes is how long the food stays safe from the start of the ticket's
+// Each lot's hold_minutes is how long the lot is held from the start of the ticket's
 // 30-minute window. The bakery sets it per lot; nobody, including the bakery's own agent,
 // can stretch it, because no signature exists for a later time.
 //
 // slots_ahead is how many later 30-minute slots the bakery holds a lot for: it keeps the
-// lot hot or chilled until the slot, and the safe time counts from the slot's start (the
+// lot hot or chilled until the slot, and the hold time counts from the slot's start (the
 // demo's rule, not food-safety advice). A lot with part_of is a share of that lot, signed
 // on its own, so a receiver that needs less can claim half and leave half for someone else.
 //
@@ -24,13 +24,13 @@ export const CATALOG = {
     note: "Fictional lots written for this demo.",
   },
   terms: {
-    terms_version: "2026-12-19.2",
-    // A claim is a lease: collect by issued_at + 45 minutes (never after safe-until), or the
+    terms_version: "2026-12-25.1",
+    // A claim is a lease: collect by issued_at + 45 minutes (never after the end time), or the
     // ticket goes back to the bakery and the lot can be claimed again.
     lease_minutes: 45,
     max_renewals: 0,
     renew_within_minutes: 0,
-    no_renewal_reason: "Food safety time can't be extended. A ticket ends at the lot's safe-until time, and no signature exists for a later one.",
+    no_renewal_reason: "A lot's end time can't be moved. A ticket ends at the lot's end time, and no signature exists for a later one.",
     max_loans: 3,
     billing: "None. Surplus is donated; nothing is charged or paid.",
     returns: "Collect the lot by the ticket's pickup-by time (45 minutes after its slot starts), or the ticket goes back to the bakery. Release it early if no driver can go, so the lot can go to someone else.",
@@ -41,7 +41,7 @@ export const CATALOG = {
     // Allergens this bakery handles anywhere, so any lot may carry traces of them.
     handles: ["wheat", "milk", "eggs", "soy", "sesame", "peanuts", "tree_nuts", "celery", "mustard", "pork"],
   },
-  words: { loan: "pickup ticket", loans: "pickup tickets", borrow: "Claim", ended: "the lot's safe-until time has passed" },
+  words: { loan: "pickup ticket", loans: "pickup tickets", borrow: "Claim", ended: "the lot's end time has passed" },
   items: {
     "lentil-soup": {
       title: "Lentil and tomato soup",
