@@ -68,6 +68,10 @@ async function main() {
   try {
     // The kitchen tablet opens a room; the others join from its links.
     const kitchen = await browser.open(`${ORIGIN.kitchen}/`, await browser.context());
+    // The page names no server: the relay's host is a banned word once deployed.
+    await kitchen.until(`/signed records/.test(document.querySelector("#room-line")?.textContent ?? "")`);
+    const roomWords = await kitchen.text("#room-bar");
+    check(!roomWords.includes(new URL(RELAY).host) && /7 days after the room's last record/.test(roomWords), "the room bar says what the server keeps and for how long, without naming its host", roomWords);
     await kitchen.click("Open a new room");
     await kitchen.until(`new URLSearchParams(location.search).get("room")`);
     const room = await kitchen.eval(`new URLSearchParams(location.search).get("room")`);

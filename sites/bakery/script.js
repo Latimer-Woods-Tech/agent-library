@@ -563,7 +563,7 @@ export class App {
       return;
     }
     box.hidden = false;
-    box.textContent = result.ok ? `${result.title} (ends ${result.due_at})\n${JSON.stringify(result.preview, null, 2)}` : result.reason;
+    box.textContent = result.ok ? `${result.title} (ends ${new Date(result.due_at).toISOString().slice(11, 16)} UTC)\n${JSON.stringify(result.preview, null, 2)}` : result.reason;
   }
 
   /**

@@ -771,7 +771,7 @@ export class RelayLink {
   }
 
   static roomLine() {
-    const kept = `The relay at ${new URL(RULES.base).host} keeps the room's signed records (lots, times, request cards and device keys, never names) and deletes them when the room ends after 7 days.`;
+    const kept = "The room's server keeps its signed records (lots, times, request cards and device keys, never names) and deletes them 7 days after the room's last record, or 90 days after it opened.";
     if (RelayLink.status === "shared") {
       return `Room ${RelayLink.room()}: kitchen, shelter and driver phones in this room see the same runs. ${kept}`;
     }

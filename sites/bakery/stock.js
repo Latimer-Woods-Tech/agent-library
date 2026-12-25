@@ -30,6 +30,17 @@ export class Stock {
   static GONE_KEY = "rescue-gone:v1";
 
   /**
+   * Write a time as a person reads it on the page: the hour and minute, in UTC like every
+   * time in a record.
+   *
+   * :param ms: The time.
+   * :return: For example "13:46 UTC".
+   */
+  static clock(ms) {
+    return `${new Date(ms).toISOString().slice(11, 16)} UTC`;
+  }
+
+  /**
    * The supply plan: round_minutes and, per lot, {from, to, chance}. Tests replace it.
    */
   static plan = CATALOG_STOCK ?? null;
@@ -120,10 +131,10 @@ export class Stock {
     }
     const ready = Stock.readyAt(itemId);
     if (ready === null) {
-      return { code: "not_this_round", reason: `${Library.CATALOG.shelf} has no ${item.title} this round. Try again after ${new Date(Stock.round().ends_ms).toISOString()}.` };
+      return { code: "not_this_round", reason: `${Library.CATALOG.shelf} has no ${item.title} this round. Try again after ${Stock.clock(Stock.round().ends_ms)}.` };
     }
     if (Library.now() < ready) {
-      return { code: "not_ready", reason: `${item.title} is expected at about ${new Date(ready).toISOString()}.`, ready_at: new Date(ready).toISOString() };
+      return { code: "not_ready", reason: `${item.title} is expected at about ${Stock.clock(ready)}.`, ready_at: new Date(ready).toISOString() };
     }
     return null;
   }

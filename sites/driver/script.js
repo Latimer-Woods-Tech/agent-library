@@ -178,7 +178,7 @@ export class DriverRun {
       return { ok: false, code: "taken", reason: "Another phone has already accepted this run." };
     }
     if (Date.parse(chain[0].due_at) <= Custody.now()) {
-      return { ok: false, code: "past_safe_until", reason: `This lot ended at ${chain[0].due_at}. Don't take the run.` };
+      return { ok: false, code: "past_safe_until", reason: `This lot ended at ${App.clock(chain[0].due_at)}. Don't take the run.` };
     }
     const data = before.offered_to ? {} : { to: to };
     if (!before.offered_to && !/^https?:\/\/[^/]+$/.test(String(to))) {
@@ -566,7 +566,7 @@ class App {
     globalThis.navigator?.serviceWorker?.register?.("sw.js").catch(() => {});
     globalThis.addEventListener?.("focus", () => (document.title = document.title.replace(/^\(\d+\) /, "")));
     RoomBar.start(() => App.showRuns());
-    App.show({ ok: true });
+    App.show({ ok: true }, false);
     App.showRuns();
     setInterval(async () => {
       const fresh = await DriverRun.refresh();
@@ -593,10 +593,7 @@ class App {
     const runs = await DriverRun.openRuns();
     const told = await RunAlert.tell(runs);
     if (told.length) {
-      const toast = document.getElementById("step-toast");
-      toast.textContent = told[0].text;
-      toast.classList.remove("bad");
-      toast.hidden = false;
+      App.flash(document.getElementById("step-toast"), told[0].text, false);
     }
     RoomBar.draw();
     list.replaceChildren();
@@ -607,7 +604,7 @@ class App {
     }
     for (const run of runs) {
       const li = document.createElement("li");
-      li.textContent = `${run.lot}${run.portions ? `, ${run.portions} portions` : ""}: from ${run.from} to ${run.to}, ends ${run.safe_until}.${run.lapsed ? " The last driver didn't pick it up." : ""}${run.double_offer ? " The donor offered this lot to another site too: the door may say it's already collected." : ""} `;
+      li.textContent = `${run.lot}${run.portions ? `, ${run.portions} portions` : ""}: from ${run.from} to ${run.to}, ends ${App.clock(run.safe_until)}.${run.lapsed ? " The last driver didn't pick it up." : ""}${run.double_offer ? " The donor offered this lot to another site too: the door may say it's already collected." : ""} `;
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = `Take ${run.lot}`;
@@ -623,6 +620,7 @@ class App {
 
   // When End was first pressed on a run this phone holds.
   static endAsked = 0;
+  static flashTimer = 0;
 
   static value(id) {
     return document.getElementById(id)?.value ?? "";
@@ -636,8 +634,10 @@ class App {
    * Show the run and what the last step did.
    *
    * :param result: The last step's answer.
+   * :param toast: Whether to repeat it in the bar at the bottom: yes after a step, not when
+   *     the page first opens, where the status is already on screen.
    */
-  static async show(result) {
+  static async show(result, toast = true) {
     const chain = DriverRun.current();
     const run = chain ? await DriverRun.describe(chain) : null;
     const status = document.getElementById("run-status");
@@ -660,17 +660,43 @@ class App {
         const by = Date.parse(run.last_at) + DriverRun.LAPSE_MINUTES * 60000;
         due = !Number.isFinite(by) ? "" : by > Date.now() ? ` Pick up by ${new Date(by).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, or the run opens to other drivers.` : " The pickup time has passed: another driver may take this run.";
       }
-      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Ends ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}${due}${sent}`;
+      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Ends ${App.clock(run.safe_until)}. Step: ${steps[run.state] ?? run.state}${why}.${left}${due}${sent}`;
     }
     document.getElementById("record").value = chain ? JSON.stringify(chain) : "";
     // The status sits at the top; the buttons are far below it on a phone. Screen readers
     // hear the status, so the bar at the bottom repeats it for the eye only.
-    const toast = document.getElementById("step-toast");
-    if (toast) {
-      toast.textContent = status.textContent;
-      toast.classList.toggle("bad", !result.ok);
-      toast.hidden = false;
+    const bar = document.getElementById("step-toast");
+    if (bar && toast) {
+      App.flash(bar, status.textContent, !result.ok);
     }
+  }
+
+  /**
+   * Show a line in the bar at the bottom for a few seconds. A tap hides it sooner, so it never
+   * sits over the page.
+   *
+   * :param bar: The bar.
+   * :param text: The line.
+   * :param bad: Whether it says a step failed.
+   */
+  static flash(bar, text, bad) {
+    bar.textContent = text;
+    bar.classList.toggle("bad", bad);
+    bar.hidden = false;
+    bar.onclick = () => (bar.hidden = true);
+    clearTimeout(App.flashTimer);
+    App.flashTimer = setTimeout(() => (bar.hidden = true), 8000);
+  }
+
+  /**
+   * Write a record's time as a person reads it: the hour and minute, in UTC like the record.
+   *
+   * :param iso: The time as the record writes it.
+   * :return: For example "13:46 UTC", or the text as given when it isn't a time.
+   */
+  static clock(iso) {
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? `${new Date(ms).toISOString().slice(11, 16)} UTC` : String(iso);
   }
 }
 
