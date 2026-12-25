@@ -310,7 +310,7 @@ function renderParty(force = false) {
       el("button", { type: "button", class: "quiet", onclick: () => showExchange(x.id) }, "Chain")))));
   } else if (p.role === "forger") {
     parts.push(el("p", { class: "note small" }, "The forger has only its own keys, and reads what the room shows anyone. Each act is tried against the real checks."));
-    parts.push(el("ul", { class: "items" }, Object.entries(FORGER_ACTS).map(([act, title]) => el("li", {}, el("span", {}, title), el("button", { type: "button", onclick: () => forge([act]) }, "Try")))));
+    parts.push(el("ul", { class: "items" }, Object.entries(FORGER_ACTS).map(([act, title]) => el("li", {}, el("span", {}, plain(title)), el("button", { type: "button", onclick: () => forge([act]) }, "Try")))));
     parts.push(el("button", { type: "button", class: "quiet", onclick: () => sybil() }, "Two keys, one person (open issue)"));
   } else if (p.role === "relay") {
     const rooms = city.rooms.slice(-6).reverse();
@@ -395,7 +395,7 @@ async function sybil() {
 }
 
 function renderForgeries() {
-  $("forgeries").replaceChildren(...ui.city.forgeries.slice(-12).reverse().map((f) => el("li", { class: f.refused ? "" : "bad" }, `${clockText(f.t)} ${f.title}: `, f.checks.map((c) => [el("span", { class: "small" }, ` ${c.check} `), badge(c.verdict)]))));
+  $("forgeries").replaceChildren(...ui.city.forgeries.slice(-12).reverse().map((f) => el("li", { class: f.refused ? "" : "bad" }, `${clockText(f.t)} ${plain(f.title)}: `, f.checks.map((c) => [el("span", { class: "small" }, ` ${c.check} `), badge(c.verdict)]))));
 }
 
 async function trouble(what, button) {
@@ -471,7 +471,8 @@ function matches(e) {
 const plain = (text) => String(text)
   .replace(/\bsafe-until passed\b/gi, "lot ended")
   .replace(/\bpast safe-until\b/gi, "past the lot's end time")
-  .replace(/\bsafe[ -]until\b/gi, "ends");
+  .replace(/\bsafe until\b/gi, "ends")
+  .replace(/\bsafe-until\b/gi, "end time");
 
 function ledgerRow(e) {
   const city = ui.city;
@@ -588,6 +589,26 @@ async function loop() {
   }
 }
 
+/**
+ * Runs the city's quiet first hour at once, up to its first step a visitor can read (kitchens
+ * open their first offers around noon). A first visit then sees the feed filled at once instead
+ * of an empty list for a minute or more. Every step still happens and is checked; only the
+ * waiting is skipped, and the clock shows the city's real time.
+ *
+ * :return: A promise of the number of city minutes run.
+ */
+async function preroll() {
+  const readable = (e) => e.kind === "run" && e.ok && STEPS[e.event];
+  let minutes = 0;
+  // A city with nothing to say in three hours is left to the clock.
+  while (!ui.city.ledger.some(readable) && minutes < 180) {
+    await serial(() => ui.city.advance(MIN, 400));
+    minutes += 1;
+  }
+  render();
+  return minutes;
+}
+
 function setPlaying(on) {
   ui.playing = on;
   $("play").textContent = on ? "Pause" : "Play";
@@ -698,10 +719,11 @@ export const App = {
 };
 
 const fromUrl = Number.parseInt(new URLSearchParams(location.search).get("seed") ?? "", 10);
-App.ready = start(Number.isFinite(fromUrl) ? fromUrl : 2026).then(() => {
+App.ready = start(Number.isFinite(fromUrl) ? fromUrl : 2026).then(async () => {
   // A first visit starts the clock, so something is moving on the first screen. A link
   // with a seed (someone's saved city) and a reduced-motion setting both wait for Play.
   if (!Number.isFinite(fromUrl) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    await preroll();
     setPlaying(true);
     say($("status"), `Quillbrook from seed ${ui.city.seed} is running. Pause stops the clock.`);
   }

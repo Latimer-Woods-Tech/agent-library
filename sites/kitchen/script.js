@@ -276,7 +276,10 @@ export class App {
     App.set("shelf-notice", catalog.reference_notice);
     App.set("terms-period", `Set per lot: a ticket ends at the lot's time after the start of the ${terms.slip_window_minutes}-minute slot it is claimed in. Each lot below says how long.`);
     App.set("terms-limit", `${terms.max_loans} at a time`);
-    App.set("terms-renew", terms.no_renewal_reason);
+    // The signed terms keep their old wording (changing it would change every signed ticket), so
+    // the page shows the same rule in its own words: a lot has an end time, the demo's own rule,
+    // and the page never calls food safe.
+    App.set("terms-renew", "A ticket can't be extended. It ends at the lot's end time, and no signature exists for a later one.");
     App.set("terms-bearer", terms.bearer);
     App.set("terms-billing", terms.billing);
     App.set("terms-privacy", terms.privacy);

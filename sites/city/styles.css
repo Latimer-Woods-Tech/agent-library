@@ -238,28 +238,29 @@ details.engineers { margin-block:16px; }
 details.engineers > summary { cursor:pointer; padding:12px 16px; background:var(--card); border:1px solid var(--border); border-radius:10px; }
 details.engineers > summary h2 { display:inline; font-size:1.05rem; margin:0; }
 
-/* The first screen: what this is on the left, the city desk's agents on the right. */
-.hero { max-width:1400px; margin:0 auto; padding-inline:16px; display:grid; grid-template-columns:minmax(0,1fr); gap:0 24px; align-items:start; }
-.hero .top { padding-inline:0; max-width:none; }
-.hero .assistant { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; margin-block:16px; min-width:0; }
-.hero .assistant > p { margin:0 0 8px; }
-.hero .assistant [role="status"] { margin-top:8px; }
+/* The first screen: the city itself. The map moving, with the clock, what's happening and the
+   empty dispatcher's box beside it (below it on a phone). The recorded run and the live desk
+   come after, side by side when there is room. */
+.stage { display:grid; grid-template-columns:minmax(0,1fr); gap:0 16px; align-items:start; }
+@media (min-width:960px) { .stage { grid-template-columns:minmax(0,3fr) minmax(0,2fr); } }
+.stage-side { min-width:0; }
+.stage .map-card h2 { margin:0 0 6px; }
+.stage-side > section:first-child { margin-top:16px; }
+.stage-side .controls .row { flex-wrap:wrap; }
+.dispatcher { background:transparent !important; border:2px dashed var(--border) !important; }
+.dispatcher h2 { margin:0; font-size:1rem; }
+.dispatcher .empty { margin:2px 0 4px; font-size:1.3rem; font-weight:600; color:var(--muted); }
+.dispatcher .small { margin:0; }
+.how-card .how { margin-bottom:0; }
+.assistant-cols { display:grid; grid-template-columns:minmax(0,1fr); gap:0 16px; align-items:start; }
 @media (min-width:1100px) {
-  .hero { grid-template-columns:minmax(0,5fr) minmax(0,6fr); }
-  .hero .how { grid-template-columns:1fr 1fr; }
-  .hero .how li { font-size:.92rem; }
+  .assistant-cols { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   #agent-app.ns-composed-app [data-ns-slot="chat"] { height:440px; }
 }
-.hero-side { min-width:0; }
-/* On one column, the agents come straight after the intro and the feed follows them. */
-@media (max-width:1099px) {
-  .hero-side { display:contents; }
-  .hero #story { order:2; }
-}
-.hero #story { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; margin-block:16px; }
-.hero .assistant-panels { grid-template-columns:minmax(0,1fr); }
+#assistant > p, .assistant-live > p { margin:0 0 8px; }
+#assistant .assistant-panels { grid-template-columns:minmax(0,1fr); }
 
-/* Links across the demo's sites, so a visitor can walk kitchen, courier, shelter and the city. */
+/* Links across the demo's sites, so a visitor can walk kitchen, driver, shelter and the city. */
 .sites { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 16px; padding:6px 16px; border-bottom:1px solid var(--border); font-size:14px; }
 .sites a { color:var(--primary); text-decoration:none; padding:4px 0; }
 .sites a[aria-current="page"] { font-weight:700; text-decoration:underline; }
@@ -277,7 +278,7 @@ details.engineers > summary h2 { display:inline; font-size:1.05rem; margin:0; }
 .replay-steps li dd { margin:0; }
 .replay-steps li .answer { font-weight:600; color:var(--primary); }
 .replay-steps li.reply details { margin-top:4px; font-size:.9rem; }
-.replay-steps li.reply summary { cursor:pointer; color:var(--primary); }
+.replay-steps li.reply summary { cursor:pointer; color:var(--primary); padding-block:.2rem; }
 .replay-steps li.caption { font-style:italic; }
 
 /* The chat panel, dressed from the page's side (the runtime stays as published). The agent cards

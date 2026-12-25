@@ -26,6 +26,8 @@ export function dress() {
 if (typeof document !== "undefined" && typeof MutationObserver !== "undefined" && document.body) {
   // Keep watching: the runtime can draw the panel again (a new key, a reset), and the new box
   // needs its name too.
-  new MutationObserver(() => dress()).observe(document.body, { childList: true, subtree: true });
+  // Only the panel is watched: a page whose map or ledger changes many times a second (the
+  // city) doesn't pay for this on every change.
+  new MutationObserver(() => dress()).observe(document.getElementById("agent-app") ?? document.body, { childList: true, subtree: true });
   dress();
 }

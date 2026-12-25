@@ -148,7 +148,7 @@ async function main() {
       const drivers = await actions.list_parties.execute({ sector: "drivers" });
       // Offers reach drivers stamped in the donor's district first: prefer one of those.
       const idle = drivers.parties.filter((d) => !d.run);
-      const free = idle.find((d) => d.stamped_in === donors.parties[0].district) ?? idle[0];
+      let free = idle.find((d) => d.stamped_in === donors.parties[0].district) ?? idle[0];
       const runId = released.run?.id;
       // The new run reaches the relay over the network: move the clock a few seconds at a time
       // and take it as soon as the room holds it and it's this driver's district's turn (in five
@@ -157,7 +157,16 @@ async function main() {
       let taken = null;
       for (let i = 0; runId && free && i < 60; i += 1) {
         taken = await actions.take_run.execute({ driver: free.id, run: runId });
-        if (taken.code !== "no_chain" && taken.code !== "not_your_turn") break;
+        // While the clock moves, the city's own drivers take runs too: one picked idle may be
+        // busy by now, so pick another idle phone and go on.
+        if (taken.code === "busy") {
+          const now = await actions.list_parties.execute({ sector: "drivers" });
+          free = now.parties.find((d) => !d.run && d.stamped_in === donors.parties[0].district) ?? now.parties.find((d) => !d.run) ?? free;
+          continue;
+        }
+        // The city's network loses and delays messages on purpose: a relay that didn't answer
+        // this time is asked again after a few more seconds.
+        if (taken.code !== "no_chain" && taken.code !== "not_your_turn" && taken.code !== "no_answer") break;
         await App.serial(() => App.city.advance(10000));
       }
       const record = runId ? await actions.get_record.execute({ id: runId }) : null;
@@ -203,6 +212,28 @@ async function main() {
     await shot(page, "city-phone", 400);
     const overflow = await page.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
     check(overflow <= 0, "at 400px wide nothing scrolls sideways", overflow);
+    // A first visit, with no seed: the clock starts by itself and the feed has a readable step
+    // within about 3 seconds of the page being ready (the quiet first hour is run at once).
+    const first = await browser.open(`${ORIGIN}/`, await browser.context());
+    const send = (method, params = {}) => first.browser.send(method, params, first.sessionId);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await first.until(`document.body.dataset.ready === "true"`, 30000);
+    const readyAt = Date.now();
+    await first.until(`document.querySelector("#feed li:not(.note)")`, 3500).catch(() => {});
+    const feedMs = Date.now() - readyAt;
+    check(feedMs <= 3500, "a first visit's feed shows a step within about 3 seconds", feedMs);
+    check(await first.eval(`document.querySelector("#play").getAttribute("aria-pressed") === "true"`), "a first visit's clock is running");
+    const box = await first.eval(`(() => { const top = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top + scrollY);
+      return { map: top("#map"), feed: top("#feed"), dispatcher: top(".dispatcher"), assistant: top("#assistant"), dispatched: document.querySelector(".dispatcher .empty")?.textContent }; })()`);
+    check(box.map < 900 && box.feed < 900, "at 1280x900 the map and the feed are on the first screen", box);
+    check(box.dispatcher < box.assistant && /empty/i.test(box.dispatched ?? ""), "the dispatcher's box is there, and empty", box);
+    check(await first.eval(`document.querySelector("details.key-settings")?.open === false`), "the key settings start closed");
+    await first.until(`document.querySelector("#ns-input")`, 15000).catch(() => {});
+    check(await first.eval(`document.querySelector("#ns-input")?.getAttribute("aria-label")?.length > 0`), "the message box has a name a screen reader says");
+    await first.until(`document.querySelectorAll("#replay-steps li").length >= 11`, 20000).catch(() => {});
+    await phoneChecks(first, check, "city", { taps: true });
+    await phoneChecks(page, check, "city after a run");
+
     check(browser.errors.length === 0, "the page threw no uncaught error", browser.errors);
   } catch (error) {
     check(false, "the run finished", String(error.stack || error));
