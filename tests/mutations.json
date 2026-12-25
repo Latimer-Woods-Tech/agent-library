@@ -7,7 +7,8 @@
     "relay": "node --test relay/tests/relay.test.mjs",
     "city": "node --test sites/city/tests/city.test.mjs",
     "trust": "node --test sites/city/tests/trust.test.mjs",
-    "replay": "node --test sites/city/tests/replay.test.mjs"
+    "replay": "node --test sites/city/tests/replay.test.mjs",
+    "schema": "node --test tests/schema.test.mjs"
   },
   "mutations": [
     {
@@ -275,6 +276,24 @@
       "replace": "There is currently one open run on the road, on time:",
       "tests": [
         "replay"
+      ]
+    },
+    {
+      "name": "the neighbours' post id uses a schema keyword the runtime refuses",
+      "file": "sites/neighbors/site-actions.js",
+      "find": "const ID = { type: \"string\", minLength: 64, maxLength: 64,",
+      "replace": "const ID = { type: \"string\", pattern: \"^[0-9a-f]{64}$\", minLength: 64, maxLength: 64,",
+      "tests": [
+        "schema"
+      ]
+    },
+    {
+      "name": "a neighbours' step takes any 64-character id",
+      "file": "sites/neighbors/site-actions.js",
+      "find": "if (!POST_ID.test(id)) {",
+      "replace": "if (false) {",
+      "tests": [
+        "schema"
       ]
     }
   ]

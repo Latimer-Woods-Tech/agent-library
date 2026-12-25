@@ -23,7 +23,10 @@ function stepValues(name) {
   return [...values];
 }
 
-const ID = { type: "string", pattern: "^[0-9a-f]{64}$", description: "The post's id from website_get_board, copied exactly." };
+// The runtime's schema check knows no "pattern" (it refuses the whole action set, so the
+// assistant never starts), so the schema fixes the length and the handler checks the hex.
+const ID = { type: "string", minLength: 64, maxLength: 64, description: "The post's id from website_get_board, copied exactly." };
+const POST_ID = /^[0-9a-f]{64}$/;
 
 /**
  * Describes the board's operations as actions the agents can call.
@@ -121,6 +124,9 @@ class SiteActions {
 
   static async step(args) {
     const { id, event, ...data } = args;
+    if (!POST_ID.test(id)) {
+      return { ok: false, code: "bad_field", reason: "id must be a post's 64-character id from website_get_board, copied exactly." };
+    }
     const done = await App.page.act(id, event, data);
     App.refresh?.();
     return done;
