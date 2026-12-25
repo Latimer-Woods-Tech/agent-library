@@ -66,7 +66,7 @@ const RULES = {
   max_credits: 10000,
   share_scale: 1000,
   // Events a run may still end on: once the ticket's due_at passes, a run not ended this way has
-  // lapsed. Its food is past safe, and a pickup the door refused has nothing true left to sign.
+  // lapsed. Its lot is past its end time, and a pickup the door refused has nothing true left to sign.
   ended: ["received", "refused", "withdrawn", "lost", "problem"],
   // How far a link's time may run ahead of the checker's clock.
   max_skew_ms: 5 * 60000,
@@ -570,7 +570,7 @@ export class Custody {
   }
 
   /**
-   * The name a door records a collected lot under: the lot and the day its food is safe until,
+   * The name a door records a collected lot under: the lot and the day it ends,
    * so tonight's lot is collected once whichever ticket or window it was offered on.
    *
    * :param ticket: The ticket (link 0).
