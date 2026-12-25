@@ -41,6 +41,9 @@ const RULES = {
   max_lot_offers: 2,
   // Chains whose verdict the relay remembers (see describe), across rooms.
   max_described: 4096,
+  // How far ahead of the relay's clock an acceptance may be stamped when that stamp opens a
+  // wave of the offer (offered.data.waves, minutes) that the relay's clock hasn't reached.
+  wave_ahead_ms: 30000,
   max_cards: 50,
   max_marks: 500,
   // How far a signed card or mark's time may be from the relay's clock.
@@ -527,6 +530,36 @@ export class Relay {
   }
 
   /**
+   * An offer in waves opens to nearer districts first, and the door reads the acceptance's own
+   * time (Witness.turnCheck). A phone's clock may run 5 minutes fast (Custody's max_skew), so a
+   * driver could stamp an acceptance 5 minutes ahead and be in a wave not yet open. The relay
+   * is the first to see the acceptance, so it refuses one whose stamp is in a wave its own clock
+   * (plus wave_ahead_ms) hasn't reached. A phone whose clock is fast but not across a wave
+   * opening is taken as before; one that is can send it again once the wave opens.
+   *
+   * :param chain: The chain sent.
+   * :param from: The first link that is new.
+   * :return: A failure, or null.
+   */
+  earlyTurn(chain, from) {
+    const offered = chain[1]?.event === "offered" ? chain[1] : null;
+    const waves = offered?.data?.waves;
+    if (!Array.isArray(waves) || !waves.every((w) => Number.isFinite(w))) {
+      return null;
+    }
+    const offeredMs = Date.parse(offered.at);
+    const seen = this.now() + RULES.wave_ahead_ms;
+    for (let i = Math.max(2, from); i < chain.length; i += 1) {
+      const at = Date.parse(chain[i].at);
+      const opens = waves.map((w) => offeredMs + w * 60000).filter((open) => open <= at && open > seen).sort((a, b) => a - b).at(-1);
+      if (chain[i].event === "accepted" && opens !== undefined) {
+        return { status: 425, body: { ok: false, code: "too_early", reason: `This acceptance is stamped ${new Date(at).toISOString()}, in a wave of the offer that opens at ${new Date(opens).toISOString()}, and it isn't that time yet. Check this phone's clock.`, opens_at: new Date(opens).toISOString() } };
+      }
+    }
+    return null;
+  }
+
+  /**
    * Where a run's acceptance lapsed: the index of its last "accepted" link (a run given back is
    * accepted again with a new one) when that was more than lapse_minutes ago and the run was
    * never picked up or ended, else -1.
@@ -593,6 +626,10 @@ export class Relay {
         return fail(409, "conflict", "This run moved on without this phone: here is the record that holds.", { chain: held });
       }
       keep = prefix.length;
+    }
+    const early = this.earlyTurn(chain, Math.max(1, keep));
+    if (early) {
+      return early;
     }
     for (let i = Math.max(1, keep); i < chain.length; i += 1) {
       const link = chain[i];

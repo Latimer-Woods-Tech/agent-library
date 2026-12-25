@@ -655,3 +655,42 @@ test("a read checks only the runs that moved since the relay last looked", async
     Custody.verify = verify;
   }
 });
+
+test("an acceptance stamped ahead into a wave not yet open is refused until it opens; a fast clock otherwise is fine", async () => {
+  const { call } = await fresh();
+  const claimed = await Kitchen.checkout({ item_id: "roast-veg" });
+  const donor = await Custody.newDeviceKey();
+  const chain = await Custody.append([claimed.slip], "offered", { to: SHELTER, portions: 40, waves: [0, 4, 8] }, donor);
+  const id = await Custody.hash(claimed.slip);
+  assert.equal((await call("PUT", `/chains/${id}`, { chain })).status, 201);
+  const offeredMs = Date.parse(chain[1].at);
+  const acceptAt = async (realMs, stampMs) => {
+    clock = stampMs;
+    const signed = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+    clock = realMs;
+    return call("PUT", `/chains/${id}`, { chain: signed });
+  };
+  // A far driver at real minute 3 stamps minute 8, when the offer opens to everyone.
+  const early = await acceptAt(offeredMs + 3 * 60000, offeredMs + 8 * 60000);
+  assert.equal(early.status, 425);
+  assert.equal(early.body.code, "too_early");
+  assert.equal(early.body.opens_at, new Date(offeredMs + 8 * 60000).toISOString());
+  // Stamped 2 minutes fast, but in the wave that is open: taken.
+  const fast = await acceptAt(offeredMs + 1 * 60000, offeredMs + 3 * 60000);
+  assert.equal(fast.status, 200, JSON.stringify(fast.body));
+});
+
+test("an acceptance stamped just inside the next wave is taken within wave_ahead_ms of it", async () => {
+  const { call } = await fresh();
+  const claimed = await Kitchen.checkout({ item_id: "roast-veg" });
+  const chain = await Custody.append([claimed.slip], "offered", { to: SHELTER, waves: [0, 4, 8] }, await Custody.newDeviceKey());
+  const id = await Custody.hash(claimed.slip);
+  await call("PUT", `/chains/${id}`, { chain });
+  const opens = Date.parse(chain[1].at) + 8 * 60000;
+  clock = opens;
+  const signed = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+  clock = opens - Relay.RULES.wave_ahead_ms - 1000;
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: signed })).body.code, "too_early");
+  clock = opens - Relay.RULES.wave_ahead_ms + 1000;
+  assert.equal((await call("PUT", `/chains/${id}`, { chain: signed })).status, 200);
+});

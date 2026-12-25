@@ -825,6 +825,7 @@ own codes:
 | 405 | `bad_method` |
 | 409 | `conflict` (the held chain is returned), `closed`, `wrong_epoch`, `stale`, `replayed` |
 | 413 | `too_big` (a body over 64 KB, counted in UTF-8 bytes, not characters) |
+| 425 | `too_early` (an acceptance stamped in a wave of the offer that the relay's clock hasn't reached; `opens_at` says when) |
 | 429 | `room_full` (among others, a room's 201st run), `full`, `busy`, `relay_busy`, `recovery_locked` |
 
 `recover` and `seats` requests are refused `bad_signature` if the body changed after signing,
@@ -849,6 +850,11 @@ relay CPU before and 32 ms after; a relay that just started still checks each ru
 - **Self-asserted time.** `at` is the signer's clock. The forward bound is the checker's clock
   + 5 min. There is no backward bound beyond the previous link. Windows measured between two
   links that the same party signs (problem within 24 h) can be gamed by backdating.
+  An offer in waves (`offered.data.waves`) is checked at the door against the acceptance's own
+  `at`, so a driver could stamp it up to 5 minutes ahead and land in a wave not yet open; no
+  later link bounds it, since the driver signs those too. The relay, which sees the acceptance
+  first, refuses one stamped in a wave its clock (plus 30 s) hasn't reached, with `too_early`
+  (section 13.5). A phone that never reaches the relay is still checked by its own stamp.
 - **Self-asserted readings.** `source: "sensor"` is a claim by the driver's key. The temperature
   rule is a demo rule: it is not a statement that food is fit to eat, and must never be shown
   as one.

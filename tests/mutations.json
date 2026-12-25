@@ -425,6 +425,33 @@
       "tests": [
         "relay"
       ]
+    },
+    {
+      "name": "the relay takes an acceptance stamped ahead into a wave not yet open",
+      "file": "relay/relay.js",
+      "find": "if (chain[i].event === \"accepted\" && opens !== undefined) {",
+      "replace": "if (false) {",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "the relay lets an acceptance run a whole clock skew ahead into the next wave",
+      "file": "relay/relay.js",
+      "find": "const seen = this.now() + RULES.wave_ahead_ms;",
+      "replace": "const seen = this.now() + 5 * 60000;",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "the relay refuses a fast clock in the wave that is open",
+      "file": "relay/relay.js",
+      "find": ".filter((open) => open <= at && open > seen)",
+      "replace": ".filter((open) => open > seen)",
+      "tests": [
+        "relay"
+      ]
     }
   ]
 }
