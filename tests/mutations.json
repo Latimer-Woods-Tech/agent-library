@@ -21,7 +21,7 @@
     {
       "name": "a link needn't follow the one before",
       "file": "sites/kitchen/custody.js",
-      "find": "if (link.prev !== (await Custody.hash(chain[i - 1]))) {",
+      "find": "if (link.prev !== prevHash) {",
       "replace": "if (false) {",
       "tests": [
         "vectors"
@@ -30,7 +30,7 @@
     {
       "name": "a link's signature isn't checked",
       "file": "sites/kitchen/custody.js",
-      "find": "if (!(await Custody.signatureOk(link))) {\n        return fail(\"bad_signature\"",
+      "find": "if (prevHash === null || !(await Custody.signatureOk(link, prevHash))) {\n        return fail(\"bad_signature\"",
       "replace": "if (false) {\n        return fail(\"bad_signature\"",
       "tests": [
         "vectors"
