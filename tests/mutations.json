@@ -9,7 +9,8 @@
     "trust": "node --test sites/city/tests/trust.test.mjs",
     "replay": "node --test sites/city/tests/replay.test.mjs",
     "shelter": "node --test sites/shelter/tests/agentified.test.mjs",
-    "kitchen": "node --test sites/kitchen/tests/agentified.test.mjs"
+    "kitchen": "node --test sites/kitchen/tests/agentified.test.mjs",
+    "headers": "node --test tests/deploy-headers.test.mjs"
   },
   "mutations": [
     {
@@ -331,6 +332,60 @@
       "replace": "reference: { issuer_origin: issuer_origin, slip_id: slip_id },\n      slip: result.slip,",
       "tests": [
         "kitchen"
+      ]
+    },
+    {
+      "name": "every page may be framed by any site",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "`frame-ancestors ${policy.ancestors ? list(policy.ancestors) : \"'none'\"}`",
+      "replace": "`frame-ancestors ${policy.ancestors ? list(policy.ancestors) : \"*\"}`",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "the build lets an inline script through its own policy",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "if (!src) {",
+      "replace": "if (false) {",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "the bridge keeps the site's no-framing policy on top of its own",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "/bridge/*\\n  ! Content-Security-Policy\\n",
+      "replace": "/bridge/*\\n",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "a kitchen's ticket shards are served without CORS",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "if (site.slips) {",
+      "replace": "if (false) {",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "a partner network the runtime calls may be missing from connect-src",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "need(originOf(peer), \"agent-manifest.json allowed_peers\", true);",
+      "replace": "void peer;",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "a model company the runtime calls may be missing from connect-src",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "need(origin, \"the chat runtime\", false);",
+      "replace": "void origin;",
+      "tests": [
+        "headers"
       ]
     }
   ]

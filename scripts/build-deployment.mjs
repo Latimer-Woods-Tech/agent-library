@@ -12,37 +12,44 @@
 // For each site it copies the folder, swaps every placeholder origin (https://*.agentlibrary.example)
 // for the real host, re-signs the shelves' slips for the real issuer origin (the signature
 // covers the origin, so the placeholder slips would not verify), rebuilds the network files
-// and writes a _headers file with the CORS and sandbox rules. The chat panel's words are swapped in
+// and writes a _headers file with the CORS, Content-Security-Policy and sandbox rules
+// (deploy-headers.mjs). Each site lists the sites it `calls`; the build fails if a page or the
+// site's code would call or load anything its policy blocks. The chat panel's words are swapped in
 // the published runtime copy (see WORDING). Each output folder is named by its
 // host: publish its contents at the root of https://<host>/, including .well-known/.
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { headersFile, originOf, policyProblems, runtimeOrigins } from "./deploy-headers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
 const sites = [
   // The landing page: plain HTML, no agent.
-  { id: "home", network: null, placeholder: "https://home.agentlibrary.example", rewrite: ["index.html"] },
-  { id: "desk", network: "library_desk", placeholder: "https://desk.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "library_desk.hocon", "links.json", "desk_logic.js"] },
-  { id: "mimir", network: "shelf_mimir", placeholder: "https://mimir.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_mimir.hocon", "bridge/borrow-window.js"] },
-  { id: "reference", network: "shelf_reference", placeholder: "https://reference.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_reference.hocon", "bridge/borrow-window.js"] },
-  { id: "kitchen", network: "kitchen_rescue", placeholder: "https://kitchen.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "kitchen_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"] },
-  { id: "bakery", network: "bakery_rescue", placeholder: "https://bakery.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "bakery_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"] },
-  { id: "shelter", network: "shelter_intake", placeholder: "https://shelter.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelter_intake.hocon", "links.json", "intake-config.js", "relay-link.js", "room-bar.js"] },
-  { id: "pantry", network: "pantry_intake", placeholder: "https://pantry.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "pantry_intake.hocon", "links.json", "intake-config.js", "relay-link.js", "room-bar.js"] },
+  { id: "home", network: null, placeholder: "https://home.agentlibrary.example", rewrite: ["index.html"], calls: [] },
+  { id: "desk", network: "library_desk", placeholder: "https://desk.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "library_desk.hocon", "links.json", "desk_logic.js"], calls: ["mimir", "reference"] },
+  { id: "mimir", network: "shelf_mimir", placeholder: "https://mimir.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_mimir.hocon", "bridge/borrow-window.js"], calls: [] },
+  { id: "reference", network: "shelf_reference", placeholder: "https://reference.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_reference.hocon", "bridge/borrow-window.js"], calls: [] },
+  { id: "kitchen", network: "kitchen_rescue", placeholder: "https://kitchen.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "kitchen_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"], calls: ["relay"], slips: true },
+  { id: "bakery", network: "bakery_rescue", placeholder: "https://bakery.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "bakery_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"], calls: ["relay"], slips: true },
+  { id: "shelter", network: "shelter_intake", placeholder: "https://shelter.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelter_intake.hocon", "links.json", "intake-config.js", "relay-link.js", "room-bar.js"], calls: ["kitchen", "bakery", "relay"] },
+  { id: "pantry", network: "pantry_intake", placeholder: "https://pantry.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "pantry_intake.hocon", "links.json", "intake-config.js", "relay-link.js", "room-bar.js"], calls: ["kitchen", "bakery", "relay"] },
   // The driver's phone page: plain HTML and the custody record, no agent.
-  { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html", "relay-link.js", "room-bar.js"] },
+  { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html", "relay-link.js", "room-bar.js"], calls: ["relay"] },
   // The neighbours' board: posts and steps on the exchange protocol, with its assistant.
-  { id: "neighbors", network: "neighbors_board", placeholder: "https://neighbors.agentlibrary.example", rewrite: ["relay-link.js"] },
+  { id: "neighbors", network: "neighbors_board", placeholder: "https://neighbors.agentlibrary.example", rewrite: ["relay-link.js"], calls: ["relay"] },
   // The city: a fictional city running the protocol in one page, with its own relay inside it,
   // and its city desk (one agent per sector). It calls no other host, so nothing in it is
   // rewritten.
-  { id: "city", network: "city_desk", placeholder: "https://city.agentlibrary.example", rewrite: ["index.html"] },
+  { id: "city", network: "city_desk", placeholder: "https://city.agentlibrary.example", rewrite: ["index.html"], calls: [] },
   // The relay (relay/): not a static site. Only its host is swapped into the pages; the build
   // writes relay-issuers.json, the kitchens whose tickets it carries, for its deploy.
   { id: "relay", network: null, placeholder: "https://relay.agentlibrary.example", rewrite: [], hostOnly: true },
 ];
+
+// `calls`: the sites a site's pages fetch (its Content-Security-Policy connect-src). A called site
+// with a network is also framed (frame-src): the caller loads its bridge page to run its network.
+// `slips`: the site publishes tickets other sites fetch by reference, so its slips/ gets CORS.
 
 // The sites that sign tickets with their own key; gen-demo-keys re-signs them for the real origin.
 const SIGNERS = ["mimir", "reference", "kitchen", "bakery"];
@@ -126,26 +133,6 @@ function parseArgs(argv) {
 }
 
 /**
- * The _headers rules for one site: CORS on the public agent files, a locked-down sandbox worker.
- *
- * :param network: The network name.
- * :return: The _headers file contents.
- */
-function deploymentHeaders(network) {
-  const publicFiles = [
-    "/agent-manifest.json",
-    `/${network}.network.json`,
-    "/links.json",
-    "/agent-mcp.json",
-    "/.well-known/nsdeploy.json",
-    "/.well-known/nsdeploy-agent.json",
-  ];
-  return publicFiles.map((file) => `${file}\n  Access-Control-Allow-Origin: *\n`).join("") +
-    "/runtime/sandbox-worker.js\n" +
-    "  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'\n";
-}
-
-/**
  * Copies one site into the output folder and swaps the placeholder origins.
  *
  * :param output: The output folder.
@@ -170,8 +157,8 @@ async function copySite(output, site, hosts, scheme) {
 }
 
 /**
- * Rebuilds one copied site's network files, then drops the HOCON source and adds _headers. A site
- * with no network (the landing page) stays as copied.
+ * Rebuilds one copied site's network files and drops the HOCON source. A site with no network
+ * (the landing page, the driver's page) has none to build.
  *
  * :param output: The output folder.
  * :param site: The site entry.
@@ -186,7 +173,35 @@ async function finishSite(output, site, skill) {
   const builder = path.join(skill, "scripts", "build_network.mjs");
   execFileSync(process.execPath, [builder, hocon, "--manifest", path.join(target, "agent-manifest.json")], { stdio: "inherit" });
   await rm(hocon);
-  await writeFile(path.join(target, "_headers"), deploymentHeaders(site.network));
+}
+
+/**
+ * Work out one site's policy from what it calls, check its copied pages and code against it, and
+ * write its _headers. A site whose pages would be blocked fails the build.
+ *
+ * :param output: The output folder.
+ * :param site: The site entry.
+ * :param origins: The real origin of each site, by id.
+ * :return: A promise that settles once _headers is written.
+ */
+async function writeHeaders(output, site, origins) {
+  const target = path.join(output, site.id);
+  const runtime = await runtimeOrigins(path.join(target, "runtime"));
+  const manifest = JSON.parse(await readFile(path.join(target, "agent-manifest.json"), "utf8").catch(() => "{}"));
+  const models = runtime.length ? [...runtime, originOf(manifest.llm_router?.base_url), originOf(manifest.llm_router?.byok_router)].filter(Boolean) : [];
+  const framed = (caller) => caller.calls.filter((id) => sites.find((s) => s.id === id).network);
+  const policy = {
+    network: site.network,
+    slips: Boolean(site.slips),
+    connect: [...new Set([...site.calls.map((id) => origins[id]), ...models])],
+    frame: framed(site).map((id) => origins[id]),
+    callers: sites.filter((caller) => caller.calls && framed(caller).includes(site.id)).map((caller) => origins[caller.id]),
+  };
+  const problems = await policyProblems(target, policy);
+  if (problems.length) {
+    throw new Error(`${site.id} would be blocked by its own Content-Security-Policy: ${problems.join("; ")}`);
+  }
+  await writeFile(path.join(target, "_headers"), headersFile(policy));
 }
 
 /**
@@ -248,8 +263,10 @@ if (!options) {
       issuers[slips.issuer_origin] = slips;
     }
     await writeFile(path.join(output, "relay-issuers.json"), `${JSON.stringify(issuers, null, 2)}\n`);
+    const origins = Object.fromEntries(sites.map((site) => [site.id, `${options.scheme}://${options.hosts[site.id]}`]));
     for (const site of sites.filter((s) => !s.hostOnly)) {
       await finishSite(output, site, options.skill);
+      await writeHeaders(output, site, origins);
       await rename(path.join(output, site.id), path.join(output, options.hosts[site.id]));
     }
     console.log(`Agent Library site roots are ready in ${output}`);

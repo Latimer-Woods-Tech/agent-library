@@ -28,7 +28,7 @@ Most files are shared and must stay identical on every shelf (`tests/run-all.sh`
 | File | Add |
 | --- | --- |
 | `scripts/gen-demo-keys.mjs` | `<id>` in `SHELVES`. |
-| `scripts/build-deployment.mjs` | A `SHELVES` entry with its placeholder and rewrite list, a `--<id>` host flag, and `--origin-<id>` in the signing call. |
+| `scripts/build-deployment.mjs` | A `sites` entry with its placeholder, rewrite list and `calls: []` (the sites its pages fetch; the desk's entry adds `"<id>"` to its `calls`), `<id>` in `SIGNERS`. The `--<id>` host flag follows from the entry. The build writes each site's Content-Security-Policy from `calls` and fails if a page or partner list needs a site that is not in it. |
 | `tests/run-all.sh` | `<id>` in the identical-files check and in the test loop. |
 
 ```
@@ -36,6 +36,14 @@ node scripts/gen-demo-keys.mjs               # creates .keys/<id>.private.jwk (g
 node SKILL_DIR/scripts/build_network.mjs sites/<id>/shelf_<id>.hocon --manifest sites/<id>/agent-manifest.json
 node SKILL_DIR/scripts/build_network.mjs sites/desk/library_desk.hocon --manifest sites/desk/agent-manifest.json
 tests/run-all.sh
+```
+
+To build the published roots, every site needs its host (the build prints Usage and stops otherwise):
+
+```
+node scripts/build-deployment.mjs <new folder> --skill SKILL_DIR --home <host> --desk <host> --mimir <host> \
+  --reference <host> --kitchen <host> --bakery <host> --shelter <host> --pantry <host> --driver <host> \
+  --neighbors <host> --city <host> --relay <host> [--<id> <host>]
 ```
 
 ## 4. Check it
