@@ -62,7 +62,7 @@ class SiteActions {
       },
       {
         name: "get_runs",
-        description: "List food runs, newest first: id, what and how many portions, donor, receiver, driver, state (offered, accepted, picked_up, or how it ended), safe-until and pickup-by times, and whether the lot was promised twice. Filter by state (open or ended) or by one party. Changes nothing.",
+        description: "List food runs, newest first: id, what and how many portions, donor, receiver, driver, state (offered, accepted, picked_up, or how it ended), end time and pickup-by times, and whether the lot was promised twice. Filter by state (open or ended) or by one party. Changes nothing.",
         effect: "read",
         inputSchema: {
           type: "object",
@@ -158,7 +158,7 @@ class SiteActions {
       // Receivers.
       {
         name: "receive_run",
-        description: "As a receiver, with a driver at its door: receive the lot, or refuse it with a reason. Its own page checks the chain first; a lot past safe-until or with a broken chain can only be refused. Use be_party first, or the receiver chooses on its own when the driver arrives.",
+        description: "As a receiver, with a driver at its door: receive the lot, or refuse it with a reason. Its own page checks the chain first; a lot past its end time or with a broken chain can only be refused. Use be_party first, or the receiver chooses on its own when the driver arrives.",
         effect: "irreversible",
         inputSchema: {
           type: "object",
@@ -236,7 +236,7 @@ class SiteActions {
       },
       {
         name: "attack",
-        description: "Try an attack the protocol must survive, and report the real checks' verdicts: double_release (a donor promises one lot to two receivers), forger (every forgery: tamper, replay, a copied chain, a weak key, a stretched safe-until, and more; or one named act), or sybil (one person with two keys minting time bank minutes, an open issue).",
+        description: "Try an attack the protocol must survive, and report the real checks' verdicts: double_release (a donor promises one lot to two receivers), forger (every forgery: tamper, replay, a copied chain, a weak key, a stretched end time, and more; or one named act), or sybil (one person with two keys minting time bank minutes, an open issue).",
         effect: "write",
         inputSchema: {
           type: "object",
@@ -318,7 +318,7 @@ class SiteActions {
       receiver: `${run.receiver} (${c.parties.get(run.receiver).org})`,
       driver: run.driver,
       state: run.end ?? run.state,
-      safe_until: when(run.due),
+      ends_at: when(run.due),
       pickup_by: when(run.pickupBy),
       ...(run.readyAt ? { booked_ready_at: when(run.readyAt) } : {}),
       ...(run.batched ? { same_trip_as: run.batched } : {}),

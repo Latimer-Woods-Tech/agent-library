@@ -33,7 +33,7 @@ async function runCity(seed, hours) {
       double = await city.doubleRelease();
     }],
     [5, async () => {
-      for (const act of ["tamper", "copied", "weak_key", "respelled", "safe_until", "phantom", "withdraw", "jump_queue", "fake_stamp", "read_note", "fake_note", "fake_vouch"]) forged.push(await city.forge(act));
+      for (const act of ["tamper", "copied", "weak_key", "respelled", "end_time", "phantom", "withdraw", "jump_queue", "fake_stamp", "read_note", "fake_note", "fake_vouch"]) forged.push(await city.forge(act));
     }],
     [6, async () => city.setRelayDown(true)],
     [7, async () => city.setRelayDown(false)],
@@ -111,13 +111,13 @@ test("honest couriers earn credit and a record, counted only from runs a known d
   assert.ok(statements > 100000 && runs >= 4 && kept >= 4, JSON.stringify({ statements, runs, kept }));
 });
 
-test("each lot leaves a door at most once, and never after its lease or safe-until", async () => {
+test("each lot leaves a door at most once, and never after its lease or its end time", async () => {
   const { city } = await run;
   for (const [lot, list] of city.handovers) assert.equal(list.length, 1, `${lot} left a door ${list.length} times`);
   assert.ok(city.handovers.size > 12);
   assert.equal(city.safeViolations.length, 0);
   const inv = city.invariants();
-  assert.ok(inv.door_once.ok && inv.safe_until.ok);
+  assert.ok(inv.door_once.ok && inv.end_times.ok);
   // Each handover was a door's real doorCheck saying ok.
   assert.equal(city.ledger.filter((e) => e.check === "Custody.doorCheck" && e.verdict === "ok" && e.kind === "door").length, city.handovers.size);
 });
@@ -134,7 +134,7 @@ test("every forger act is refused, each by the code that should refuse it", asyn
   assert.deepEqual(by.weak_key, ["bad_signature", "bad_signature"]);
   assert.deepEqual(by.respelled, ["bad_signature", "bad_signature"]);
   // The ticket's own signature, then the offer's link to the ticket, then the relay's ticket check.
-  assert.deepEqual(by.safe_until, ["bad_signature", "broken_chain", "bad_ticket"]);
+  assert.deepEqual(by.end_time, ["bad_signature", "broken_chain", "bad_ticket"]);
   assert.equal(by.phantom[0], "not_our_offer");
   // The relay already holds the donor's honest record of this ticket: 409, it keeps that one.
   assert.ok(["not_our_offer", "conflict"].includes(by.phantom[1]));
@@ -294,4 +294,19 @@ test("a car that breaks down hands its lot on: only the named phone takes it ove
     assert.equal(split, null);
   }
   Custody.now = saved;
+});
+
+test("the city never calls a lot safe: its words, its desk's words and its log say end time", async () => {
+  const { readFile } = await import("node:fs/promises");
+  // Code names like past_safe_until and safeViolations are not words a visitor reads.
+  const said = (text) => text.match(/[^\n]{0,30}\bsafe\b[^\n]{0,30}/gi) ?? [];
+  for (const file of ["city.js", "site.js", "site-actions.js", "city_desk.hocon", "city_desk.network.json"]) {
+    assert.deepEqual(said(await readFile(new URL(`../${file}`, import.meta.url), "utf8")), [], file);
+  }
+  const city = await City.create(SEED);
+  await city.advance(6 * HOUR);
+  for (const act of Object.keys(FORGER_ACTS)) await city.forge(act);
+  const log = city.ledger.map((e) => `${e.event} ${e.note ?? ""} ${e.reason ?? ""}`).join("\n");
+  assert.deepEqual(said(log), [], "the city's log");
+  assert.deepEqual(said(JSON.stringify([FORGER_ACTS, await city.invariants()])), [], "the forger's acts and the invariants");
 });

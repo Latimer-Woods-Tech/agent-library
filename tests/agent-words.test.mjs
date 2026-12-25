@@ -18,8 +18,8 @@ import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
 const ROOT = new URL("..", import.meta.url);
-// The city's words have their own stream of work; it joins OVER_CLAIMS once they are fixed.
-const OVER_CLAIMS_SKIP = ["city"];
+// Sites whose words are still being fixed, skipped by the over-claims check (none now).
+const OVER_CLAIMS_SKIP = [];
 // The budget the network build warns at, for one agent's instructions after expansion.
 const BUDGET = 5000;
 // Files a site's agent, or a partner's agent, reads. Missing ones are skipped.

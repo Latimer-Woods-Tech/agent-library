@@ -13,7 +13,7 @@
 // No DOM code: the page (script.js) and the node tests (tests/city.test.mjs) run it alike.
 // No network: the relay is in this page, and the "network" is a seeded delay and loss model.
 // The map is a drawing on a grid: no GPS, no addresses, no names of people (only role labels
-// such as "Driver 7"). The safe-until times and the temperature rule are the demo's own rule,
+// such as "Driver 7"). Each lot's end time and the temperature rule are the demo's own rule,
 // not food-safety advice.
 import { Custody } from "./custody.js";
 import { Exchange } from "./exchange.js";
@@ -49,7 +49,7 @@ export const AVENUES = ["Lantern Row", "Kiln Street", "Ferrous Way", "Tanners Wa
 export const STREETS = ["Harbour Street", "Mill Street", "Saltpan Road", "Thistle Street", "Chandler Street", "Larkspur Road", "North Bank"];
 export const DISTRICTS = ["Harbourside", "Millrace", "Old Quarry", "Thistle Hill"];
 
-// Donors: what each lot is, how long it stays good under the demo's own safe-until rule, and
+// Donors: what each lot is, how long until it ends under the demo's own end-time rule, and
 // when in the day the donor releases lots (minutes after midnight).
 const DONORS = [
   { slug: "lantern-row-kitchen", org: "Lantern Row Kitchen", type: "kitchen", releases: [[12 * 60, 14 * 60], [19 * 60, 21 * 60]], items: [
@@ -114,7 +114,7 @@ export const FORGER_ACTS = {
   copied: "Copy another phone's accepted run and sign the pickup",
   weak_key: "Sign as a weak key (a point of small order)",
   respelled: "Respell a real driver's key",
-  safe_until: "Stretch a ticket's safe-until by six hours",
+  end_time: "Stretch a ticket's end time by six hours",
   phantom: "Offer a donor's lot from the forger's own key",
   withdraw: "Withdraw a donor's lot from the forger's key",
   inflate: "Inflate the minutes on a neighbour's done step",
@@ -248,7 +248,7 @@ export class City {
       const origin = `https://${d.slug}.quillbrook.example`;
       const key = await seededKey(seedOf("donor-device", i));
       const ticketKey = await seededKey(seedOf("donor-ticket", i));
-      const terms = { shelf: d.org, version: TERMS_VERSION, slip_window_minutes: 30, lease_minutes: LEASE_MINUTES, safe_until: "the demo's own rule", billing: "none" };
+      const terms = { shelf: d.org, version: TERMS_VERSION, slip_window_minutes: 30, lease_minutes: LEASE_MINUTES, end_time: "the demo's own rule", billing: "none" };
       const meta = {
         protocol: Slips.PROTOCOL,
         alg: "Ed25519",
@@ -635,7 +635,7 @@ export class City {
     const slip = await Slips.verify(ticket, donor.meta, { nowMs: this.nowOf(donor), expectedOrigin: donor.origin });
     const run = { id, room: this.foodRoom.id, roomN: this.foodRoom.n, donor: donor.id, receiver: receiver.id, driver: null, item: item.id, title: item.title, tags: item.tags, portions, lotKey: Custody.lotKey(ticket), issued, due, pickupBy, readyAt: booked, state: "offered", end: null, double: options.double ?? null, held: null, local: null, received: null, temp: null };
     this.runs.set(id, run);
-    this.log({ kind: "run", id, event: "ticket", party: donor.id, verdict: slip.state, check: "Slips.verify", note: `${item.title}, safe until ${clockText(due)} (the demo's own rule).${booked ? ` Booked: ready at ${clockText(booked)}.` : ""}` });
+    this.log({ kind: "run", id, event: "ticket", party: donor.id, verdict: slip.state, check: "Slips.verify", note: `${item.title}, ends ${clockText(due)} (the demo's own rule).${booked ? ` Booked: ready at ${clockText(booked)}.` : ""}` });
     const bag = Array.from(seededBytes(this.r, Custody.RULES.bag_length), (b) => Custody.RULES.bag_letters[b % Custody.RULES.bag_letters.length]).join("");
     // What the lot is worth to the couriers who carry it: a credit a portion, in the co-op's unit.
     const value = { credits: Math.min(portions ?? 1, Custody.RULES.max_credits) };
@@ -688,7 +688,7 @@ export class City {
     Custody.now = () => this.clock.t;
     const v = await Custody.verify(chain);
     if (v.ok && v.lapsed) {
-      this.log({ kind: "run", id: run.id, event: "safe-until passed", party: "relay", verdict: "lapsed", check: "Custody.verify", note: `The record stops at "${v.state}": past safe-until (the demo's own rule), the run has lapsed.` });
+      this.log({ kind: "run", id: run.id, event: "lot ended", party: "relay", verdict: "lapsed", check: "Custody.verify", note: `The record stops at "${v.state}": past the lot's end time (the demo's own rule), the run has lapsed.` });
       if (!run.end) this.end(run, "lapsed");
     }
   }
@@ -962,7 +962,7 @@ export class City {
     this.log({ kind: "door", id, event: "door", party: donor.id, verdict: result.ok ? "ok" : result.code, check: result.check, note: result.ok ? `Handed over.${unreachable ? " The room didn't answer, so the door checked the record alone." : ""} Bag ${run?.bag ?? "?"}.` : result.reason });
     if (run?.double) this.doubleStep(run, result.ok ? `Door handed over ${run.title.toLowerCase()} on ticket ${run.double.which}.` : `Door refused ticket ${run.double.which}: ${result.code}.`, result.ok ? "ok" : result.code);
     if (!result.ok) {
-      // The pickup link is signed but nothing left the door: the record lapses at safe-until.
+      // The pickup link is signed but nothing left the door: the record lapses at the lot's end time.
       if (run && !run.end) {
         run.doorCode = result.code;
         if (result.check === "district turn") this.counts.turn_refused += 1;
@@ -1003,7 +1003,7 @@ export class City {
     list.push({ run: id, t: this.clock.t, door: donor.id });
     this.handovers.set(lotKey, list);
     if (run && !(this.clock.t < run.pickupBy && this.clock.t < run.due)) {
-      this.safeViolations.push({ id, what: "handover after the lease or safe-until" });
+      this.safeViolations.push({ id, what: "handover after the lease or the lot's end time" });
     }
     if (readyAt(signed) !== null && this.nowOf(donor) < readyAt(signed)) this.safeViolations.push({ id, what: "handover before a booked lot was ready" });
     if (run) {
@@ -1541,7 +1541,7 @@ export class City {
   /**
    * The receiver's door policy, as the shelter site's own arrival check
    * does it: the chain, that it hasn't ended, that it comes here and to this device,
-   * that it was picked up, the ticket (past safe-until may only be refused), then the demo's
+   * that it was picked up, the ticket (past its end time it may only be refused), then the demo's
    * temperature rule. The city's receivers also pass the donor's published device key, so an
    * offer signed by any other key is refused here too.
    */
@@ -1637,7 +1637,7 @@ export class City {
     run.local = chain;
     if (!v.ok) return { ok: false, code: v.code, reason: v.reason };
     if (event === "received") {
-      if (!(this.clock.t < run.due)) this.safeViolations.push({ id, what: "received past safe-until" });
+      if (!(this.clock.t < run.due)) this.safeViolations.push({ id, what: "received past the lot's end time" });
       run.received = data.portions ?? null;
       this.counts.portions += data.portions ?? 0;
       this.checkCredit(id, chain, v);
@@ -2254,7 +2254,7 @@ export class City {
         checks.push(await this.forgerPut(target.room, "chains", copy));
         break;
       }
-      case "safe_until": {
+      case "end_time": {
         target = pickChain((c) => has(c, "offered"));
         if (!target) break;
         const copy = structuredClone(target.chain);
@@ -2671,7 +2671,7 @@ export class City {
     const forged = this.forgeries.filter((x) => !x.refused);
     return {
       door_once: { ok: twice.length === 0, text: twice.length ? `${twice.length} lots handed over twice: ${twice.map(([k]) => k).join(", ")}` : `Each lot left a door at most once (${this.handovers.size} handovers).` },
-      safe_until: { ok: this.safeViolations.length === 0, text: this.safeViolations.length ? `${this.safeViolations.length} handovers or receipts out of their times.` : "No lot handed over after its lease or before its booked time, or received past safe-until (the demo's own rule)." },
+      end_times: { ok: this.safeViolations.length === 0, text: this.safeViolations.length ? `${this.safeViolations.length} handovers or receipts out of their times.` : "No lot handed over after its lease or before its booked time, or received past its end time (the demo's own rule)." },
       honest_links: { ok: this.honestFailures.length === 0, text: this.honestFailures.length ? `${this.honestFailures.length} honest links failed: ${[...new Set(this.honestFailures.map((x) => x.code))].join(", ")}` : "Every link an honest phone signed verifies with the real code." },
       vouched: { ok: this.vouchViolations.length === 0, text: this.vouchViolations.length ? `${this.vouchViolations.length} lots left a door to a phone no co-op vouched for.` : `Every lot left its door with a phone a co-op vouched for (${this.counts.not_vouched} refused, ${this.counts.shift_keys} shift keys).` },
       credits: { ok: this.creditViolations.length === 0, text: this.creditViolations.length ? `${this.creditViolations.length} lots split more credit than they were worth, or split it wrong.` : `Every received lot's credit split exactly between the phones that held it, never more than its value (${this.counts.credits_milli / 1000} of ${this.counts.credits_offered} credits offered).` },

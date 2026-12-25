@@ -1,7 +1,8 @@
 // Browser end-to-end check of Quillbrook, the city in one page: it loads from its own origin
 // alone, makes its keys from the seed, runs an hour, and every invariant holds; the forger
-// tries everything and each act is refused; a visitor becomes a driver and takes a run, and
-// opens a run's whole chain. It fetches nothing from any other host, and never the live relay.
+// tries everything and each act is refused; "Break it" forges a link, plays a sybil driver and
+// unplugs the relay, each verdict from the real checks; a visitor becomes a driver and takes a
+// run, and opens a run's whole chain. It fetches nothing from any other host, and never the live relay.
 //
 // Build the local sites first, with --city 127.0.0.1:9111 (see rescue.e2e.mjs for the rest).
 // Then (Node.js 22 or newer):
@@ -70,6 +71,11 @@ async function main() {
     check((await page.eval(`document.querySelector("#seed").value`)) === String(SEED), "the seed in the address is the city's seed");
     const parties = await page.eval(`({ donors: document.querySelectorAll("#map .party.donor").length, receivers: document.querySelectorAll("#map .party.receiver").length, drivers: document.querySelectorAll("#map .party.driver").length, neighbours: document.querySelectorAll("#map .party.neighbour").length })`);
     check(parties.donors === 6 && parties.receivers === 5 && parties.drivers === 15 && parties.neighbours === 30, "the map shows 6 donors, 5 receivers, 15 drivers' phones and 30 neighbours", parties);
+    // Buildings on neighbouring corners: no name covers another (seed 7 put two on one line).
+    const covered = await page.eval(`(() => { const r = [...document.querySelectorAll("#map text.bname")].map((t) => [t.textContent, t.getBoundingClientRect()]);
+      const hit = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+      return r.flatMap(([n, a], i) => r.slice(i + 1).filter(([, b]) => hit(a, b)).map(([m]) => n + " / " + m)); })()`);
+    check(covered.length === 0, "no building's name on the map covers another's", covered);
 
     // Play runs the clock; Pause stops it.
     const before = await page.text("#clock");
@@ -100,6 +106,32 @@ async function main() {
     const m = /(\d+) of (\d+) refused/.exec(forged);
     check(m && m[1] === m[2] && Number(m[2]) >= 6, "the forger's acts are all refused", forged);
     check((await page.eval(`document.querySelectorAll("#forgeries li.bad").length`)) === 0, "no forgery is shown as accepted");
+
+    // Try to cheat opens "Break it": three attacks on the live city, each verdict from the real
+    // checks. The data attributes carry the verdict each line shows.
+    await page.eval(`document.querySelector("#cheat").click()`);
+    await page.until(`!document.querySelector("#break").hidden`, 5000);
+    check(await page.eval(`document.querySelector("#cheat").getAttribute("aria-expanded") === "true"`), "Try to cheat opens the Break it panel");
+    await page.eval(`(() => { const s = document.querySelector("#forge-link"); s.value = "0"; s.dispatchEvent(new Event("change")); document.querySelector("#forge-go").click(); })()`);
+    await page.until(`document.querySelector("#forge-out li[data-honest]")`, 30000);
+    const ticket = await page.eval(`({ verdict: document.querySelector("#forge-out [data-verdict]")?.dataset.verdict, honest: document.querySelector("#forge-out [data-honest]")?.dataset.honest })`);
+    // A changed ticket changes its hash, so the offer after it no longer follows it.
+    check(ticket.verdict === "broken_chain" && ticket.honest === "received", "a forged ticket breaks the chain, and the untouched one verifies", ticket);
+    await page.eval(`(() => { const s = document.querySelector("#forge-link"); s.value = "2"; s.dispatchEvent(new Event("change")); document.querySelector("#forge-go").click(); })()`);
+    await page.until(`/link 2 /.test(document.querySelector("#forge-out").textContent) && document.querySelector("#forge-out li[data-honest]")`, 30000);
+    const link = await page.eval(`({ verdict: document.querySelector("#forge-out [data-verdict]")?.dataset.verdict, honest: document.querySelector("#forge-out [data-honest]")?.dataset.honest })`);
+    check(link.verdict === "bad_signature" && link.honest === "received", "a forged later link fails its signature, and the untouched chain verifies", link);
+    await page.eval(`document.querySelector("#sybil-go").click()`);
+    await page.until(`document.querySelector("#sybil-out li[data-credit]")`, 60000);
+    const sybil = await page.eval(`({ verify: [...document.querySelectorAll("#sybil-out [data-verify]")].map((li) => li.dataset.verify), credit: [...document.querySelectorAll("#sybil-out [data-credit]")].map((li) => li.dataset.credit), toy: [...document.querySelectorAll("#sybil-out [data-old-rule]")].map((li) => Number(li.dataset.oldRule)) })`);
+    check(sybil.verify[0] === "received" && sybil.credit.length >= 1 && sybil.credit.every((c) => c === "0"), "a sybil driver's well-signed chain verifies, and the co-op's credit code pays it 0", sybil);
+    check(sybil.toy.length === sybil.credit.length && sybil.toy.every((n) => n > 0), "the labelled toy rule, worked out live, would have paid it", sybil);
+    await page.eval(`document.querySelector("#unplug-go").click()`);
+    await page.until(`document.querySelector("#unplug-out li[data-held]")`, 240000);
+    const unplug = await page.eval(`(() => { const d = (k) => document.querySelector("#unplug-out [data-" + k + "]")?.getAttribute("data-" + k); return { runs: d("runs"), links: d("links"), held: d("held"), after: d("held-after") }; })()`);
+    check(Number(unplug.runs) > 0 && Number(unplug.links) > 0, "with the relay unplugged, lots on the road still move", unplug);
+    check(unplug.held === "8/8" && unplug.after === "8/8", "every invariant holds with the relay off and once it is back", unplug);
+    check(await page.eval(`document.querySelector('[data-trouble="relay"]').getAttribute("aria-pressed") === "false"`), "the relay is plugged back in after");
 
     // Be a driver and take a run, if one is open; else release a lot as a donor, then take it.
     await page.eval(`(() => { const s = document.querySelector("#who"); s.value = "donor-1"; s.dispatchEvent(new Event("change")); })()`);
@@ -212,6 +244,13 @@ async function main() {
     await shot(page, "city-phone", 400);
     const overflow = await page.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
     check(overflow <= 0, "at 400px wide nothing scrolls sideways", overflow);
+    // The Break it panel is still open here, every attack's result showing.
+    const send0 = (method, params = {}) => page.browser.send(method, params, page.sessionId);
+    await send0("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await pause(400);
+    const narrow = await page.eval(`({ open: !document.querySelector("#break").hidden, over: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
+    check(narrow.open && narrow.over <= 0, "at 390px wide, with Break it open, nothing scrolls sideways", narrow);
+    await send0("Emulation.clearDeviceMetricsOverride");
     // A first visit, with no seed: the clock starts by itself and the feed has a readable step
     // within about 3 seconds of the page being ready (the quiet first hour is run at once).
     const first = await browser.open(`${ORIGIN}/`, await browser.context());
@@ -225,12 +264,14 @@ async function main() {
     check(await first.eval(`document.querySelector("#play").getAttribute("aria-pressed") === "true"`), "a first visit's clock is running");
     const box = await first.eval(`(() => { const top = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top + scrollY);
       return { map: top("#map"), feed: top("#feed"), dispatcher: top(".dispatcher"), assistant: top("#assistant"), dispatched: document.querySelector(".dispatcher .empty")?.textContent }; })()`);
-    check(box.map < 900 && box.feed < 900, "at 1280x900 the map and the feed are on the first screen", box);
+    check(box.map < 900 && box.feed < 900 && box.dispatcher < 900, "at 1280x900 the map, the feed and the dispatcher's box are on the first screen", box);
     check(box.dispatcher < box.assistant && /empty/i.test(box.dispatched ?? ""), "the dispatcher's box is there, and empty", box);
     check(await first.eval(`document.querySelector("details.key-settings")?.open === false`), "the key settings start closed");
     await first.until(`document.querySelector("#ns-input")`, 15000).catch(() => {});
     check(await first.eval(`document.querySelector("#ns-input")?.getAttribute("aria-label")?.length > 0`), "the message box has a name a screen reader says");
     await first.until(`document.querySelectorAll("#replay-steps li").length >= 11`, 20000).catch(() => {});
+    // The recording has words, not signatures: the page must not suggest its run can be verified.
+    check(/can't be checked here/.test(await first.text(".replay .note")), "the recorded run says it can't be checked, unlike the live city's");
     await phoneChecks(first, check, "city", { taps: true });
     await phoneChecks(page, check, "city after a run");
 
