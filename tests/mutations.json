@@ -353,6 +353,78 @@
       "tests": [
         "vectors"
       ]
+    },
+    {
+      "name": "the relay takes a recover or seats request whose signature doesn't match",
+      "file": "relay/relay.js",
+      "find": "signed with this phone's device key.\");\n    }\n    if (!(await Relay.signedOk(envelope))) {",
+      "replace": "signed with this phone's device key.\");\n    }\n    if (false) {",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "the relay's size limit counts characters, not bytes",
+      "file": "relay/relay.js",
+      "find": "if (encoder.encode(text).length > RULES.max_body_bytes) {",
+      "replace": "if (text.length > RULES.max_body_bytes) {",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "a room holds any number of runs",
+      "file": "relay/relay.js",
+      "find": "if ((await this.store.list(`${roomId}/chain/`)).length >= RULES.max_chains) {",
+      "replace": "if (false) {",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "every key's offers of a lot share two places, so strangers' offers push the donor's out",
+      "file": "relay/relay.js",
+      "find": "/${chain[1].data?.part ?? 1}/${chain[1].key}`;",
+      "replace": "/${chain[1].data?.part ?? 1}`;",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "a withdrawn run still shows a double offer",
+      "file": "relay/relay.js",
+      "find": "state === \"withdrawn\" || !Custody.isKey(chain[1].key)",
+      "replace": "!Custody.isKey(chain[1].key)",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "the relay checks every run on every read",
+      "file": "relay/relay.js",
+      "find": "let seen = memo === null ? undefined : this.described.get(memo);",
+      "replace": "let seen = undefined;",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "the relay's remembered verdict outlives a run that moved",
+      "file": "relay/relay.js",
+      "find": "`${roomId} ${chain.length} ${last?.key} ${last?.sig}`",
+      "replace": "`${roomId} ${chain[0]?.signature}`",
+      "tests": [
+        "relay"
+      ]
+    },
+    {
+      "name": "the relay's remembered verdicts grow without bound",
+      "file": "relay/relay.js",
+      "find": "while (this.described.size > RULES.max_described) {",
+      "replace": "while (false) {",
+      "tests": [
+        "relay"
+      ]
     }
   ]
 }

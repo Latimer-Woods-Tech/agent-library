@@ -542,3 +542,116 @@ test("a site that's in makes new links for the sites that aren't: the old link s
   assert.equal(await card(fresher.body.seats[SHELTER]), undefined);
   assert.deepEqual((await call("GET", "")).body.waiting, [BAKERY]);
 });
+
+test("a recover or seats request whose body was changed after signing is refused, even with the right code or key", async () => {
+  const { room, call, bare } = await fresh();
+  const { chain, id, donor } = await offered();
+  await call("PUT", `/chains/${id}`, { chain, recovery_hash: await Relay.seatHash("RIGHTCODE234") });
+  const tablet = await Custody.newDeviceKey();
+  const recover = await request(room, KITCHEN, tablet, { recovery_hash: await Relay.seatHash("NEWCODE22222") }, { code: "RIGHTCODE234" });
+  recover.body.recovery_hash = await Relay.seatHash("THEIRCODE234");
+  assert.equal((await bare("POST", "/recover", recover)).body.code, "bad_signature");
+  const seats = await request(room, KITCHEN, donor, { sites: [SHELTER] });
+  seats.body.sites = [BAKERY];
+  assert.equal((await bare("POST", "/seats", seats)).body.code, "bad_signature");
+  // Signed as sent, each goes through.
+  assert.equal((await bare("POST", "/seats", await request(room, KITCHEN, donor, { sites: [SHELTER] }))).status, 200);
+});
+
+test("the size limit counts bytes, not characters", async () => {
+  const { bare } = await fresh();
+  const max = Relay.RULES.max_body_bytes;
+  // Under the limit in characters, over it in bytes: three bytes a character.
+  const note = "€".repeat(Math.floor(max / 2));
+  assert.ok(note.length < max);
+  assert.equal((await bare("PUT", "/cards", { note })).status, 413);
+  assert.notEqual((await bare("PUT", "/cards", { note: "e".repeat(Math.floor(max / 2)) })).status, 413);
+});
+
+test("a room holds at most max_chains runs; a run it holds can still move on", async () => {
+  const { call } = await fresh();
+  const max = Relay.RULES.max_chains;
+  Relay.RULES.max_chains = 2;
+  try {
+    const donor = await Custody.newDeviceKey();
+    const runs = [];
+    for (const item of ["roast-veg", "chicken-rice", "green-salad"]) {
+      const slip = (await Kitchen.checkout({ item_id: item })).slip;
+      runs.push({ id: await Custody.hash(slip), chain: await Custody.append([slip], "offered", { to: SHELTER, portions: 10 }, donor) });
+    }
+    assert.equal((await call("PUT", `/chains/${runs[0].id}`, { chain: runs[0].chain })).status, 201);
+    assert.equal((await call("PUT", `/chains/${runs[1].id}`, { chain: runs[1].chain })).status, 201);
+    assert.equal((await call("PUT", `/chains/${runs[2].id}`, { chain: runs[2].chain })).body.code, "room_full");
+    const moved = await Custody.append(runs[0].chain, "accepted", {}, await Custody.newDeviceKey());
+    assert.equal((await call("PUT", `/chains/${runs[0].id}`, { chain: moved })).status, 200);
+  } finally {
+    Relay.RULES.max_chains = max;
+  }
+});
+
+test("offers other keys sign can't push a donor's out: its first two offers of a lot stay proof", async () => {
+  const { relay, call } = await fresh();
+  const { chain, id, donor } = await offered();
+  const elsewhere = async (key, to) => {
+    const room = (await relay.handle("POST", "/v1/rooms", JSON.stringify({ sites: [KITCHEN] }))).body;
+    const offer = await Custody.append([chain[0]], "offered", { to, portions: 40 }, key);
+    return relay.handle("PUT", `/v1/rooms/${room.id}/chains/${id}`, JSON.stringify({ chain: offer, seat: room.seats[KITCHEN] }));
+  };
+  // Strangers offer the public ticket first, many times over.
+  for (let i = 0; i < 6; i += 1) {
+    assert.equal((await elsewhere(await Custody.newDeviceKey(), `https://s${i}.example`)).status, 201);
+  }
+  assert.equal((await call("PUT", `/chains/${id}`, { chain })).body.double_offer, null);
+  for (let i = 0; i < 6; i += 1) {
+    await elsewhere(await Custody.newDeviceKey(), `https://t${i}.example`);
+  }
+  const second = await elsewhere(donor, BAKERY);
+  assert.equal(second.body.double_offer?.key, donor.public_x, "the donor's second offer is shown");
+  assert.equal(await Custody.hash(second.body.double_offer.other[1]), await Custody.hash(chain[1]));
+  // A third offer is shown against the first; the pair kept is the earliest.
+  const third = await elsewhere(donor, "https://u.example");
+  assert.equal(await Custody.hash(third.body.double_offer.other[1]), await Custody.hash(chain[1]));
+  const held = await relay.store.get(Relay.lotPlace(chain));
+  assert.equal(held.offers.length, 2);
+  assert.equal(await Custody.hash(held.offers[0][1]), await Custody.hash(chain[1]));
+  assert.equal(held.offers[1][1].data.to, BAKERY);
+  // A run the donor withdrew offers nothing, so it shows no double offer.
+  const gone = await call("PUT", `/chains/${id}`, { chain: await Custody.append(chain, "withdrawn", { reason: "sent elsewhere" }, donor) });
+  assert.equal(gone.body.state, "withdrawn");
+  assert.equal(gone.body.double_offer, null);
+});
+
+test("a read checks only the runs that moved since the relay last looked", async () => {
+  const { relay, call } = await fresh();
+  const { chain, id, donor } = await offered();
+  await call("PUT", `/chains/${id}`, { chain });
+  const verify = Custody.verify;
+  let checks = 0;
+  Custody.verify = (...args) => {
+    checks += 1;
+    return verify.apply(Custody, args);
+  };
+  try {
+    assert.equal((await call("GET", "/chains")).body.chains[0].state, "offered");
+    assert.equal(checks, 0, "the write already checked it");
+    const moved = await Custody.append(chain, "accepted", {}, await Custody.newDeviceKey());
+    await relay.store.put(`${(await call("GET", "")).body.room}/chain/${id}`, moved);
+    checks = 0;
+    assert.equal((await call("GET", "/chains")).body.chains[0].state, "accepted", "a run that moved is checked again");
+    assert.equal(checks, 1);
+    // The memory is bounded.
+    const max = Relay.RULES.max_described;
+    Relay.RULES.max_described = 1;
+    try {
+      await call("GET", `/chains/${id}`);
+      const slip = (await Kitchen.checkout({ item_id: "chicken-rice" })).slip;
+      const two = await Custody.append([slip], "offered", { to: SHELTER, portions: 10 }, donor);
+      assert.equal((await call("PUT", `/chains/${await Custody.hash(slip)}`, { chain: two })).status, 201);
+      assert.equal(relay.described.size, 1);
+    } finally {
+      Relay.RULES.max_described = max;
+    }
+  } finally {
+    Custody.verify = verify;
+  }
+});

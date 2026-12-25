@@ -327,8 +327,11 @@ the two offers into a proof anyone can check:
 It returns `{lot_key, part, key, offers: [hash, hash]}` (sorted), or `null`. A split is not a
 double offer: part 1 to one site and part 2 to another is fine.
 
-**The relay.** Each run's `[ticket, offered]` is kept under its lot key, outside any room, until
-a day after `due_at` (at most 4 per lot). A run's listing and write reply carry
+**The relay.** Each run's `[ticket, offered]` is kept under its lot key, part and offer key,
+outside any room, until a day after `due_at`: the first offer, and the first other one, and no
+more. Only offers whose ticket and offer verify are kept. Since anyone may sign an offer of a
+public ticket, offers kept per lot alone (as before, 4 a lot) let strangers' offers fill the
+place before the donor's second offer came, so it was never shown; per key, they can't. A run's listing and write reply carry
 `double_offer: {...proof, other: [ticket, offered]}` when another held offer makes a proof.
 Pages don't take the relay's word: they run `doubleOffer` on the two signed offers themselves
 (`relay-link.js`), and the shelter and driver pages say so on the run. The other offer shows
@@ -821,8 +824,17 @@ own codes:
 | 404 | `no_room`, `no_chain`, `no_exchange`, `no_words`, `no_recovery`, `not_found` |
 | 405 | `bad_method` |
 | 409 | `conflict` (the held chain is returned), `closed`, `wrong_epoch`, `stale`, `replayed` |
-| 413 | `too_big` |
-| 429 | `room_full`, `full`, `busy`, `relay_busy`, `recovery_locked` |
+| 413 | `too_big` (a body over 64 KB, counted in UTF-8 bytes, not characters) |
+| 429 | `room_full` (among others, a room's 201st run), `full`, `busy`, `relay_busy`, `recovery_locked` |
+
+`recover` and `seats` requests are refused `bad_signature` if the body changed after signing,
+whatever code or key they carry. A read (`GET /chains`) checks a held run again only if it
+moved since the relay last looked: the relay keeps what it found under the room, the run's
+length and its last link's key and signature (whose `prev` commits to all before it), at most
+4096 runs. Lapse and double offers are worked out on every read, the double offer from the
+run's ticket and offer only. With 166 runs of 40 links in one room, one read took 5086 ms of
+relay CPU before and 32 ms after; a relay that just started still checks each run once (about
+4.6 s for that room), since what it found is kept in memory, not stored.
 
 ## 14. Security considerations
 
