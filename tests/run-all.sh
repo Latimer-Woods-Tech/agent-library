@@ -14,6 +14,10 @@ echo "== every site's action schemas"
 node --test tests/schema.test.mjs
 echo "== every page's own words"
 node --test tests/copy.test.mjs
+echo "== every agent's own words, network builds and prompt budgets"
+node --test tests/agent-words.test.mjs
+echo "== what a visitor sees when the model service fails"
+for s in kitchen bakery shelter pantry; do SITE=$s node --test tests/model-failure.test.mjs; done
 echo "== relay"
 node --test "relay/tests/*.test.mjs"
 echo "== protocol"

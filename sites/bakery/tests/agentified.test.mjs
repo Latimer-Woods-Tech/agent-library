@@ -369,6 +369,12 @@ class ShelfSiteTest {
         assert.ok(registered.get(name).description.includes("only when the visitor asks"), `The description of ${name} does not say to call it only when the visitor asks.`);
       }
     }
+    // And the other way: every action the page or its bridge registers is one the manifest
+    // offers. An action only one side knows is a tool nothing can call, or a call the manifest
+    // never declared to the sites that read it.
+    for (const name of [...registered.keys(), ...shared.keys()]) {
+      assert.ok(loaded.manifest.actions.agentTools.includes(name), `${name} is registered, but the manifest's agentTools does not list it.`);
+    }
   }
 
   /**

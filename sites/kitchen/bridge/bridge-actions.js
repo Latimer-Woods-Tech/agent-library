@@ -46,7 +46,7 @@ class BridgeActions {
   static leaveRequestAction() {
     return {
       name: "leave_request",
-      description: `Leave a standing request with ${Library.CATALOG.shelf}, replacing your earlier one: the kinds of food you take, any diet every lot must meet and anything it must not contain, portions, the least safe time you need, and until when. The person approves it in a window on ${Library.CATALOG.shelf}'s site. The card names your site, never a person. The kitchen sees which lots fit and may offer one; ask get_offers later. Returns ok true with the card, or ok false with a reason.`,
+      description: `Leave a standing request with ${Library.CATALOG.shelf}, replacing your earlier one: the kinds of food you take, any diet every lot must meet and anything it must not contain, portions, the fewest minutes a lot must have left before its end time, and until when. The person approves it in a window on ${Library.CATALOG.shelf}'s site. The card names your site, never a person. The kitchen sees which lots fit and may offer one; ask get_offers later. Returns ok true with the card, or ok false with a reason.`,
       effect: "write",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,
@@ -61,7 +61,7 @@ class BridgeActions {
           avoid: { type: "array", maxItems: Requests.RULES.avoids.length, items: { type: "string", enum: Requests.RULES.avoids }, description: "What no lot may contain. Include every allergy the visitor names; never drop one. A lot that may carry traces still fits, marked may_contain, unless no_traces is true." },
           no_traces: { type: "boolean", description: "True to leave out lots that may carry traces of what avoid lists, as well. Set it when the visitor says the allergy is severe or asks for no traces; if unsure, ask them." },
           portions: { type: "integer", minimum: 1, maximum: Requests.RULES.max_portions },
-          min_minutes_left: { type: "integer", minimum: 0, maximum: 1440, description: "The least safe time a lot must have left when offered." },
+          min_minutes_left: { type: "integer", minimum: 0, maximum: 1440, description: "The fewest minutes a lot must have left before its end time when offered." },
           until: { type: "string", minLength: 20, maxLength: 30, description: `ISO time the request ends, within ${Requests.RULES.max_hours_ahead} hours.` },
         },
       },
@@ -120,7 +120,7 @@ class BridgeActions {
   static catalogAction() {
     return {
       name: "get_lots",
-      description: `Read ${Library.CATALOG.shelf}'s surplus lots for tonight: each lot's id, title, summary, tags, hold_minutes (how long it stays safe from the start of its ticket's 30-minute slot), part_of for a half of a lot, pickup_slots for a lot held for later slots, and whether it is not released (reference_only, with the reason), terms_version and terms_hash. Changes nothing.`,
+      description: `Read ${Library.CATALOG.shelf}'s surplus lots for tonight: each lot's id, title, summary, tags, hold_minutes (how long the lot lasts, by the demo's own rule, from the start of its ticket's 30-minute slot), part_of for a half of a lot, pickup_slots for a lot held for later slots, and whether it is not released (reference_only, with the reason), terms_version and terms_hash. Changes nothing.`,
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,
@@ -173,7 +173,7 @@ class BridgeActions {
   static openAction() {
     return {
       name: "show_pickup",
-      description: "Show a pickup ticket's card: give slip_id and the whole signature, copied exactly. Returns the lot's pickup card (portions, packing, how to keep it, the label text, where to pick up) and its safe-until time, or ok false (loan_ended = past safe until, bad_signature, terms_changed) with a reason. Changes nothing.",
+      description: "Show a pickup ticket's card: give slip_id and the whole signature, copied exactly. Returns the lot's pickup card (portions, packing, how to keep it, the label text, where to pick up) and its end time, or ok false (loan_ended = past its end time, bad_signature, terms_changed) with a reason. Changes nothing.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,

@@ -2,7 +2,7 @@
 // agent-manifest.json loads this module through "actions.module". Only the names in
 // "actions.agentTools" become model tools, called website_<name>.
 // The release rules stay in library.js (through the page object); this file only wraps them.
-// A pickup ticket is a library slip: its due_at is the lot's safe-until time.
+// A pickup ticket is a library slip: its due_at is the lot's end time.
 import { App } from "./script.js";
 import { Library } from "./library.js";
 import { Requests } from "./requests.js";
@@ -110,7 +110,7 @@ class SiteActions {
   static catalogAction() {
     return {
       name: "get_lots",
-      description: `Read ${Library.CATALOG.shelf}'s surplus lots for tonight: each lot's id, title, summary, tags, hold_minutes (how long it stays safe from the start of its ticket's 30-minute slot), part_of for a half of a lot, pickup_slots for a lot held for later slots, whether it is not released (reference_only, with the reason), and not_now {code: gone, not_ready (with ready_at) or not_this_round, reason} for a lot that can't be taken right now, plus your_loans (this browser's pickup tickets with slip_id, due_at = safe until, and signature), terms_version and terms_hash. Changes nothing. Call it before answering about lots or tickets.`,
+      description: `Read ${Library.CATALOG.shelf}'s surplus lots for tonight: each lot's id, title, summary, tags, hold_minutes (how long the lot lasts, by the demo's own rule, from the start of its ticket's 30-minute slot), part_of for a half of a lot, pickup_slots for a lot held for later slots, whether it is not released (reference_only, with the reason), and not_now {code: gone, not_ready (with ready_at) or not_this_round, reason} for a lot that can't be taken right now, plus your_loans (this browser's pickup tickets with slip_id, due_at = the lot's end time, and signature), terms_version and terms_hash. Changes nothing. Call it before answering about lots or tickets.`,
       effect: "read",
       inputSchema: {
         type: "object",
@@ -166,7 +166,7 @@ class SiteActions {
   static checkoutAction() {
     return {
       name: "claim_lot",
-      description: "Claim one surplus lot for pickup, free. The browser asks the person to confirm. Returns ok true with the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature) and its reference (issuer_origin and slip_id): a receiving site needs only the reference and fetches the signed ticket from this site itself, so never copy the signature to one. Or ok false with a code (reference_only = not released, gone = the lot no longer exists, not_ready = not yet (the reason says when), not_this_round, already_on_loan, lot_taken = you hold the whole lot or a half of it, loan_limit, slot_unavailable, slip_unavailable) and a reason. Pass slot for a later pickup slot from the lot's pickup_slots. A refusal is the real answer: report it. The safe-until time is fixed per lot and cannot be moved. Never needs a name or email.",
+      description: "Claim one surplus lot for pickup, free. The browser asks the person to confirm. Returns ok true with the signed pickup ticket (slip_id, item_id, due_at = the lot's end time, issuer_origin, key_id, signature) and its reference (issuer_origin and slip_id): a receiving site needs only the reference and fetches the signed ticket from this site itself, so never copy the signature to one. Or ok false with a code (reference_only = not released, gone = the lot no longer exists, not_ready = not yet (the reason says when), not_this_round, already_on_loan, lot_taken = you hold the whole lot or a half of it, loan_limit, slot_unavailable, slip_unavailable) and a reason. Pass slot for a later pickup slot from the lot's pickup_slots. A refusal is the real answer: report it. The end time is fixed per lot and cannot be moved. Never needs a name or email.",
       // "irreversible" makes the runtime open a confirmation dialog before execute runs.
       effect: "irreversible",
       inputSchema: {
@@ -244,7 +244,7 @@ class SiteActions {
   static openAction() {
     return {
       name: "show_pickup",
-      description: "Show a pickup ticket's card: give slip_id and the whole signature, copied exactly. The door uses this to check a driver's ticket. Returns the lot's pickup card (portions, packing, how to keep it, the label text, where to pick up) and its safe-until time, or ok false (loan_ended = past safe until, bad_signature, terms_changed) with a reason. Changes nothing but the card shown on the page.",
+      description: "Show a pickup ticket's card: give slip_id and the whole signature, copied exactly. The door uses this to check a driver's ticket. Returns the lot's pickup card (portions, packing, how to keep it, the label text, where to pick up) and its end time, or ok false (loan_ended = past its end time, bad_signature, terms_changed) with a reason. Changes nothing but the card shown on the page.",
       effect: "read",
       inputSchema: {
         type: "object",

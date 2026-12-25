@@ -12,7 +12,7 @@
         "food-rescue"
       ],
       "sample_queries": [
-        "What surplus do you have tonight, and how long is each lot safe?",
+        "What surplus do you have tonight, and when does each lot end?",
         "Claim the chicken and rice for the shelter.",
         "Can you hold the salad until tomorrow?",
         "Is the bread nut-free?"

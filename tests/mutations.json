@@ -17,7 +17,9 @@
     "slips": "node --test sites/shelter/tests/slips.test.mjs",
     "custody": "node --test sites/kitchen/tests/custody.test.mjs",
     "schema": "node --test tests/schema.test.mjs",
-    "copy": "node --test tests/copy.test.mjs"
+    "copy": "node --test tests/copy.test.mjs",
+    "words": "node --test tests/agent-words.test.mjs",
+    "mimir": "node --test sites/mimir/tests/agentified.test.mjs"
   },
   "mutations": [
     {
@@ -940,6 +942,87 @@
       "replace": "",
       "tests": [
         "headers"
+      ]
+    },
+    {
+      "name": "a donor's agent may call a lot safe again",
+      "file": "sites/kitchen/kitchen_rescue.hocon",
+      "find": "and when does each lot end?",
+      "replace": "and how long is each lot safe?",
+      "tests": [
+        "words"
+      ]
+    },
+    {
+      "name": "a donor's action may tell a partner's agent food is safe",
+      "file": "sites/kitchen/bridge/bridge-actions.js",
+      "find": "portions, the fewest minutes a lot must have left before its end time, and until when.",
+      "replace": "portions, the least safe time you need, and until when.",
+      "tests": [
+        "words"
+      ]
+    },
+    {
+      "name": "a receiver's rules may say food stays safe",
+      "file": "sites/shelter/intake-config.js",
+      "find": "at the check the lot has at least 30 minutes left before its end time",
+      "replace": "the food stays safe at least 30 minutes after the check",
+      "tests": [
+        "words"
+      ]
+    },
+    {
+      "name": "a published network may lag its HOCON source",
+      "file": "sites/shelter/shelter_intake.hocon",
+      "find": "- A refusal is real: give its reason.",
+      "replace": "- A refusal is final: give its reason.",
+      "tests": [
+        "words"
+      ]
+    },
+    {
+      "name": "a front agent may run past its instruction budget",
+      "file": "sites/kitchen/kitchen_rescue.network.json",
+      "find": "\"site_name\": \"Juniper Row Kitchen\"",
+      "replace": "\"site_name\": \"Juniper Row Kitchen, the fictional restaurant on Juniper Row that releases tonight's surplus to shelters and fridges near it\"",
+      "tests": [
+        "words"
+      ]
+    },
+    {
+      "name": "a shelf's bridge may register an action its manifest never declares",
+      "file": "sites/mimir/agent-manifest.json",
+      "find": "      \"borrow_item\",\n",
+      "replace": "",
+      "tests": [
+        "mimir"
+      ]
+    },
+    {
+      "name": "a donor's page may register an action its manifest never declares",
+      "file": "sites/kitchen/agent-manifest.json",
+      "find": "      \"leave_request\",\n      \"get_offers\"\n",
+      "replace": "      \"leave_request\"\n",
+      "tests": [
+        "kitchen"
+      ]
+    },
+    {
+      "name": "a manifest may declare a tool no agent lists",
+      "file": "sites/kitchen/agent-manifest.json",
+      "find": "      \"get_offers\"\n",
+      "replace": "      \"get_offers\",\n      \"hold_lot\"\n",
+      "tests": [
+        "words"
+      ]
+    },
+    {
+      "name": "an agent may list a website tool its manifest doesn't declare",
+      "file": "sites/shelter/agent-manifest.json",
+      "find": "\"agentTools\": [",
+      "replace": "\"agentTools\": [\"get_intake\"], \"was\": [",
+      "tests": [
+        "words"
       ]
     }
   ]
