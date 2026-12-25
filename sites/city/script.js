@@ -24,6 +24,7 @@ const ui = {
   busy: Promise.resolve(),
   lastBank: 0,
   lastPanel: 0,
+  forgeNewest: "",
 };
 
 /**
@@ -466,15 +467,33 @@ function fillForgeRuns() {
   const city = ui.city;
   const select = $("forge-run");
   const was = select.value;
-  const runs = Break.delivered(city).slice(0, 20);
+  // Pressed while the city is still being made, the list waits for it (refreshForgeRuns).
+  const runs = city ? Break.delivered(city).slice(0, 20) : [];
+  ui.forgeNewest = runs[0]?.id ?? "";
   select.replaceChildren(...(runs.length ? runs.map(({ id, run, chain }) => el("option", { value: id }, `${run.title}: ${city.parties.get(run.donor).org} to ${city.parties.get(run.receiver).org}, ${clockText(Date.parse(chain.at(-1).at))}`)) : [el("option", { value: "" }, "No run delivered yet: let the city run")]));
   if (runs.some((x) => x.id === was)) select.value = was;
   $("forge-go").disabled = !runs.length;
-  fillForgeLinks();
+  if (select.value !== was || !runs.length) fillForgeLinks();
+}
+
+// While "Break it" is open, a newly delivered run joins the list; the newest is picked until
+// the visitor picks one. Not while the list is open in the visitor's hand.
+function refreshForgeRuns() {
+  if ($("break").hidden || document.activeElement === $("forge-run") || !ui.city) return;
+  const newest = Break.delivered(ui.city)[0]?.id ?? "";
+  if (newest === ui.forgeNewest) return;
+  const select = $("forge-run");
+  const followNewest = !select.value || select.value === ui.forgeNewest;
+  if (followNewest) select.value = "";
+  fillForgeRuns();
+  if (followNewest && newest) {
+    select.value = newest;
+    fillForgeLinks();
+  }
 }
 
 function fillForgeLinks() {
-  const found = Break.delivered(ui.city).find((x) => x.id === $("forge-run").value);
+  const found = ui.city && Break.delivered(ui.city).find((x) => x.id === $("forge-run").value);
   const links = found ? found.chain.map((link, i) => el("option", { value: String(i) }, `${i}: ${i === 0 ? "ticket" : link.event}`)) : [];
   $("forge-link").replaceChildren(...links);
   // The offer by default: the link that says how much food and where it goes.
@@ -509,12 +528,15 @@ async function tryForge() {
     fillForgeRuns();
     return;
   }
+  const refused = !r.forged.ok;
   out("forge-out",
+    refused ? el("li", { class: "verdict" }, "Refused: ", el("code", {}, r.forged.code)) : null,
     [`Run ${r.id.slice(0, 8)}, link ${r.i} (${r.event}), ${r.field}: `, ...marked(r.before, r.after), "."],
     el("li", { "data-verdict": r.forged.ok ? r.forged.state : r.forged.code }, "The changed copy: Custody.verify says ", ...verdictLine(r.forged)),
     el("li", { "data-honest": r.honest.ok ? r.honest.state : r.honest.code }, "The untouched chain: Custody.verify says ", ...verdictLine(r.honest)),
   );
   $("forge-out").classList.toggle("bad", r.forged.ok);
+  $("forge-out").classList.toggle("refused", refused);
 }
 
 const credits = (milli) => `${milli / 1000} credit${milli === 1000 ? "" : "s"}`;
@@ -706,6 +728,7 @@ function render() {
     ui.lastPanel = now;
     renderParty();
     renderForgeries();
+    refreshForgeRuns();
   }
 }
 

@@ -121,6 +121,8 @@ async function main() {
     await page.until(`/link 2 /.test(document.querySelector("#forge-out").textContent) && document.querySelector("#forge-out li[data-honest]")`, 30000);
     const link = await page.eval(`({ verdict: document.querySelector("#forge-out [data-verdict]")?.dataset.verdict, honest: document.querySelector("#forge-out [data-honest]")?.dataset.honest })`);
     check(link.verdict === "bad_signature" && link.honest === "received", "a forged later link fails its signature, and the untouched chain verifies", link);
+    const shown = await page.eval(`({ refused: document.querySelector("#forge-out").classList.contains("refused"), verdict: document.querySelector("#forge-out .verdict")?.textContent })`);
+    check(shown.refused && shown.verdict === "Refused: bad_signature", "the refused forgery is shown as refused, not as a success", shown);
     await page.eval(`document.querySelector("#sybil-go").click()`);
     await page.until(`document.querySelector("#sybil-out li[data-credit]")`, 60000);
     const sybil = await page.eval(`({ verify: [...document.querySelectorAll("#sybil-out [data-verify]")].map((li) => li.dataset.verify), credit: [...document.querySelectorAll("#sybil-out [data-credit]")].map((li) => li.dataset.credit), toy: [...document.querySelectorAll("#sybil-out [data-old-rule]")].map((li) => Number(li.dataset.oldRule)) })`);

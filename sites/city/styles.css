@@ -309,3 +309,7 @@ input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; }
 .attack .out ul { margin:4px 0; padding-left:1.2rem; }
 .attack .out li { margin:2px 0; }
 .attack .out .toy { color:var(--muted); font-style:italic; }
+/* A forged copy the check refused: the verdict, not a success box. */
+.attack .out.refused { background:var(--bad-bg); border:2px solid var(--bad); }
+.attack .out .verdict { list-style:none; margin:0 0 6px -1.2rem; font-size:1.5rem; font-weight:700; color:var(--bad); }
+.attack .out .verdict code { font-size:1em; }
