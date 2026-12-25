@@ -230,7 +230,7 @@ async function main() {
     check(await first.eval(`document.querySelector("#play").getAttribute("aria-pressed") === "true"`), "a first visit's clock is running");
     const box = await first.eval(`(() => { const top = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top + scrollY);
       return { map: top("#map"), feed: top("#feed"), dispatcher: top(".dispatcher"), assistant: top("#assistant"), dispatched: document.querySelector(".dispatcher .empty")?.textContent }; })()`);
-    check(box.map < 900 && box.feed < 900, "at 1280x900 the map and the feed are on the first screen", box);
+    check(box.map < 900 && box.feed < 900 && box.dispatcher < 900, "at 1280x900 the map, the feed and the dispatcher's box are on the first screen", box);
     check(box.dispatcher < box.assistant && /empty/i.test(box.dispatched ?? ""), "the dispatcher's box is there, and empty", box);
     check(await first.eval(`document.querySelector("details.key-settings")?.open === false`), "the key settings start closed");
     await first.until(`document.querySelector("#ns-input")`, 15000).catch(() => {});

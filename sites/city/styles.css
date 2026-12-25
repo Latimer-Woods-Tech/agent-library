@@ -247,7 +247,12 @@ details.engineers > summary h2 { display:inline; font-size:1.05rem; margin:0; }
 .stage .map-card h2 { margin:0 0 6px; }
 .stage-side > section:first-child { margin-top:16px; }
 .stage-side .controls .row { flex-wrap:wrap; }
-.dispatcher { background:transparent !important; border:2px dashed var(--border) !important; }
+/* The dispatcher's empty box sits beside the claim it proves, on the first screen; on a phone
+   it comes after the buttons. */
+.top { display:grid; grid-template-columns:minmax(0,1fr); gap:12px 24px; align-items:start; }
+@media (min-width:960px) { .top { grid-template-columns:minmax(0,3fr) minmax(0,2fr); } }
+.top-main { min-width:0; }
+.dispatcher { background:transparent !important; border:2px dashed var(--border) !important; border-radius:10px; padding:10px 14px; min-width:0; }
 .dispatcher h2 { margin:0; font-size:1rem; }
 .dispatcher .empty { margin:2px 0 4px; font-size:1.3rem; font-weight:600; color:var(--muted); }
 .dispatcher .small { margin:0; }
