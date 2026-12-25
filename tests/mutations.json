@@ -451,6 +451,51 @@
       "tests": [
         "arrival"
       ]
+    },
+    {
+      "name": "the driver's phone keeps one key for every evening",
+      "file": "sites/driver/script.js",
+      "find": "const tonight = DriverRun.keyStore(`driver:${DriverRun.evening(nowMs)}`);",
+      "replace": "const tonight = DriverRun.keyStore(\"driver:one\");",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a driver's evening turns at midnight, cutting a late run in two",
+      "file": "sites/driver/script.js",
+      "find": "new Date(ms - DriverRun.EVENING_STARTS_HOUR * 3600000)",
+      "replace": "new Date(ms)",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a run's later steps sign with tonight's key, not the one that took it",
+      "file": "sites/driver/script.js",
+      "find": "await DriverRun.key(event === \"accepted\" ? null : chain);",
+      "replace": "await DriverRun.key(null);",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a run taken last evening loses its key at 06:00",
+      "file": "sites/driver/script.js",
+      "find": "for (const name of [`driver:${DriverRun.evening(nowMs - 24 * 3600000)}`, \"driver\"]) {",
+      "replace": "for (const name of [\"driver\"]) {",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a run an older page took loses its one kept key",
+      "file": "sites/driver/script.js",
+      "find": ", \"driver\"]) {",
+      "replace": "]) {",
+      "tests": [
+        "driver"
+      ]
     }
   ]
 }

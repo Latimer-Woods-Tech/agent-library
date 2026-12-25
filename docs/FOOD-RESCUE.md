@@ -119,7 +119,7 @@ Chrome before 137, and older Android WebViews, refuse Ed25519 in WebCrypto. On t
 The cost: on such a phone the private key is kept as bytes in the browser's IndexedDB, where a native key can't be exported. The page says so under the room bar.
 
 ## What each site keeps
-- **No names and no places.** Records hold device keys, times, fixed reasons and readings. The driver's page has no location.
+- **No names and no places.** Records hold device keys, times, fixed reasons and readings. The driver's page has no location. The driver's phone makes a new key each evening (06:00 to 06:00, its own time), so the room's records don't tie one volunteer's evenings together. A run keeps the key that took it until it ends, even past 06:00 (`driver.test.mjs` "each evening the phone signs with a new key, and a run keeps the key that took it"). Runs on the same evening still share a key.
 - **A standing request is shared with that donor.** Its kinds, diet tags, allergens to avoid and portions sit in the donor's browser storage until the card's `until` time. They describe the organization's needs, never a person. A small receiver that would rather not say "avoid celery" to a kitchen can leave the allergen off and check each lot's `contains` list itself.
 
 ## What this does not do

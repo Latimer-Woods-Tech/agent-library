@@ -22,7 +22,7 @@ async function offered() {
 function fresh() {
   DriverRun.storage = null;
   DriverRun.clear();
-  DriverRun.keyStore = Custody.memoryKeyStore();
+  DriverRun.keyStores = new Map();
 }
 
 test("a driver takes an offered run, signs the door's code, adds a reading and the receiver signs", async () => {
@@ -109,7 +109,7 @@ test("a copied record on another phone isn't that phone's run", async () => {
   fresh();
   await DriverRun.accept(JSON.stringify(await offered()));
   const record = DriverRun.current();
-  DriverRun.keyStore = Custody.memoryKeyStore();
+  DriverRun.keyStores = new Map();
   const seen = await DriverRun.describe(record);
   assert.equal(seen.ok, true);
   assert.equal(seen.mine, false);
@@ -231,6 +231,7 @@ test("the driver's open runs list only runs whose ticket checks", async () => {
   const make = async (ticket) => ({ id: await Custody.hash(ticket), chain: await Custody.append([ticket], "offered", { to: shelter, portions: 20 }, stranger) });
   const chains = [await make(real), await make({ ...real, slip_id: "phantom", signature: "00" })];
   const saved = { fetch: RelayLink.fetch, stored: RelayLink.stored };
+  const hadStorage = "localStorage" in globalThis;
   globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   RelayLink.stored = "testroom1";
   RelayLink.fetch = async () => ({ json: async () => ({ ok: true, chains }), headers: { get: () => null } });
@@ -239,6 +240,9 @@ test("the driver's open runs list only runs whose ticket checks", async () => {
     assert.deepEqual(open.map((r) => r.id), [chains[0].id]);
   } finally {
     Object.assign(RelayLink, saved);
+    if (!hadStorage) {
+      delete globalThis.localStorage;
+    }
     clock = START;
   }
 });
@@ -272,4 +276,57 @@ test("a ticket signed by a key its issuer publishes, but from no partner donor o
   } finally {
     RelayLink.RULES.donors.pop();
   }
+});
+
+test("each evening the phone signs with a new key, and a run keeps the key that took it (deep-security 8)", async () => {
+  fresh();
+  // Local times, so the evening's 06:00 edge is this phone's own.
+  const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+  const ticketAt = (ms, id) => ({ ...TICKET, slip_id: id, issued_at: new Date(ms).toISOString(), due_at: new Date(ms + 4 * 3600000).toISOString() });
+  const takeAt = async (ms, id) => {
+    clock = ms;
+    const chain = await Custody.append([ticketAt(ms, id)], "offered", { to: shelter }, donor);
+    clock += 60000;
+    const taken = await DriverRun.accept(JSON.stringify(chain));
+    assert.equal(taken.ok, true, taken.reason);
+    return DriverRun.current().at(-1).key;
+  };
+  const first = await takeAt(at(20, 18), "evening-one");
+  DriverRun.clear();
+  assert.equal(await takeAt(at(20, 23), "evening-one-late"), first, "one evening, one key");
+  DriverRun.clear();
+  const second = await takeAt(at(21, 19), "evening-two");
+  assert.notEqual(second, first, "the next evening, a new key");
+  DriverRun.clear();
+  // Taken at 05:50 on tonight's key, picked up at 06:20 after the evening turned.
+  const late = await takeAt(at(22, 5, 49), "past-the-edge");
+  assert.equal(late, second, "05:50 is still the evening before");
+  clock = at(22, 6, 20);
+  const code = Custody.challenge();
+  const picked = await DriverRun.pickUp(code);
+  assert.equal(picked.ok, true, picked.reason);
+  assert.equal(picked.mine, true);
+  assert.equal(DriverRun.current().at(-1).key, second, "the pickup is signed by the key that took the run");
+  const door = await Custody.doorCheck(DriverRun.current(), { donorKey: donor.public_x, challenge: code, collected: new Set() });
+  assert.equal(door.ok, true, door.reason);
+  assert.equal((await DriverRun.reading("4")).ok, true);
+  // A new run this morning is on the new evening's key.
+  DriverRun.clear();
+  const third = await takeAt(at(22, 7), "new-evening");
+  assert.ok(![first, second].includes(third));
+});
+
+test("a run an older page took on its one kept key can still be collected", async () => {
+  fresh();
+  const old = await Custody.newDeviceKey();
+  await DriverRun.keyStore("driver").put(old);
+  clock = START;
+  let chain = await Custody.append(await offered(), "accepted", {}, old);
+  DriverRun.save(chain);
+  clock += 30 * 60000;
+  const code = Custody.challenge();
+  const picked = await DriverRun.pickUp(code);
+  assert.equal(picked.ok, true, picked.reason);
+  assert.equal(DriverRun.current().at(-1).key, old.public_x);
+  assert.equal((await Custody.doorCheck(DriverRun.current(), { donorKey: donor.public_x, challenge: code, collected: new Set() })).ok, true);
 });
