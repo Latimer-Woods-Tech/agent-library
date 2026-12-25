@@ -97,6 +97,20 @@ test("every link an honest phone signed verifies with the real code, in the ledg
   assert.ok(s.confirmed > 3, JSON.stringify(s));
 });
 
+test("honest couriers earn credit and a record, counted only from runs a known donor offered and its named receiver ended", async () => {
+  const { city } = await run;
+  // 15 of 16 received lots for seed 4242: the one rerouted to another receiver's key earns
+  // nothing, since only the driver named that receiver (credit.js, Credit.witnessed).
+  assert.ok(city.counts.credit_lots >= 12, JSON.stringify(city.counts));
+  assert.ok(city.counts.credits_milli > 300000, JSON.stringify(city.counts));
+  assert.equal(city.creditViolations.length, 0);
+  // The co-op's statements and vouches for the drivers' current keys carry what they earned.
+  const statements = city.drivers.reduce((n, d) => n + (d.credit?.credits_milli ?? 0), 0);
+  const runs = city.drivers.reduce((n, d) => n + (d.vouch?.record.runs ?? 0), 0);
+  const kept = city.drivers.reduce((n, d) => n + (d.vouch?.record.kept ?? 0), 0);
+  assert.ok(statements > 100000 && runs >= 4 && kept >= 4, JSON.stringify({ statements, runs, kept }));
+});
+
 test("each lot leaves a door at most once, and never after its lease or safe-until", async () => {
   const { city } = await run;
   for (const [lot, list] of city.handovers) assert.equal(list.length, 1, `${lot} left a door ${list.length} times`);

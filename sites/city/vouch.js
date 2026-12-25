@@ -11,6 +11,14 @@
 // be strung into one person's days; only the co-op can link a courier's shifts, and it says
 // only the counts. A vouch is plain JSON, signed like a custody link, so any donor, any co-op's
 // app and any other platform checks it the same way: the record goes where the courier goes.
+//
+// The record counts only what someone other than the courier signed (credit.js, witnessed()):
+// a run offered by a donor key the co-op knows and ended by the receiver that offer names.
+// Runs a phone signed for itself, end to end, are not runs. A door time is kept when the
+// pickup came by the promised time and the receiver signed the end before the kitchen's
+// ticket ran out; the pickup time itself is still the phone's own word (no door countersigns
+// it), and a promise later than the ticket's end is no promise, so it counts as broken.
+import { Credit } from "./credit.js";
 import { Custody } from "./custody.js";
 
 const encoder = new TextEncoder();
@@ -56,18 +64,23 @@ export class Vouch {
    * :param chains: Chains, as the relay holds them.
    * :param keys: A Set of this courier's shift keys.
    * :param verify: async (chain) => Custody.verify's result.
+   * :param options: donors (a Map of ticket issuer origin to that donor's device key; see
+   *     Credit.witnessed): without them, no run counts.
    * :return: A promise of {runs, kept, broken}.
    */
-  static async record(chains, keys, verify) {
+  static async record(chains, keys, verify, { donors } = {}) {
     const out = { runs: 0, kept: 0, broken: 0 };
     for (const chain of chains) {
       const accepted = chain.findLast((link) => link.event === "accepted");
       const picked = chain.find((link) => link.event === "picked_up");
       if (!accepted || !picked || !keys.has(accepted.key) || picked.key !== accepted.key) continue;
-      if (!(await verify(chain)).ok) continue;
+      const end = Credit.witnessed(chain, await verify(chain), donors);
+      if (!end) continue;
       out.runs += 1;
       const by = Date.parse(accepted.data?.by ?? "");
-      if (Number.isFinite(by)) out[Date.parse(picked.at) <= by ? "kept" : "broken"] += 1;
+      if (!Number.isFinite(by)) continue;
+      const kept = Date.parse(picked.at) <= by && by <= Date.parse(chain[0].due_at) && Date.parse(end.at) <= Date.parse(chain[0].due_at);
+      out[kept ? "kept" : "broken"] += 1;
     }
     return out;
   }

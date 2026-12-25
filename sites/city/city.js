@@ -309,6 +309,9 @@ export class City {
     // the co-op vouched for, and a new one each shift.
     this.coop = { id: "coop-1", role: "coop", label: "Couriers' co-op", org: "Quillbrook Couriers' Co-op", key: await seededKey(seedOf("coop")) };
     this.coops = new Map([[this.coop.key.public_x, { id: this.coop.id }]]);
+    // The donors the co-op knows, each kitchen's own device key: a courier's record and credit
+    // count only runs one of them offered (credit.js, Credit.witnessed).
+    this.coopDonors = new Map(this.donors.map((x) => [x.origin, x.key.public_x]));
     for (const d of this.drivers) {
       d.keys = new Set([d.key.public_x]);
       d.shift = 0;
@@ -1388,10 +1391,10 @@ export class City {
     d.stamp = null;
     const chains = [];
     for (const room of this.rooms.filter((x) => x.kind === "food")) chains.push(...(await this.store.list(`${room.id}/chain/`)));
-    const record = await Vouch.record(chains, d.keys, (chain) => this.verifiedRun(chain));
+    const record = await Vouch.record(chains, d.keys, (chain) => this.verifiedRun(chain), { donors: this.coopDonors });
     d.vouch = await Vouch.sign(this.coop, d.key.public_x, record, this.clock.t, untilMs);
     // The courier's credit, its own statement apart from the vouch (credit.js).
-    const credit = await Credit.record(chains, d.keys, (chain) => this.verifiedRun(chain));
+    const credit = await Credit.record(chains, d.keys, (chain) => this.verifiedRun(chain), { donors: this.coopDonors });
     d.credit = await Credit.sign(this.coop, d.key.public_x, credit, this.clock.t);
     this.counts.shift_keys += 1;
     this.log({ kind: "note", event: "new shift key", party: d.id, verdict: "ok", check: "Vouch.sign", note: `${d.label}'s phone has a new key for this shift; the co-op vouched for it (${record.runs} runs, ${record.kept} door times kept, ${record.broken} broken).` });
@@ -1403,7 +1406,8 @@ export class City {
    * more than the lot's value, however many phones held it.
    */
   checkCredit(id, chain, v) {
-    const split = Credit.split(chain, v);
+    // Counted as the co-op counts it: only a lot a known donor offered and its named receiver ended.
+    const split = Credit.witnessed(chain, v, this.coopDonors) ? Credit.split(chain, v) : null;
     if (!split) return;
     const value = chain.find((link) => link.event === "offered").data.value.credits * 1000;
     const sum = split.to.reduce((n, part) => n + part.milli, 0);

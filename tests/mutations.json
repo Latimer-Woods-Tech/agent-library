@@ -276,6 +276,98 @@
       "tests": [
         "replay"
       ]
+    },
+    {
+      "name": "courier credit counts an offer no known donor signed",
+      "file": "sites/city/credit.js",
+      "find": "if (!offered || !(known instanceof Set ? known.has(offered.key) : known === offered.key)) return null;",
+      "replace": "if (!offered) return null;",
+      "tests": [
+        "credit",
+        "trust"
+      ]
+    },
+    {
+      "name": "courier credit counts a receiver the donor didn't name",
+      "file": "sites/city/credit.js",
+      "find": "!end || end.key !== offered.data.to_key) return null;",
+      "replace": "!end) return null;",
+      "tests": [
+        "credit",
+        "trust"
+      ]
+    },
+    {
+      "name": "the co-op counts a lot nobody but its couriers signed",
+      "file": "sites/city/credit.js",
+      "find": "const split = Credit.witnessed(chain, verified, donors) ? Credit.split(chain, verified) : null;",
+      "replace": "const split = Credit.split(chain, verified);",
+      "tests": [
+        "credit"
+      ]
+    },
+    {
+      "name": "a vouch from the co-op's key under another co-op's id",
+      "file": "sites/city/vouch.js",
+      "find": "if (!coop || coop.id !== vouch.coop) return",
+      "replace": "if (!coop) return",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a courier's record counts chains that don't verify",
+      "file": "sites/city/vouch.js",
+      "find": "const end = Credit.witnessed(chain, await verify(chain), donors);",
+      "replace": "const end = Credit.witnessed(chain, { ...(await verify(chain)), ok: true }, donors);",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a courier's record counts another phone's pickup",
+      "file": "sites/city/vouch.js",
+      "find": " || picked.key !== accepted.key) continue;",
+      "replace": ") continue;",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a courier's record flips kept and broken",
+      "file": "sites/city/vouch.js",
+      "find": "out[kept ? \"kept\" : \"broken\"] += 1;",
+      "replace": "out[kept ? \"broken\" : \"kept\"] += 1;",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a door time promised past the ticket's end is kept",
+      "file": "sites/city/vouch.js",
+      "find": " && by <= Date.parse(chain[0].due_at)",
+      "replace": "",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a delivery after the ticket's end keeps the door time",
+      "file": "sites/city/vouch.js",
+      "find": " && Date.parse(end.at) <= Date.parse(chain[0].due_at)",
+      "replace": "",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a courier's record counts runs nobody else signed",
+      "file": "sites/city/vouch.js",
+      "find": "if (!end) continue;",
+      "replace": "if (false) continue;",
+      "tests": [
+        "trust"
+      ]
     }
   ]
 }

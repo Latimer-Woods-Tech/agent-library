@@ -22,6 +22,14 @@
 // shift keys it knows are that courier's, and signs a statement for the phone's current key. The
 // statement is its own record, apart from the vouch: a door needs to know a phone is trusted,
 // not what its courier has earned.
+//
+// Whose word counts. A courier's phone signs its own accepted and picked_up, so they prove only
+// that it says so: one person with a public ticket and three fresh keys can sign an offer, a
+// run and a "received" (deep-security a1). So a lot counts only when two parties the courier
+// doesn't hold signed it: the offer by a donor's own device key the co-op knows for the ticket's
+// kitchen, and the end by the receiver device that offer names (to_key). A reroute names its
+// new receiver by the driver's word alone, so a lot rerouted to another receiver's key earns
+// nothing here, honest or not.
 import { Custody } from "./custody.js";
 
 const encoder = new TextEncoder();
@@ -29,7 +37,32 @@ const MILLI = 1000n;
 
 export class Credit {
   /**
+   * Whether a chain's offer and its end were signed by parties other than its couriers: the
+   * offer by a donor key the co-op knows for the ticket's kitchen, and the final received or
+   * refused by the receiver device that offer names.
+   *
+   * :param chain: A chain.
+   * :param verified: Custody.verify's result for it.
+   * :param donors: A Map of ticket issuer origin to that donor's device key (public_x), or a
+   *     Set of them.
+   * :return: The receiver's final link, or null.
+   */
+  static witnessed(chain, verified, donors) {
+    if (!verified?.ok || !(donors instanceof Map)) return null;
+    const known = donors.get(chain[0]?.issuer_origin);
+    const offered = chain.find((link) => link.event === "offered");
+    if (!offered || !(known instanceof Set ? known.has(offered.key) : known === offered.key)) return null;
+    // The very key the donor named, not one a driver's reroute named instead.
+    const end = chain.findLast((link) => link.event === "received" || link.event === "refused");
+    if (!Custody.isKey(offered.data?.to_key) || !end || end.key !== offered.data.to_key) return null;
+    return end;
+  }
+
+  /**
    * Who earned what on one lot.
+   *
+   * The split is the protocol's rule (TICKET-PROTOCOL.md 6.7) and says nothing of who signed
+   * the offer; record() is where the co-op decides whether a lot counts at all.
    *
    * :param chain: A chain.
    * :param verified: Custody.verify's result for it.
@@ -87,13 +120,15 @@ export class Credit {
    * :param chains: Chains, as the relay holds them.
    * :param keys: A Set of this courier's shift keys.
    * :param verify: async (chain) => Custody.verify's result.
+   * :param options: donors (see witnessed()): without them, nothing counts.
    * :return: A promise of {lots, credits_milli}.
    */
-  static async record(chains, keys, verify) {
+  static async record(chains, keys, verify, { donors } = {}) {
     const out = { lots: 0, credits_milli: 0 };
     const seen = new Set();
     for (const chain of chains) {
-      const split = Credit.split(chain, await verify(chain));
+      const verified = await verify(chain);
+      const split = Credit.witnessed(chain, verified, donors) ? Credit.split(chain, verified) : null;
       if (!split || seen.has(split.lot)) continue;
       seen.add(split.lot);
       const mine = split.to.filter((part) => keys.has(part.key));
