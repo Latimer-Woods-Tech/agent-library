@@ -166,7 +166,7 @@ class SiteActions {
   static checkoutAction() {
     return {
       name: "claim_lot",
-      description: "Claim one surplus lot for pickup, free. The browser asks the person to confirm. Returns ok true with the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature), or ok false with a code (reference_only = not released, gone = the lot no longer exists, not_ready = not yet (the reason says when), not_this_round, already_on_loan, lot_taken = you hold the whole lot or a half of it, loan_limit, slot_unavailable, slip_unavailable) and a reason. Pass slot for a later pickup slot from the lot's pickup_slots. A refusal is the real answer: report it. The safe-until time is fixed per lot and cannot be moved. Never needs a name or email.",
+      description: "Claim one surplus lot for pickup, free. The browser asks the person to confirm. Returns ok true with the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature) and its reference (issuer_origin and slip_id): a receiving site needs only the reference and fetches the signed ticket from this site itself, so never copy the signature to one. Or ok false with a code (reference_only = not released, gone = the lot no longer exists, not_ready = not yet (the reason says when), not_this_round, already_on_loan, lot_taken = you hold the whole lot or a half of it, loan_limit, slot_unavailable, slip_unavailable) and a reason. Pass slot for a later pickup slot from the lot's pickup_slots. A refusal is the real answer: report it. The safe-until time is fixed per lot and cannot be moved. Never needs a name or email.",
       // "irreversible" makes the runtime open a confirmation dialog before execute runs.
       effect: "irreversible",
       inputSchema: {
@@ -195,10 +195,13 @@ class SiteActions {
    * Claim through the page's own function, the one its Claim buttons use.
    *
    * :param args: The validated, confirmed item_id.
-   * :return: A promise of the ticket or the refusal.
+   * :return: A promise of the ticket with its reference, or the refusal.
    */
-  static claimLot(args) {
-    return App.page.checkout(args);
+  static async claimLot(args) {
+    const result = await App.page.checkout(args);
+    // A receiving site takes the reference and fetches the signed ticket from this site's
+    // published table, so the chat never has to copy the signature across sites.
+    return result.ok ? { ...result, reference: { issuer_origin: result.slip.issuer_origin, slip_id: result.slip.slip_id } } : result;
   }
 
   /**

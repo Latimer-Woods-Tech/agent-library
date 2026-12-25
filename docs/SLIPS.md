@@ -15,6 +15,14 @@ The shelves are static and hold no secret key. `gen-demo-keys.mjs` precomputes o
 ## What the desk checks (WebCrypto)
 In order: signature present (`unsigned`), every field present, issuer origin is one of the desk's shelves (`unknown_issuer`), key readable (`key_unavailable`), signature valid under the shelf's published key (`bad_signature`), terms hash equal to the shelf's current one (`terms_changed`), not past `due_at` (`loan_ended`). Only `verified` slips are kept; a forgery is reported as such before anything else.
 
+## Tickets by reference (kitchens to receivers)
+- A kitchen's claim hands the chat only the ticket's reference, `{issuer_origin, slip_id}`, never the signature. The shelter's and the fridge's `expect_delivery` takes exactly those two fields (`sites/shelter/ticket-ref.js`). A model copying 128 hex digits across sites is slow and drifts; a short reference it can copy exactly.
+- The receiving page refuses an origin that is not on its own partner list (`unknown_issuer`) before it fetches anything, so a reference can't make the page call an attacker's site.
+- It then reads `slips/<day>.json` from that kitchen with no cookies, finds the lot by the slip_id's tag, and tries the slots before safe-until until one signature verifies under the kitchen's published key. It rebuilds the whole ticket from the kitchen's own data and checks it as any ticket is checked.
+- Refusals: `bad_slip_id` (not a ticket id), `terms_changed` (the id names older terms), `slip_not_found` (the kitchen publishes no such ticket), `bad_signature` (the published signatures don't verify), `kitchen_unreachable` (the kitchen's site can't be read), `key_unavailable`.
+- The page's own paths (room sync, the door box) still take a whole ticket and check every field.
+- The deploy serves `/slips/*` with `Access-Control-Allow-Origin: *` on the kitchens, so the receivers can read the shards across origins. The shards are public anyway (see below).
+
 ## Where loans live
 - The shelf keeps this browser's loans in its own origin's `localStorage` (the page and its bridge window share it), max 3, pruned when due. That is what makes `already_on_loan`, `loan_limit` and the renewal window work.
 - The desk keeps copies of verified slips in `sessionStorage`, for this tab only.

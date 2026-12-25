@@ -7,7 +7,9 @@
     "relay": "node --test relay/tests/relay.test.mjs",
     "city": "node --test sites/city/tests/city.test.mjs",
     "trust": "node --test sites/city/tests/trust.test.mjs",
-    "replay": "node --test sites/city/tests/replay.test.mjs"
+    "replay": "node --test sites/city/tests/replay.test.mjs",
+    "shelter": "node --test sites/shelter/tests/agentified.test.mjs",
+    "kitchen": "node --test sites/kitchen/tests/agentified.test.mjs"
   },
   "mutations": [
     {
@@ -275,6 +277,60 @@
       "replace": "There is currently one open run on the road, on time:",
       "tests": [
         "replay"
+      ]
+    },
+    {
+      "name": "a ticket reference may name any origin that starts like a partner kitchen",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "kitchens.find((k) => k.origin === reference?.issuer_origin)",
+      "replace": "kitchens.find((k) => String(reference?.issuer_origin).startsWith(k.origin))",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "a fetched ticket is taken even when its signature fails",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "if (verdict.state !== \"bad_signature\") {",
+      "replace": "if (verdict.state !== \"key_unavailable\") {",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "a shard published under another kitchen's origin is trusted",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "shard?.issuer_origin !== kitchen.origin || ",
+      "replace": "",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "an unreachable kitchen is reported as a missing ticket",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "unreachable ||= read.state === \"unreachable\";",
+      "replace": "unreachable ||= false;",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "the ticket fetch sends the visitor's cookies to the kitchen",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "credentials: \"omit\"",
+      "replace": "credentials: \"include\"",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "a claim hands the chat the signed ticket instead of its reference",
+      "file": "sites/kitchen/bridge/borrow-window.js",
+      "find": "reference: { issuer_origin: issuer_origin, slip_id: slip_id },",
+      "replace": "reference: { issuer_origin: issuer_origin, slip_id: slip_id },\n      slip: result.slip,",
+      "tests": [
+        "kitchen"
       ]
     }
   ]

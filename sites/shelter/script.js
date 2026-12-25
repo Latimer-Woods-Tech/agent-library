@@ -4,6 +4,7 @@ import { Custody } from "./custody.js";
 import { Intake } from "./intake.js";
 import { RelayLink } from "./relay-link.js";
 import { RoomBar } from "./room-bar.js";
+import { TicketRef } from "./ticket-ref.js";
 
 // The lists a kitchen's card takes (the kitchens' requests.js RULES). A card off them is
 // refused at the kitchen, so the form offers only these.
@@ -37,6 +38,23 @@ class ShelterPage {
       expected: Intake.expected().map((k) => ({ kitchen: k.label, item_id: k.ticket.item_id, slip_id: k.ticket.slip_id, due_at: k.ticket.due_at, pickup_by: k.pickup_by ?? null, minutes_left: Math.floor((Date.parse(k.ticket.due_at) - nowMs) / 60000), link: Intake.KITCHENS.find((x) => x.id === k.kitchen)?.site })),
       version: this.version,
     };
+  }
+
+  /**
+   * Fetch a ticket by its reference from the kitchen that issued it, then check it and expect
+   * the delivery as any ticket is. The assistant passes only the reference, so the signature
+   * checked comes from the kitchen's own site, never from the chat.
+   *
+   * :param reference: {issuer_origin, slip_id}.
+   * :return: A promise of the expected delivery, or the refusal.
+   */
+  async expectReference(reference) {
+    const found = await TicketRef.find(reference, Intake.KITCHENS, Intake.loadSlipMeta, Intake.now());
+    if (!found.ok) {
+      App.say(`Not expected: ${found.reason}`, true);
+      return found;
+    }
+    return this.expectDelivery(found.ticket);
   }
 
   /**
