@@ -515,7 +515,7 @@ class ShelfSiteTest {
     assert.deepEqual(content.details, {
       "Kitchen": Library.CATALOG.shelf,
       "Lot": Library.CATALOG.items[args.item_id].title,
-      "Safe until": new Date(Library.windowStart(NOW) + Library.holdMinutes(args.item_id) * 60000).toISOString(),
+      "Lot ends": new Date(Library.windowStart(NOW) + Library.holdMinutes(args.item_id) * 60000).toISOString(),
       "Cost": "Free: nothing is charged",
     });
     assert.deepEqual(await ShelfSiteTest.readState(registry), before);

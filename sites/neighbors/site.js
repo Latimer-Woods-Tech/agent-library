@@ -15,7 +15,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "I work for you on the Juniper Row board. Tell me what you need or can give, in your own words: I can read the board, fill in a post (help, lending, a ride, pet care, shifts, or something for sale or free), take the next step on one of yours, and show your hours. You confirm each post and step before it is signed. Juniper Row is fictional, and nothing is ever charged.";
+  static GREETING = "I work for you on the Wren Hollow board. Tell me what you need or can give, in your own words: I can read the board, fill in a post (help, lending, a ride, pet care, shifts, or something for sale or free), take the next step on one of yours, and show your hours. You confirm each post and step before it is signed. Wren Hollow is fictional, and nothing is ever charged.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after

@@ -15,7 +15,9 @@
     "arrival": "node --test sites/shelter/tests/arrival.test.mjs",
     "witness": "node --test sites/city/tests/witness.test.mjs",
     "slips": "node --test sites/shelter/tests/slips.test.mjs",
-    "custody": "node --test sites/kitchen/tests/custody.test.mjs"
+    "custody": "node --test sites/kitchen/tests/custody.test.mjs",
+    "schema": "node --test tests/schema.test.mjs",
+    "copy": "node --test tests/copy.test.mjs"
   },
   "mutations": [
     {
@@ -875,6 +877,60 @@
       "replace": "t = js_number(raw)",
       "tests": [
         "python"
+      ]
+    },
+    {
+      "name": "the neighbours' post id uses a schema keyword the runtime refuses",
+      "file": "sites/neighbors/site-actions.js",
+      "find": "const ID = { type: \"string\", minLength: 64, maxLength: 64,",
+      "replace": "const ID = { type: \"string\", pattern: \"^[0-9a-f]{64}$\", minLength: 64, maxLength: 64,",
+      "tests": [
+        "schema"
+      ]
+    },
+    {
+      "name": "a neighbours' step takes any 64-character id",
+      "file": "sites/neighbors/site-actions.js",
+      "find": "if (!POST_ID.test(id)) {",
+      "replace": "if (false) {",
+      "tests": [
+        "schema"
+      ]
+    },
+    {
+      "name": "the kitchen page calls a lot's end time safe again",
+      "file": "sites/kitchen/index.html",
+      "find": "<dt>Lot ends</dt>",
+      "replace": "<dt>Safe until</dt>",
+      "tests": [
+        "copy"
+      ]
+    },
+    {
+      "name": "the chat's message box has no name for a screen reader",
+      "file": "sites/kitchen/chat-dress.js",
+      "find": "if (!input.hasAttribute(\"aria-label\")) input.setAttribute(\"aria-label\", LABEL);",
+      "replace": "",
+      "tests": [
+        "copy"
+      ]
+    },
+    {
+      "name": "the key settings stay open over the page's content",
+      "file": "sites/kitchen/chat-dress.js",
+      "find": "    settings.open = false;\n",
+      "replace": "",
+      "tests": [
+        "copy"
+      ]
+    },
+    {
+      "name": "a room page may read donors its policy doesn't allow",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "need(originOf(match[1]), `${file} donors`, false);",
+      "replace": "void match;",
+      "tests": [
+        "headers"
       ]
     }
   ]

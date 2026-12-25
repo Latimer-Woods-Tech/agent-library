@@ -186,8 +186,15 @@ export async function policyProblems(dir, site) {
   }
   // The sites the page's own code fetches: the relay, and the kitchens or shelves it checks.
   for (const file of ["relay-link.js", "intake-config.js", "desk_logic.js"].filter((name) => files.includes(name))) {
-    for (const match of (await read(file)).matchAll(/\b(?:base|site):\s*"(https?:\/\/[^"]+)"/g)) {
+    const code = await read(file);
+    for (const match of code.matchAll(/\b(?:base|site):\s*"(https?:\/\/[^"]+)"/g)) {
       need(originOf(match[1]), file, false);
+    }
+    // The partner donors whose published keys relay-link.js reads to check a run's ticket.
+    for (const list of code.matchAll(/\bdonors:\s*\[([^\]]*)\]/g)) {
+      for (const match of list[1].matchAll(/"(https?:\/\/[^"]+)"/g)) {
+        need(originOf(match[1]), `${file} donors`, false);
+      }
     }
   }
   if (files.some((name) => name.startsWith(`runtime${path.sep}`))) {

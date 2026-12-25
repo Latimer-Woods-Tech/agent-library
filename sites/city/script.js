@@ -217,7 +217,7 @@ function pick(id) {
 function runLine(run, ...actions) {
   const city = ui.city;
   const rcv = city.parties.get(run.receiver);
-  const text = `${run.title} (${run.portions}) to ${rcv.org}: ${run.end ?? run.state}. Safe until ${clockText(run.due)}.`;
+  const text = `${run.title} (${run.portions}) to ${rcv.org}: ${run.end ?? run.state}. Ends ${clockText(run.due)}.`;
   return el("li", {}, el("span", {}, text, run.double ? " Promised twice." : "", run.readyAt ? ` Booked for ${clockText(run.readyAt)}.` : "", run.batched ? " On one trip with another lot for the same door." : "", run.eta && !run.end ? ` At the door about ${clockText(run.eta.at)} (${run.eta.from === "record" ? "from past runs" : "from distance"}).` : "", run.promise ? ` Door time ${run.promise.kept ? "kept" : "missed"}.` : "", run.sealed && !run.sealed.rerouted ? " Drop-off sealed to the driver." : ""), ...actions, el("button", { type: "button", class: "quiet", onclick: () => showChain(run.id) }, "Chain"));
 }
 
@@ -310,7 +310,7 @@ function renderParty(force = false) {
       el("button", { type: "button", class: "quiet", onclick: () => showExchange(x.id) }, "Chain")))));
   } else if (p.role === "forger") {
     parts.push(el("p", { class: "note small" }, "The forger has only its own keys, and reads what the room shows anyone. Each act is tried against the real checks."));
-    parts.push(el("ul", { class: "items" }, Object.entries(FORGER_ACTS).map(([act, title]) => el("li", {}, el("span", {}, title), el("button", { type: "button", onclick: () => forge([act]) }, "Try")))));
+    parts.push(el("ul", { class: "items" }, Object.entries(FORGER_ACTS).map(([act, title]) => el("li", {}, el("span", {}, plain(title)), el("button", { type: "button", onclick: () => forge([act]) }, "Try")))));
     parts.push(el("button", { type: "button", class: "quiet", onclick: () => sybil() }, "Two keys, one person (open issue)"));
   } else if (p.role === "relay") {
     const rooms = city.rooms.slice(-6).reverse();
@@ -349,7 +349,7 @@ async function showChain(runId) {
   const city = ui.city;
   const donor = city.parties.get(view.run.donor);
   $("chain-h").textContent = `Run ${runId.slice(0, 8)}: ${view.run.title}`;
-  $("chain-summary").replaceChildren(`${donor.org} to ${city.parties.get(view.run.receiver).org}. Lot ${view.run.lotKey}, safe until ${clockText(view.run.due)} (the demo's own rule). The whole chain: `, badge(view.verdict), view.lapsed ? " (lapsed)" : "");
+  $("chain-summary").replaceChildren(`${donor.org} to ${city.parties.get(view.run.receiver).org}. Lot ${view.run.lotKey}, ends ${clockText(view.run.due)} (the demo's own rule). The whole chain: `, badge(view.verdict), view.lapsed ? " (lapsed)" : "");
   fillLinks(view);
 }
 
@@ -369,7 +369,7 @@ async function withTask(promise) {
 
 function fillLinks(view) {
   $("chain-links").replaceChildren(...view.links.map((link) => el("li", {}, el("strong", {}, link.event), ` by ${link.signer.label} at ${link.at ? clockText(Date.parse(link.at)) : "?"} `, badge(link.verdict), el("span", { class: "small" }, ` ${link.check} over links 0 to ${link.i}. `), el("code", {}, JSON.stringify(link.data)))));
-  $("chain-entries").replaceChildren(...view.entries.map((e) => el("li", {}, `${clockText(e.t)} ${e.event} (${e.label}) `, badge(e.verdict), ` ${e.check}${e.note ? `: ${e.note}` : ""}`)));
+  $("chain-entries").replaceChildren(...view.entries.map((e) => el("li", {}, `${clockText(e.t)} ${plain(e.event)} (${e.label}) `, badge(e.verdict), ` ${e.check}${e.note ? `: ${plain(e.note)}` : ""}`)));
   $("chain").hidden = false;
   $("chain-h").focus();
 }
@@ -395,7 +395,7 @@ async function sybil() {
 }
 
 function renderForgeries() {
-  $("forgeries").replaceChildren(...ui.city.forgeries.slice(-12).reverse().map((f) => el("li", { class: f.refused ? "" : "bad" }, `${clockText(f.t)} ${f.title}: `, f.checks.map((c) => [el("span", { class: "small" }, ` ${c.check} `), badge(c.verdict)]))));
+  $("forgeries").replaceChildren(...ui.city.forgeries.slice(-12).reverse().map((f) => el("li", { class: f.refused ? "" : "bad" }, `${clockText(f.t)} ${plain(f.title)}: `, f.checks.map((c) => [el("span", { class: "small" }, ` ${c.check} `), badge(c.verdict)]))));
 }
 
 async function trouble(what, button) {
@@ -446,15 +446,15 @@ function renderCounts() {
     ["Not collected", s.ended.not_collected], ["Door refused pickup", s.ended.door_refused], ["Lapsed", s.ended.lapsed], ["Arrived short", s.short],
     ["Portions received", s.portions], ["Exchanges confirmed", s.confirmed], ["Time bank, minutes", s.timebank],
     ["Forgeries refused", `${s.forgeries_refused}/${s.forgeries_tried}`], ["Forks seen", s.forks], ["Races lost", s.races_lost],
-    ["Courier credits earned", `${s.credits.earned}/${s.credits.offered}`], ["Links signed", s.links], ["Waiting in outboxes", s.outbox], ["Messages lost", s.dropped],
+    ["Driver credits earned", `${s.credits.earned}/${s.credits.offered}`], ["Links signed", s.links], ["Waiting in outboxes", s.outbox], ["Messages lost", s.dropped],
   ];
   $("counts").replaceChildren(...tiles.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v))));
 }
 
 function renderInvariants() {
   const inv = ui.city.invariants();
-  const names = { door_once: "Door at most once", safe_until: "Safe-until", honest_links: "Honest links verify", forgeries: "Forgeries refused", timebank: "Time bank = confirmed minutes", vouched: "Couriers vouched for", turns: "District turns kept", credits: "Credits split exactly" };
-  $("invariants").replaceChildren(...Object.entries(inv).map(([k, v]) => el("li", { class: v.ok ? "" : "bad" }, el("strong", {}, names[k]), " ", badge(v.ok ? "ok" : "broken"), ` ${v.text}`)));
+  const names = { door_once: "Door at most once", safe_until: "Lot end times kept", honest_links: "Honest links verify", forgeries: "Forgeries refused", timebank: "Time bank = confirmed minutes", vouched: "Drivers vouched for", turns: "District turns kept", credits: "Credits split exactly" };
+  $("invariants").replaceChildren(...Object.entries(inv).map(([k, v]) => el("li", { class: v.ok ? "" : "bad" }, el("strong", {}, names[k]), " ", badge(v.ok ? "ok" : "broken"), ` ${plain(v.text)}`)));
 }
 
 function matches(e) {
@@ -466,6 +466,14 @@ function matches(e) {
   return true;
 }
 
+// The simulation's log names the lot's end time "safe-until" (its field is due). The page says
+// what it is, the lot's end time, the demo's own rule and not food advice.
+const plain = (text) => String(text)
+  .replace(/\bsafe-until passed\b/gi, "lot ended")
+  .replace(/\bpast safe-until\b/gi, "past the lot's end time")
+  .replace(/\bsafe until\b/gi, "ends")
+  .replace(/\bsafe-until\b/gi, "end time");
+
 function ledgerRow(e) {
   const city = ui.city;
   const full = e.id ? [...city.runs.keys()].find((k) => k.startsWith(e.id)) ?? [...city.exchanges.keys()].find((k) => k.startsWith(e.id)) : null;
@@ -475,7 +483,7 @@ function ledgerRow(e) {
   } } : {},
   el("td", {}, clockText(e.t).replace("Day ", "D")),
   el("td", { class: "mono" }, e.id ?? "—"),
-  el("td", {}, e.event, e.note ? el("span", { class: "why" }, e.note) : null),
+  el("td", {}, plain(e.event), e.note ? el("span", { class: "why" }, plain(e.note)) : null),
   el("td", {}, `${e.label} (${e.role})`),
   el("td", {}, badge(e.verdict)),
   el("td", { class: "small" }, e.check));
@@ -503,9 +511,9 @@ const STEPS = {
   offered: (r, e) => `${r.from} offers ${r.title} to ${r.to}.`,
   accepted: (r, e) => `${e.label} takes the run for ${r.title}.`,
   picked_up: (r, e) => `${r.from}'s door checks ${e.label}'s ticket and hands over ${r.title}.`,
-  handed_on: (r, e) => `${e.label} hands ${r.title} on to another courier's phone.`,
+  handed_on: (r, e) => `${e.label} hands ${r.title} on to another driver's phone.`,
   took_over: (r, e) => `${e.label} takes ${r.title} over and signs the credit split.`,
-  received: (r) => `${r.to} signs for ${r.title}. The couriers who carried it earn credits.`,
+  received: (r) => `${r.to} signs for ${r.title}. The drivers who carried it earn credits.`,
   refused: (r) => `${r.to} refuses ${r.title} at its door.`,
   lost: (r, e) => `${e.label} reports ${r.title} lost on the way.`,
 };
@@ -515,7 +523,7 @@ function feedLine(e) {
   const full = e.id ? [...city.runs.keys()].find((k) => k.startsWith(e.id)) : null;
   let text = null;
   if (e.kind === "forgery") {
-    text = e.note;
+    text = plain(e.note);
   } else if (e.kind === "run" && e.ok && full && STEPS[e.event]) {
     const run = city.runs.get(full);
     text = STEPS[e.event]({ title: run.title, from: city.parties.get(run.donor).org, to: city.parties.get(run.receiver).org }, e);
@@ -579,6 +587,26 @@ async function loop() {
     }
     render();
   }
+}
+
+/**
+ * Runs the city's quiet first hour at once, up to its first step a visitor can read (kitchens
+ * open their first offers around noon). A first visit then sees the feed filled at once instead
+ * of an empty list for a minute or more. Every step still happens and is checked; only the
+ * waiting is skipped, and the clock shows the city's real time.
+ *
+ * :return: A promise of the number of city minutes run.
+ */
+async function preroll() {
+  const readable = (e) => e.kind === "run" && e.ok && STEPS[e.event];
+  let minutes = 0;
+  // A city with nothing to say in three hours is left to the clock.
+  while (!ui.city.ledger.some(readable) && minutes < 180) {
+    await serial(() => ui.city.advance(MIN, 400));
+    minutes += 1;
+  }
+  render();
+  return minutes;
 }
 
 function setPlaying(on) {
@@ -691,10 +719,11 @@ export const App = {
 };
 
 const fromUrl = Number.parseInt(new URLSearchParams(location.search).get("seed") ?? "", 10);
-App.ready = start(Number.isFinite(fromUrl) ? fromUrl : 2026).then(() => {
+App.ready = start(Number.isFinite(fromUrl) ? fromUrl : 2026).then(async () => {
   // A first visit starts the clock, so something is moving on the first screen. A link
   // with a seed (someone's saved city) and a reduced-motion setting both wait for Play.
   if (!Number.isFinite(fromUrl) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    await preroll();
     setPlaying(true);
     say($("status"), `Quillbrook from seed ${ui.city.seed} is running. Pause stops the clock.`);
   }

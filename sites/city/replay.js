@@ -29,19 +29,21 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+// Lines quoted word for word from the recording carry data-verbatim: they are what an agent or
+// the visitor said, not the page's own words (so the page's word checks leave them out).
 function line(step) {
-  if (step.kind === "you") return el("li", { class: "you" }, el("strong", {}, "You: "), step.text);
-  if (step.kind === "handoff") return el("li", { class: "handoff" }, el("strong", {}, `${step.from} → ${step.to}: `), el("q", {}, step.text));
+  if (step.kind === "you") return el("li", { class: "you", "data-verbatim": "" }, el("strong", {}, "You: "), step.text);
+  if (step.kind === "handoff") return el("li", { class: "handoff", "data-verbatim": "" }, el("strong", {}, `${step.from} → ${step.to}: `), el("q", {}, step.text));
   if (step.kind === "act") return el("li", { class: "act caption" }, el("strong", {}, `${step.who}: `), step.text);
   if (step.kind === "city") return el("li", { class: "city caption" }, step.text);
   if (step.kind === "confirm") {
     const rows = el("dl");
     for (const [term, value] of step.rows) rows.append(el("dt", {}, term), el("dd", {}, value));
-    return el("li", { class: "confirm" }, el("strong", {}, `${step.who} asks you first: ${step.title}`), el("p", {}, step.text), rows, el("p", { class: "answer" }, `You: ${step.answer}`));
+    return el("li", { class: "confirm", "data-verbatim": "" }, el("strong", {}, `${step.who} asks you first: ${step.title}`), el("p", {}, step.text), rows, el("p", { class: "answer" }, `You: ${step.answer}`));
   }
   // The reply's first line, with the rest (word for word) a click away.
   const [first, ...rest] = step.text.split("\n");
-  return el("li", { class: "reply" }, el("strong", {}, `${step.who} (${step.seconds} s): `), first, el("details", {}, el("summary", {}, "Its whole reply"), el("p", {}, rest.join("\n").trim())));
+  return el("li", { class: "reply", "data-verbatim": "" }, el("strong", {}, `${step.who} (${step.seconds} s): `), first, el("details", {}, el("summary", {}, "Its whole reply"), el("p", {}, rest.join("\n").trim())));
 }
 
 let timer = null;

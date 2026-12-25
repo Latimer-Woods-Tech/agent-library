@@ -178,7 +178,7 @@ export class DriverRun {
       return { ok: false, code: "taken", reason: "Another phone has already accepted this run." };
     }
     if (Date.parse(chain[0].due_at) <= Custody.now()) {
-      return { ok: false, code: "past_safe_until", reason: `This food was safe until ${chain[0].due_at}. Don't take the run.` };
+      return { ok: false, code: "past_safe_until", reason: `This lot ended at ${chain[0].due_at}. Don't take the run.` };
     }
     const data = before.offered_to ? {} : { to: to };
     if (!before.offered_to && !/^https?:\/\/[^/]+$/.test(String(to))) {
@@ -607,7 +607,7 @@ class App {
     }
     for (const run of runs) {
       const li = document.createElement("li");
-      li.textContent = `${run.lot}${run.portions ? `, ${run.portions} portions` : ""}: from ${run.from} to ${run.to}, safe until ${run.safe_until}.${run.lapsed ? " The last driver didn't pick it up." : ""}${run.double_offer ? " The donor offered this lot to another site too: the door may say it's already collected." : ""} `;
+      li.textContent = `${run.lot}${run.portions ? `, ${run.portions} portions` : ""}: from ${run.from} to ${run.to}, ends ${run.safe_until}.${run.lapsed ? " The last driver didn't pick it up." : ""}${run.double_offer ? " The donor offered this lot to another site too: the door may say it's already collected." : ""} `;
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = `Take ${run.lot}`;
@@ -660,7 +660,7 @@ class App {
         const by = Date.parse(run.last_at) + DriverRun.LAPSE_MINUTES * 60000;
         due = !Number.isFinite(by) ? "" : by > Date.now() ? ` Pick up by ${new Date(by).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, or the run opens to other drivers.` : " The pickup time has passed: another driver may take this run.";
       }
-      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Safe until ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}${due}${sent}`;
+      status.textContent = `${run.lot} from ${run.from} to ${run.to}. Ends ${run.safe_until}. Step: ${steps[run.state] ?? run.state}${why}.${left}${due}${sent}`;
     }
     document.getElementById("record").value = chain ? JSON.stringify(chain) : "";
     // The status sits at the top; the buttons are far below it on a phone. Screen readers

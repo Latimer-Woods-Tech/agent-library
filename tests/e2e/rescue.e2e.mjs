@@ -17,7 +17,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Browser, Tap, pause, waitFor } from "./harness.mjs";
+import { Browser, Tap, pause, phoneChecks, waitFor } from "./harness.mjs";
 
 const PORTS = { home: 9100, desk: 9101, mimir: 9102, reference: 9103, kitchen: 9104, bakery: 9105, shelter: 9106, pantry: 9107, driver: 9108 };
 const ORIGIN = Object.fromEntries(Object.entries(PORTS).map(([id, port]) => [id, `http://127.0.0.1:${port}`]));
@@ -189,6 +189,18 @@ async function main() {
     const signed = JSON.parse(await shelter.eval(`document.querySelector("#arrive-signed").value || "null"`));
     check(signed?.at(-1)?.event === "received" && signed.at(-1).data?.site === ORIGIN.shelter, "the shelter signs received with its own key", signed?.at(-1));
     check(/already ended: received/.test(await arrive(shelter, signed)), "a received run can't be signed again");
+
+    // Every page on a 390px phone, as a first-time visitor opens it: nothing scrolls sideways,
+    // the page never calls food safe, and every control is big enough for a thumb.
+    for (const id of Object.keys(PORTS)) {
+      const fresh = await browser.open(`${ORIGIN[id]}/`, await browser.context());
+      await pause(1500);
+      await phoneChecks(fresh, check, id, { taps: true });
+      if (["kitchen", "bakery", "shelter", "pantry", "desk", "mimir", "reference"].includes(id)) {
+        check(await fresh.eval(`document.querySelector("#ns-input")?.getAttribute("aria-label")?.length > 0`), `${id}: the message box has a name a screen reader says`);
+        check(await fresh.eval(`document.querySelector("details.key-settings")?.open === false`), `${id}: the key settings start closed`);
+      }
+    }
 
     check(browser.errors.length === 0, "no page threw an uncaught error", browser.errors);
   } catch (error) {

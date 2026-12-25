@@ -10,22 +10,15 @@
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="script.js"></script>
   <script type="module" src="site.js"></script>
+  <script type="module" src="chat-dress.js"></script>
   <script type="module" src="replay.js"></script>
 </head>
 <body>
-  <div class="banner" role="note">Demo: Quillbrook and every organization in it are fictional. No real food moves, nothing is charged, and nobody is named. Safe-until is the demo's own rule, not food-safety advice.</div>
-  <nav class="sites" aria-label="The demo's sites"><a href="https://home.agentlibrary.example/">IJUSTUS</a> <a href="https://kitchen.agentlibrary.example/">Kitchen</a> <a href="https://bakery.agentlibrary.example/">Bakery</a> <a href="https://shelter.agentlibrary.example/">Shelter</a> <a href="https://pantry.agentlibrary.example/">Fridge</a> <a href="https://driver.agentlibrary.example/">Courier</a> <a href="https://city.agentlibrary.example/" aria-current="page">The city</a></nav>
-  <div class="hero">
-  <div class="hero-side">
+  <div class="banner" role="note">Demo: Quillbrook and every organization in it are fictional. No real food moves, nothing is charged, and nobody is named. Each lot's end time is the demo's own rule, not food-safety advice.</div>
+  <nav class="sites" aria-label="The demo's sites"><a href="https://home.agentlibrary.example/">IJUSTUS</a> <a href="https://kitchen.agentlibrary.example/">Kitchen</a> <a href="https://bakery.agentlibrary.example/">Bakery</a> <a href="https://shelter.agentlibrary.example/">Shelter</a> <a href="https://pantry.agentlibrary.example/">Fridge</a> <a href="https://driver.agentlibrary.example/">Driver</a> <a href="https://neighbors.agentlibrary.example/">Neighbours</a> <a href="https://city.agentlibrary.example/" aria-current="page">The city</a></nav>
   <header class="top">
     <h1>Quillbrook</h1>
-    <p class="lede">Tonight kitchens across town have food left over, and fridges and shelters could serve it. Nobody runs a dispatch desk. Each place has its own agent, working for its own side, and a signed ticket is the only contract between them.</p>
-    <ol class="how" aria-label="How a run works">
-      <li><strong>Offer.</strong> A kitchen's agent decides what it can spare and signs a ticket for each lot, naming the receiver it goes to.</li>
-      <li><strong>Take the run.</strong> A volunteer courier's phone, vouched for by its co-op, takes the run. Only one phone can hold it.</li>
-      <li><strong>Carry.</strong> The kitchen's door checks the phone's ticket before it hands the lot over. At the end of a shift, the phone may hand the lot on to another.</li>
-      <li><strong>Sign for it.</strong> The receiver signs on arrival, and the couriers earn credits a partner can exchange.</li>
-    </ol>
+    <p class="lede">Food rescue with no dispatcher: every kitchen, shelter and volunteer driver's phone in this fictional town runs its own agent, and a signed ticket is the only contract between them.</p>
     <div class="row cta">
       <button type="button" id="watch">Watch the city run</button>
       <a class="button quiet" href="#assistant">Ask the city desk</a>
@@ -33,88 +26,101 @@
     </div>
   </header>
 
-  <section id="story" aria-labelledby="story-h">
-    <h2 id="story-h">What's happening</h2>
-    <p class="note small">Each step in plain words, newest first. Every one is a signed record the other side checked. Press Proof to see it.</p>
-    <ol id="feed" class="feed" aria-live="off"><li class="note">Press Watch the city run, or Play, to start the clock.</li></ol>
-  </section>
-  </div>
-
-  <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-    <h2 id="assistant-heading">Ask the city desk</h2>
-    <p>Every part of the city has its own agent: donors, receivers, drivers, neighbours, the time bank, and one that makes trouble. The desk hands your request to the right one, and you confirm each signed act before it happens.</p>
-    <div class="replay" role="group" aria-labelledby="replay-h">
-      <h3 id="replay-h">A recorded run</h3>
-      <p class="note small">One real session with the city's agents on 24 December 2026 (model: <code>openai/gpt-4o-mini</code>), replayed here and not live. What they said is word for word; lines in italics are our captions of the trace, and the pacing is made up. The recording is in the demo's public code, next to the city's tests. Add your own key below to ask them yourself.</p>
-      <ol id="replay-steps" class="replay-steps" aria-live="off"></ol>
-      <button type="button" id="replay-again" class="quiet">Watch it again</button>
-    </div>
-    <p class="small">Try: <q>Have Lantern Row Kitchen release its leftover food.</q> <q>Which runs are on the road right now?</q> <q>Forge a pickup and show me it gets refused.</q></p>
-    <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
-    <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-    <div id="agent-app">
-      <div data-ns-slot="header"></div>
-      <div class="assistant-panels">
-        <div data-ns-slot="chat"></div>
-        <div data-ns-slot="agents"></div>
-      </div>
-      <div data-ns-slot="settings"></div>
-    </div>
-  </section>
-  </div>
-
   <main>
-    <section class="controls" aria-labelledby="controls-h">
-      <h2 id="controls-h" class="visually-hidden">Clock</h2>
-      <div class="row">
-        <button type="button" id="play" aria-pressed="false">Play</button>
-        <label class="inline" for="speed">Speed
-          <select id="speed">
-            <option value="1">1x</option>
-            <option value="10">10x</option>
-            <option value="30">30x</option>
-            <option value="60" selected>60x</option>
-          </select>
-        </label>
-        <button type="button" id="skip" class="quiet">Skip 1 hour</button>
-        <p id="clock" class="clock" aria-live="off">Day 1, 11:00</p>
-      </div>
-      <form id="seed-form" class="row">
-        <label class="inline" for="seed">Seed <input id="seed" inputmode="numeric" pattern="[0-9]{1,10}" size="10" autocomplete="off"></label>
-        <button type="submit" class="quiet">New city from this seed</button>
-        <p class="note small">The same seed gives the same streets, keys and history.</p>
-      </form>
-      <p id="status" role="status" aria-live="polite">Making the city's keys…</p>
-    </section>
+    <div class="stage">
+        <section class="map-card" aria-labelledby="map-h">
+          <h2 id="map-h">The city</h2>
+          <div class="map-wrap">
+            <svg id="map" viewBox="0 0 900 620" role="group" aria-label="Map of Quillbrook: a street grid with donors, receivers, drivers and neighbours"></svg>
+          </div>
+          <ul class="key" aria-label="Map key">
+            <li><span class="sw donor"></span> donor</li>
+            <li><span class="sw receiver"></span> receiver</li>
+            <li><span class="sw driver"></span> driver's phone</li>
+            <li><span class="sw carrying"></span> carrying a lot</li>
+            <li><span class="sw neighbour"></span> neighbour</li>
+            <li><span class="sw relay"></span> relay</li>
+          </ul>
+          <p class="note small">Pick a building or a person on the map, or from the list, to act as them with their own key.</p>
+          <label for="who">Be</label>
+          <select id="who"><option value="">Nobody: let the city run itself</option></select>
+        </section>
 
-    <div class="layout">
-      <section class="map-card" aria-labelledby="map-h">
-        <h2 id="map-h">The city</h2>
-        <p class="note small">Pick a building or a person on the map, or from the list, to act as them with their own key.</p>
-        <label for="who">Be</label>
-        <select id="who"><option value="">Nobody: let the city run itself</option></select>
-        <div class="map-wrap">
-          <svg id="map" viewBox="0 0 900 620" role="group" aria-label="Map of Quillbrook: a street grid with donors, receivers, drivers and neighbours"></svg>
+      <div class="stage-side">
+      <section class="controls" aria-labelledby="controls-h">
+        <h2 id="controls-h" class="visually-hidden">Clock</h2>
+        <div class="row">
+          <button type="button" id="play" aria-pressed="false">Play</button>
+          <label class="inline" for="speed">Speed
+            <select id="speed">
+              <option value="1">1x</option>
+              <option value="10">10x</option>
+              <option value="30">30x</option>
+              <option value="60" selected>60x</option>
+            </select>
+          </label>
+          <button type="button" id="skip" class="quiet">Skip 1 hour</button>
+          <p id="clock" class="clock" aria-live="off">Day 1, 11:00</p>
         </div>
-        <ul class="key" aria-label="Map key">
-          <li><span class="sw donor"></span> donor</li>
-          <li><span class="sw receiver"></span> receiver</li>
-          <li><span class="sw driver"></span> driver's phone</li>
-          <li><span class="sw carrying"></span> carrying a lot</li>
-          <li><span class="sw neighbour"></span> neighbour</li>
-          <li><span class="sw relay"></span> relay</li>
-        </ul>
+        <p id="status" role="status" aria-live="polite">Making the city's keys…</p>
       </section>
+
+      <section id="story" aria-labelledby="story-h">
+        <h2 id="story-h">What's happening</h2>
+        <p class="note small">Each step in plain words, newest first. Every one is a signed record the other side checked. Press Proof to see it.</p>
+        <ol id="feed" class="feed" aria-live="off"><li class="note">The clock is stopped. Press Play to start the city.</li></ol>
+      </section>
+
+        <section class="dispatcher" aria-labelledby="dispatcher-h">
+          <h2 id="dispatcher-h">Dispatcher</h2>
+          <p class="empty">Empty, all night.</p>
+          <p class="small">Nobody hands out the runs. A kitchen's agent picks who to offer a lot to; a driver's phone picks a run, and the first to write it at the relay holds it; the receiver signs how it ended. The relay only passes signed records on: it can't sign one, or change one without the change being caught.</p>
+        </section>
+      </div>
+    </div>
 
       <section id="party" class="party" aria-labelledby="party-h" aria-live="polite">
         <h2 id="party-h">Nobody picked</h2>
         <div id="party-body"><p class="note">The city runs itself. Pick someone to act as them.</p></div>
         <p id="party-status" role="status" hidden></p>
       </section>
-    </div>
 
+    <section class="how-card" aria-labelledby="how-h">
+      <h2 id="how-h">How a run works</h2>
+      <ol class="how" aria-label="How a run works">
+      <li><strong>Offer.</strong> A kitchen's agent decides what it can spare and signs a ticket for each lot, naming the receiver it goes to.</li>
+      <li><strong>Take the run.</strong> A volunteer driver's phone, vouched for by its co-op, takes the run. Only one phone can hold it.</li>
+      <li><strong>Carry.</strong> The kitchen's door checks the phone's ticket before it hands the lot over. At the end of a shift, the phone may hand the lot on to another.</li>
+      <li><strong>Sign for it.</strong> The receiver signs on arrival, and the drivers earn credits a partner can exchange.</li>
+    </ol>
+    </section>
 
-
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask the city desk</h2>
+      <p>Every part of the city has its own agent: donors, receivers, drivers, neighbours, the time bank, and one that makes trouble. The desk hands your request to the right one, and you confirm each signed act before it happens.</p>
+      <div class="assistant-cols">
+      <div class="replay" role="group" aria-labelledby="replay-h">
+        <h3 id="replay-h">A recorded run</h3>
+        <p class="note small">One real session with the city's agents on 24 December 2026 (model: <code>openai/gpt-4o-mini</code>), replayed here and not live. What they said is word for word; lines in italics are our captions of the trace, and the pacing is made up. The recording is in the demo's public code, next to the city's tests. Add your own key below to ask them yourself.</p>
+        <p class="note small legend">Who is who: the city names its parties by role. Donor 1 is Lantern Row Kitchen, Receiver 4 is Underhill Shelter, and Driver 11 is one volunteer's phone. The replies' end-time line quotes the agent as it wrote it: it is the lot's end time, the demo's own rule, not food advice.</p>
+        <ol id="replay-steps" class="replay-steps" aria-live="off"></ol>
+        <button type="button" id="replay-again" class="quiet">Watch it again</button>
+      </div>
+      <div class="assistant-live">
+      <p class="small">Try: <q>Have Lantern Row Kitchen release its leftover food.</q> <q>Which runs are on the road right now?</q> <q>Forge a pickup and show me it gets refused.</q></p>
+      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <details class="key-settings"><summary>⚙ Ask with your own model key</summary><div data-ns-slot="settings"></div></details>
+      </div>
+      </div>
+      </div>
+    </section>
 
 
     <section aria-labelledby="trouble-h">
@@ -129,7 +135,7 @@
         <div><button type="button" data-trouble="drawer">A phone in a drawer for a day</button><p class="small">A driver's phone goes dark mid-run: its acceptance lapses at the relay and another phone may take the run.</p></div>
         <div><button type="button" data-trouble="skew" aria-pressed="false">A phone's clock 12 minutes fast</button><p class="small">Checkers allow 5 minutes either way: its links are refused as bad_time.</p></div>
         <div><button type="button" data-trouble="double">A donor releases one lot twice</button><p class="small">Both records verify. Only the door can stop the second handover. An open issue, shown below.</p></div>
-        <div><button type="button" data-trouble="forger">The forger tries everything</button><p class="small">Tamper, replay, a copied chain, a weak or respelled key, a stretched safe-until, and more.</p></div>
+        <div><button type="button" data-trouble="forger">The forger tries everything</button><p class="small">Tamper, replay, a copied chain, a weak or respelled key, a stretched end time, and more.</p></div>
         <div><button type="button" data-trouble="clear" class="quiet">Clear trouble</button></div>
       </div>
       <p id="trouble-status" role="status" hidden></p>
@@ -144,10 +150,16 @@
       <button type="button" id="chain-close" class="quiet">Close</button>
     </section>
 
-
-
     <details class="engineers">
       <summary><h2>For engineers: counters, invariants, ledger, open issues</h2></summary>
+    <section aria-labelledby="seed-h">
+      <h2 id="seed-h">Another city</h2>
+      <form id="seed-form" class="row">
+        <label class="inline" for="seed">Seed <input id="seed" inputmode="numeric" pattern="[0-9]{1,10}" size="10" autocomplete="off"></label>
+        <button type="submit" class="quiet">New city from this seed</button>
+        <p class="note small">The same seed gives the same streets, keys and history.</p>
+      </form>
+    </section>
     <section aria-labelledby="counts-h">
       <h2 id="counts-h">Counters</h2>
       <dl id="counts" class="tiles"></dl>
@@ -177,7 +189,7 @@
       <ul class="issues">
         <li><strong>A donor who promises one lot twice.</strong> Both tickets and both offers verify. The door is the last word: it hands the lot over once and refuses the second with <code>already_collected</code>. The relay now keeps each lot's offers and passes on proof (<code>Custody.doubleOffer</code>) that the second receiver can check, but only when both offers reach the same relay under the same lot key. The protocol also has receivers pass each offer they hold to the peers they know (<code>Custody.offerOf</code>), so two offers can meet with no relay; in the simulator that cuts the histories where a receiver still counts on food promised elsewhere from 69 to 3 of 120 on the Mars profile. This city doesn't run peer links yet. A donor who names the same food with two item ids is still caught only at the door.
           <ol id="double-steps" class="entries"></ol></li>
-        <li><strong>A lot key is an item id and a day.</strong> Two lots with one item id on one day share a key, so a donor gives each lot its own id. A lot whose safe-until crosses midnight changes key.</li>
+        <li><strong>A lot key is an item id and a day.</strong> Two lots with one item id on one day share a key, so a donor gives each lot its own id. A lot whose end time crosses midnight changes key.</li>
         <li><strong>Two keys, one person.</strong> The time bank counts minutes both sides signed, but nothing stops one person holding both keys. Only membership (who vouches for a key) can stop it. <span id="sybil"></span></li>
         <li><strong>Clocks.</strong> Every check allows 5 minutes of clock skew and no more: a phone whose clock runs fast has its links refused until its clock is right.</li>
         <li><strong>Slow links.</strong> A relay behind a slow link must be set to take records that long in transit (<code>max_transit_ms</code>); this page sets it for the Mars link. Food leases of 45 minutes don't survive a 22-minute light delay each way.</li>

@@ -62,7 +62,7 @@ test("every file that guards custody, value or trust has a mutation, and the pla
     assert.ok(m.tests.length && m.tests.every((t) => plan.tests[t]), `${m.name}: unknown test`);
   }
   for (const command of Object.values(plan.tests)) {
-    const file = command.match(/ ((?:protocol|sites|relay)\/\S+)$/)?.[1];
+    const file = command.match(/ ((?:protocol|sites|relay|tests)\/\S+)$/)?.[1];
     assert.ok(file && existsSync(new URL(file, root)), command);
   }
 });

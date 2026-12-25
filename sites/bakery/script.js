@@ -153,7 +153,7 @@ class ShelfPage {
    */
   async checkout(args) {
     const result = await Library.checkout(args);
-    this.changed(result, `Claimed ${result.title ?? ""}. Safe until ${result.slip?.due_at ?? ""}.`);
+    this.changed(result, `Claimed ${result.title ?? ""}. The lot ends ${result.slip?.due_at ?? ""}.`);
     return result;
   }
 
@@ -274,9 +274,12 @@ export class App {
     const terms = Library.TERMS;
     App.set("shelf-name", catalog.shelf);
     App.set("shelf-notice", catalog.reference_notice);
-    App.set("terms-period", `Set per lot: a ticket is safe until the lot's time after the start of the ${terms.slip_window_minutes}-minute slot it is claimed in. Each lot below says how long.`);
+    App.set("terms-period", `Set per lot: a ticket ends at the lot's time after the start of the ${terms.slip_window_minutes}-minute slot it is claimed in. Each lot below says how long.`);
     App.set("terms-limit", `${terms.max_loans} at a time`);
-    App.set("terms-renew", terms.no_renewal_reason);
+    // The signed terms keep their old wording (changing it would change every signed ticket), so
+    // the page shows the same rule in its own words: a lot has an end time, the demo's own rule,
+    // and the page never calls food safe.
+    App.set("terms-renew", "A ticket can't be extended. It ends at the lot's end time, and no signature exists for a later one.");
     App.set("terms-bearer", terms.bearer);
     App.set("terms-billing", terms.billing);
     App.set("terms-privacy", terms.privacy);
@@ -427,7 +430,7 @@ export class App {
       } else {
         const safe = document.createElement("p");
         safe.className = "note";
-        safe.textContent = `Safe for up to ${Library.holdMinutes(id)} minutes after the ticket's ${Library.TERMS.slip_window_minutes}-minute slot starts.`;
+        safe.textContent = `Ends ${Library.holdMinutes(id)} minutes after the ticket's ${Library.TERMS.slip_window_minutes}-minute slot starts.`;
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = `Claim ${item.title}`;
@@ -465,7 +468,7 @@ export class App {
       const li = document.createElement("li");
       const minutes = Math.max(0, Math.ceil((Date.parse(loan.due_at) - Library.now()) / 60000));
       const line = document.createElement("p");
-      line.textContent = `${Library.CATALOG.items[loan.item_id]?.title}: safe until ${loan.due_at} (${minutes} min left). Ticket ${loan.slip_id}.`;
+      line.textContent = `${Library.CATALOG.items[loan.item_id]?.title}: ends ${loan.due_at} (${minutes} min left). Ticket ${loan.slip_id}.`;
       li.append(line);
       for (const [label, handler] of [["Show pickup", App.onOpen], ["Release", App.onReturn]]) {
         const button = document.createElement("button");
@@ -496,7 +499,7 @@ export class App {
     for (const card of requests) {
       const li = document.createElement("li");
       const line = document.createElement("p");
-      line.textContent = `${card.from} takes ${card.takes.join(", ")}${card.diet?.length ? `, only ${card.diet.join(" and ")}` : ""}${card.avoid?.length ? `, nothing containing ${card.avoid.join(", ").replace(/_/g, " ")}${card.no_traces ? " nor traces of it" : ""}` : ""}: about ${card.portions} portions, at least ${card.min_minutes_left} minutes of safe time, until ${card.until}. Offered: ${card.offers.map((t) => t.item_id).join(", ") || "nothing yet"}.${card.withdrawn?.length ? ` Withdrawn (gone): ${card.withdrawn.map((w) => w.item_id).join(", ")}.` : ""}`;
+      line.textContent = `${card.from} takes ${card.takes.join(", ")}${card.diet?.length ? `, only ${card.diet.join(" and ")}` : ""}${card.avoid?.length ? `, nothing containing ${card.avoid.join(", ").replace(/_/g, " ")}${card.no_traces ? " nor traces of it" : ""}` : ""}: about ${card.portions} portions, at least ${card.min_minutes_left} minutes left before the lot ends, until ${card.until}. Offered: ${card.offers.map((t) => t.item_id).join(", ") || "nothing yet"}.${card.withdrawn?.length ? ` Withdrawn (gone): ${card.withdrawn.map((w) => w.item_id).join(", ")}.` : ""}`;
       li.append(line);
       for (const fit of card.fits) {
         const button = document.createElement("button");
@@ -560,7 +563,7 @@ export class App {
       return;
     }
     box.hidden = false;
-    box.textContent = result.ok ? `${result.title} (safe until ${result.due_at})\n${JSON.stringify(result.preview, null, 2)}` : result.reason;
+    box.textContent = result.ok ? `${result.title} (ends ${result.due_at})\n${JSON.stringify(result.preview, null, 2)}` : result.reason;
   }
 
   /**

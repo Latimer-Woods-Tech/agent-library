@@ -1,4 +1,4 @@
-# Juniper Row Neighbours assistant (Agent Library demo; the neighbourhood is fictional).
+# Wren Hollow Neighbours assistant (Agent Library demo; the neighbourhood is fictional).
 # Source of truth for neighbors_board.network.json. This agent works for the person on this
 # phone: it fills in posts and steps, and the board (board.js on exchange.js) checks each one.
 #
@@ -28,14 +28,14 @@
 
     "commondefs": {
         "replacement_strings": {
-            "site_name": "Juniper Row Neighbours",
+            "site_name": "Wren Hollow Neighbours",
 
             "grounding_rules": """
 Facts come only from website_* tool results and from this conversation.
 If a result does not contain a fact, say you do not know. Do not guess.
 Never invent ids, keys, slots, minutes, offers or states.
 Offer only what your tools can do. Everything you do, the page itself also does.
-The board cannot: take or show payment, prices or fares; hold names, addresses, phone numbers or times in a post (only the person's own words do, sealed so only the room's members can read them); arrange paid childcare or paid eldercare; promise anyone will turn up. Juniper Row is fictional: say so if asked.
+The board cannot: take or show payment, prices or fares; hold names, addresses, phone numbers or times in a post (only the person's own words do, sealed so only the room's members can read them); arrange paid childcare or paid eldercare; promise anyone will turn up. Wren Hollow is fictional: say so if asked.
 Reading tool results:
 - Status "succeeded": it ran. Report the values in the result.
 - Status "succeeded" with result.ok false: the site refused and nothing changed. Tell the visitor result.reason and ask for what is missing.
@@ -65,7 +65,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
         {
             "name": "front_man",
             "function": {
-                "description": "The Juniper Row board's assistant for the person on this phone: reads the board, posts, takes the next step on an exchange, and shows their hours.",
+                "description": "The Wren Hollow board's assistant for the person on this phone: reads the board, posts, takes the next step on an exchange, and shows their hours.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -93,7 +93,7 @@ How to work:
         {
             "name": "board_reader",
             "function": {
-                "description": "Reads the Juniper Row board and finds the posts that fit what the person can give or needs, with their ids and the steps open to this phone.",
+                "description": "Reads the Wren Hollow board and finds the posts that fit what the person can give or needs, with their ids and the steps open to this phone.",
                 "parameters": {
                     "type": "object",
                     "properties": {

@@ -153,3 +153,25 @@ fieldset { border: 1px solid var(--border, #767676); margin: 0.5rem 0; }
 .move label { display: grid; gap: 2px; margin: 0; font-weight: 400; font-size: .9rem; }
 .move button { margin-top: 0; min-height: 44px; }
 .hours { font-size: 1.1rem; }
+
+/* Links across the demo's sites, so a visitor can walk from the board to the rest. */
+.sites { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 16px; padding:6px 16px; border-bottom:1px solid var(--border); font-size:14px; }
+.sites a { color:var(--primary); text-decoration:none; padding:4px 0; }
+.sites a[aria-current="page"] { font-weight:700; text-decoration:underline; }
+
+/* The chat panel, dressed from the page's side (the runtime stays as published). The agent cards
+   name each agent; the raw web address under the name is for engineers, and on a local run it
+   reads 127.0.0.1. A missing key is the normal state for a visitor, not an error, so its badge
+   is calm. The key settings sit behind one summary that is easy to tap. */
+#agent-app .ns-anode .ns-aaddr { display: none; }
+#agent-app .ns-llmbadge.error { background: transparent; color: inherit; border: 1px solid currentColor; font-weight: 600; opacity: .75; }
+#agent-app details.key-settings > summary { min-height: 2.75rem; display: flex; align-items: center; padding: .5rem .75rem; cursor: pointer; font-weight: 600; }
+
+/* Tap targets: every control at least 24px each way, so a thumb on a phone can hit it. */
+input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; }
+#agent-app summary { min-height: 1.75rem; }
+
+/* A form's one column may shrink below its longest option: a long post kind in the select
+   otherwise pushed the page to 478px on a 390px phone. */
+form { grid-template-columns: minmax(0, 1fr); }
+select, textarea { max-width: 100%; min-width: 0; }

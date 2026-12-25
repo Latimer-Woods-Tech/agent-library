@@ -30,14 +30,14 @@ const sites = [
   { id: "desk", network: "library_desk", placeholder: "https://desk.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "library_desk.hocon", "links.json", "desk_logic.js"], calls: ["mimir", "reference"] },
   { id: "mimir", network: "shelf_mimir", placeholder: "https://mimir.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_mimir.hocon", "bridge/borrow-window.js"], calls: [] },
   { id: "reference", network: "shelf_reference", placeholder: "https://reference.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelf_reference.hocon", "bridge/borrow-window.js"], calls: [] },
-  { id: "kitchen", network: "kitchen_rescue", placeholder: "https://kitchen.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "kitchen_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"], calls: ["relay"], slips: true },
-  { id: "bakery", network: "bakery_rescue", placeholder: "https://bakery.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "bakery_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"], calls: ["relay"], slips: true },
+  { id: "kitchen", network: "kitchen_rescue", placeholder: "https://kitchen.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "kitchen_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"], calls: ["relay"], reads: ["bakery"], slips: true },
+  { id: "bakery", network: "bakery_rescue", placeholder: "https://bakery.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "bakery_rescue.hocon", "bridge/borrow-window.js", "relay-link.js", "room-bar.js"], calls: ["relay"], reads: ["kitchen"], slips: true },
   { id: "shelter", network: "shelter_intake", placeholder: "https://shelter.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "shelter_intake.hocon", "links.json", "intake-config.js", "relay-link.js", "room-bar.js"], calls: ["kitchen", "bakery", "relay"] },
   { id: "pantry", network: "pantry_intake", placeholder: "https://pantry.agentlibrary.example", rewrite: ["index.html", "agent-manifest.json", "pantry_intake.hocon", "links.json", "intake-config.js", "relay-link.js", "room-bar.js"], calls: ["kitchen", "bakery", "relay"] },
   // The driver's phone page: plain HTML and the custody record, no agent.
-  { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html", "relay-link.js", "room-bar.js"], calls: ["relay"] },
+  { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html", "relay-link.js", "room-bar.js"], calls: ["relay"], reads: ["kitchen", "bakery"] },
   // The neighbours' board: posts and steps on the exchange protocol, with its assistant.
-  { id: "neighbors", network: "neighbors_board", placeholder: "https://neighbors.agentlibrary.example", rewrite: ["relay-link.js"], calls: ["relay"] },
+  { id: "neighbors", network: "neighbors_board", placeholder: "https://neighbors.agentlibrary.example", rewrite: ["index.html", "relay-link.js"], calls: ["relay"], reads: ["kitchen", "bakery"] },
   // The city: a fictional city running the protocol in one page, with its own relay inside it,
   // and its city desk (one agent per sector). It calls no other host, so nothing in it is
   // rewritten.
@@ -49,6 +49,8 @@ const sites = [
 
 // `calls`: the sites a site's pages fetch (its Content-Security-Policy connect-src). A called site
 // with a network is also framed (frame-src): the caller loads its bridge page to run its network.
+// `reads`: sites a site's pages only fetch public files from (connect-src, no frame): the room
+// sites read each partner donor's agent-manifest.json to check a run's ticket (relay-link.js).
 // `slips`: the site publishes tickets other sites fetch by reference, so its slips/ gets CORS.
 
 // The sites that sign tickets with their own key; gen-demo-keys re-signs them for the real origin.
@@ -193,7 +195,7 @@ async function writeHeaders(output, site, origins) {
   const policy = {
     network: site.network,
     slips: Boolean(site.slips),
-    connect: [...new Set([...site.calls.map((id) => origins[id]), ...models])],
+    connect: [...new Set([...site.calls, ...(site.reads ?? [])].map((id) => origins[id]).concat(models))],
     frame: framed(site).map((id) => origins[id]),
     callers: sites.filter((caller) => caller.calls && framed(caller).includes(site.id)).map((caller) => origins[caller.id]),
   };

@@ -4,16 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Juniper Row Neighbours: help, lend, share (fictional demo)</title>
+  <title>Wren Hollow Neighbours: help, lend, share (fictional demo)</title>
   <meta name="description" content="A fictional neighbourhood board in the Agent Library demo. Neighbours ask for a hand, lend things, share rides, cover pet care and fill shifts, on signed records that carry no names, addresses or prices.">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="script.js"></script>
   <script type="module" src="site.js"></script>
+  <script type="module" src="chat-dress.js"></script>
 </head>
 <body>
-  <div class="banner" role="note">Demo: Juniper Row is a fictional neighbourhood. Nothing here is real, and nothing is ever charged.</div>
+  <div class="banner" role="note">Demo: Wren Hollow is a fictional neighbourhood. Nothing here is real, and nothing is ever charged.</div>
+  <nav class="sites" aria-label="The demo's sites"><a href="https://home.agentlibrary.example/">IJUSTUS</a> <a href="https://kitchen.agentlibrary.example/">Kitchen</a> <a href="https://bakery.agentlibrary.example/">Bakery</a> <a href="https://shelter.agentlibrary.example/">Shelter</a> <a href="https://pantry.agentlibrary.example/">Fridge</a> <a href="https://driver.agentlibrary.example/">Driver</a> <a href="https://neighbors.agentlibrary.example/" aria-current="page">Neighbours</a> <a href="https://city.agentlibrary.example/">The city</a></nav>
   <header class="top">
-    <h1>Juniper Row Neighbours</h1>
+    <h1>Wren Hollow Neighbours</h1>
     <p class="tag">Ask for a hand, lend something, share a ride, cover pet care or fill shifts. Every step is signed on your phone, and the records carry no names, addresses or prices.</p>
   </header>
   <main>
@@ -64,7 +66,7 @@
     </section>
 
     <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-      <h2 id="assistant-heading">Ask the Juniper Row board</h2>
+      <h2 id="assistant-heading">Ask the Wren Hollow board</h2>
       <p>This assistant works for you on this board. Tell it what you need or can give in your own words: it fills in the post or the step, and you confirm before anything is signed. Everything it does, the page above does too.</p>
       <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
       <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
@@ -74,7 +76,7 @@
           <div data-ns-slot="chat"></div>
           <div data-ns-slot="agents"></div>
         </div>
-        <div data-ns-slot="settings"></div>
+        <details class="key-settings"><summary>⚙ Ask with your own model key</summary><div data-ns-slot="settings"></div></details>
       </div>
     </section>
   </main>

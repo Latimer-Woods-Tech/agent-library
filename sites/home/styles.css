@@ -31,3 +31,10 @@ textarea { font:inherit; padding:10px 12px; border:1px solid var(--border); bord
 .sites li { border:1px solid var(--border); border-radius:8px; padding:12px; }
 .sites a { font-weight:600; color:var(--primary); }
 .sites p { margin:4px 0 0; color:var(--muted); font-size:.95rem; }
+
+/* The first screen: the story in one sentence and one way in. */
+.top h1 { font-size:clamp(1.8rem, 5vw, 2.6rem); line-height:1.15; }
+.lede { font-size:1.15rem; margin:10px 0 14px; max-width:60ch; }
+.go { margin:0 0 6px; }
+a.button { display:inline-block; background:var(--primary); color:#fff; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:8px; min-height:44px; }
+a.button:hover { filter:brightness(1.1); }

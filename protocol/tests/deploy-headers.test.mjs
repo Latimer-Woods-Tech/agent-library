@@ -115,6 +115,7 @@ class DeployHeadersTest {
       [{ "links.json": JSON.stringify({ networks: { a: { b: `${KITCHEN}/kitchen_rescue` } } }) }, /links\.json a calls https:\/\/kitchen/],
       [{ "relay-link.js": `const RULES = { base: "${RELAY}" };` }, /relay-link\.js calls https:\/\/relay/],
       [{ "intake-config.js": `kitchens: [{ site: "${KITCHEN}/" }]` }, /intake-config\.js calls https:\/\/kitchen/],
+      [{ "relay-link.js": `const RULES = { donors: ["${KITCHEN}"] };` }, /relay-link\.js donors calls https:\/\/kitchen/],
       [{ "runtime/ui.js": 'const R = { router: "https://api.model.example/v1" };' }, /chat runtime calls https:\/\/api\.model\.example/],
       [{ "runtime/otari-connect.js": 'static TOKEN_URL = "https://auth.model.example/token";' }, /chat runtime calls https:\/\/auth\.model\.example/],
     ];

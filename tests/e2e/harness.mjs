@@ -186,3 +186,47 @@ export class Page {
     await this.eval(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes(${JSON.stringify(text)}) && !b.disabled).click()`, { gesture: true });
   }
 }
+
+/**
+ * The checks every page gets on a phone: at 390px wide nothing scrolls sideways, the page's own
+ * words never call food "safe" (the lot's end time is the demo's own rule, not food advice), and
+ * optionally every control is at least 24px in both directions so a thumb can hit it.
+ *
+ * Words quoted from the recorded run (marked data-verbatim) are what an agent said, kept word for
+ * word, so they are not the page's own words and are left out. Hidden text (a closed summary, a
+ * template) is included: a visitor can open it.
+ *
+ * :param page: The page, already loaded.
+ * :param check: The tap's check function.
+ * :param name: The page's name for the check lines.
+ * :param taps: True to check the size of every control.
+ * :return: A promise of {overflow, safe, small}.
+ */
+export async function phoneChecks(page, check, name, { taps = false } = {}) {
+  const send = (method, params = {}) => page.browser.send(method, params, page.sessionId);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await pause(500);
+  const seen = await page.eval(`(() => {
+    const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    const words = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      if (node.parentElement.closest("script, style, noscript, [data-verbatim]")) continue;
+      words.push(node.textContent);
+    }
+    const text = words.join(" ") + " " + document.title + " " + (document.querySelector('meta[name="description"]')?.content ?? "");
+    const safe = text.match(/[^.\\n]{0,40}\\bsafe\\b[^.\\n]{0,40}/gi) ?? [];
+    const small = [...document.querySelectorAll("button, select, summary, input:not([type=hidden]), textarea, a")]
+      .filter((el) => el.checkVisibility() && !(el.tagName === "A" && el.closest("p, li:not(nav li), dd, td")))
+      .map((el) => [el, el.getBoundingClientRect()])
+      .filter(([, r]) => r.width > 0 && (r.width < 24 || r.height < 24))
+      .map(([el, r]) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + " " + (el.textContent || el.value || el.type).trim().slice(0, 20) + " " + Math.round(r.width) + "x" + Math.round(r.height));
+    return { overflow, safe, small };
+  })()`);
+  check(seen.overflow <= 0, `${name}: at 390px wide nothing scrolls sideways`, seen.overflow);
+  check(seen.safe.length === 0, `${name}: the page never calls food safe`, seen.safe.slice(0, 5));
+  if (taps) check(seen.small.length === 0, `${name}: every control is at least 24px for a thumb`, seen.small.slice(0, 8));
+  await send("Emulation.clearDeviceMetricsOverride");
+  await pause(200);
+  return seen;
+}
