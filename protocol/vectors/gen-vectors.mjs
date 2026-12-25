@@ -456,6 +456,9 @@ export async function build() {
     await temp("temperature_breach_cold", "Chilled at 5.5 °C.", ["cold"], [{ at: iso(at(35)), temp_c: 4, source: "sensor" }, { at: iso(at(50)), temp_c: 5.5, source: "manual" }], "temperature_breach");
     await temp("temperature_breach_hot", "Hot at 56 °C.", ["hot"], [{ at: iso(at(35)), temp_c: 56, source: "manual" }], "temperature_breach");
     await temp("temperature_breach_not_a_number", "A reading that isn't a number fails the rule.", ["hot"], [{ at: iso(at(35)), temp_c: "warm", source: "manual" }], "temperature_breach");
+    for (const [name, value] of [["null", null], ["empty", ""], ["list", []], ["false", false], ["numeric_text", "4"]]) {
+      await temp(`temperature_breach_${name}`, `A chilled lot's reading of ${JSON.stringify(value)} isn't a number, so it fails the rule (Number() would read it as ${Number(value)} °C).`, ["cold"], [{ at: iso(at(35)), temp_c: value, source: "manual" }], "temperature_breach");
+    }
     await temp("temperature_untagged", "A lot tagged neither hot nor cold passes any reading.", ["dry"], [{ at: iso(at(35)), temp_c: 30, source: "manual" }], true);
     await add("custody", "lot_key", "The door's at-most-once name: item_id and the UTC day of due_at.", "Custody.lotKey", { ticket: ticket }, {}, NOW, "veg-soup@2026-12-20");
 

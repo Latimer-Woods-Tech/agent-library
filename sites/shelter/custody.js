@@ -676,7 +676,9 @@ export class Custody {
 
   /**
    * The demo's temperature rule: a chilled lot above 5 °C, or a hot lot below 57 °C, at any
-   * reading. A reading can only shorten a lot's life, never extend it.
+   * reading. A reading can only shorten a lot's life, never extend it. A reading that isn't a
+   * finite number (null, "", [], false, "4") fails the rule: Number(null) is 0, which would
+   * read as chilled.
    *
    * :param tags: The lot's tags from the donor's catalog ("hot", "cold", ...).
    * :param readings: From verify().
@@ -684,7 +686,7 @@ export class Custody {
    */
   static temperatureOk(tags, readings) {
     for (const reading of readings) {
-      const t = Number(reading.temp_c);
+      const t = typeof reading.temp_c === "number" && Number.isFinite(reading.temp_c) ? reading.temp_c : NaN;
       if (tags?.includes("cold") && !(t <= RULES.chilled_max_c)) {
         return { ok: false, code: "temperature_breach", reason: `A chilled lot read ${reading.temp_c} °C at ${reading.at}, above this demo's ${RULES.chilled_max_c} °C rule.` };
       }

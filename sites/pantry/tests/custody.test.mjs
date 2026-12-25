@@ -414,3 +414,14 @@ test("the fallback and the browser's own Ed25519 refuse the same signatures", as
   assert.equal(await check(native, torsion), false, "native refuses a torsion R");
   assert.equal(await check(fallback, torsion), false, "and so does the fallback");
 });
+
+test("a temperature reading that isn't a finite number fails the rule, however Number() would read it", () => {
+  const at = "2026-12-20T10:35:00.000Z";
+  for (const temp_c of [null, "", [], false, "4", NaN, Infinity, undefined, { valueOf: () => 4 }]) {
+    assert.equal(Custody.temperatureOk(["cold"], [{ at, temp_c }]).code, "temperature_breach", `cold, ${String(temp_c)}`);
+    assert.equal(Custody.temperatureOk(["hot"], [{ at, temp_c }]).code, "temperature_breach", `hot, ${String(temp_c)}`);
+  }
+  assert.equal(Custody.temperatureOk(["cold"], [{ at, temp_c: 4 }]).ok, true);
+  assert.equal(Custody.temperatureOk(["hot"], [{ at, temp_c: 63.5 }]).ok, true);
+  assert.equal(Custody.temperatureOk(["dry"], [{ at, temp_c: null }]).ok, true, "a lot neither hot nor cold has no rule");
+});

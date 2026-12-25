@@ -452,6 +452,25 @@
       "tests": [
         "relay"
       ]
+    },
+    {
+      "name": "a temperature reading of null, \"\" or false reads as 0 \u00b0C",
+      "file": "sites/kitchen/custody.js",
+      "find": "const t = typeof reading.temp_c === \"number\" && Number.isFinite(reading.temp_c) ? reading.temp_c : NaN;",
+      "replace": "const t = Number(reading.temp_c);",
+      "tests": [
+        "vectors",
+        "custody"
+      ]
+    },
+    {
+      "name": "Python: a temperature reading of null, \"\" or false reads as 0 \u00b0C",
+      "file": "protocol/py/ticketcheck.py",
+      "find": "t = float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(raw) else math.nan",
+      "replace": "t = js_number(raw)",
+      "tests": [
+        "python"
+      ]
     }
   ]
 }

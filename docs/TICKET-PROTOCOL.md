@@ -279,7 +279,9 @@ portions_left, receiver_key, receiver_named_by, ended, bag, received_portions, p
 
 This is a demo rule. It is not a food-handling standard. With `"cold"` in tags, a reading that
 isn't ≤ 5 °C fails. With `"hot"`, a reading that isn't ≥ 57 °C fails. A reading that isn't a
-number fails either rule. A failure gives **`temperature_breach`**.
+finite JSON number fails either rule: `null`, `""`, `[]`, `false` and `"4"` too, which `Number()`
+would read as 0 or 4 °C (vectors `temperature_breach_null`, `_empty`, `_list`, `_false`,
+`_numeric_text`). A failure gives **`temperature_breach`**.
 
 A reading can only shorten a lot's life. Readings are as trustworthy as the phone that typed
 them: `source: "sensor"` is a field the driver's key signs, not an attestation from a sensor.
@@ -968,12 +970,12 @@ a deliberate, visible change to the vectors.
 
 ## 17. Test vectors
 
-`protocol/vectors/` holds 270 vectors:
+`protocol/vectors/` holds 275 vectors:
 
 | File | Count | Covers |
 |---|---|---|
 | `slips.json` | 17 | Every `Slips.verify` state, and the edges: `due_at` exactly now, 1 ms before, `key_id` not signed, `issued_at` not checked. |
-| `custody.json` | 135 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, `lotKey`, and `doubleOffer`. |
+| `custody.json` | 140 | Every custody event, valid paths ending in received, refused, withdrawn, lost, short, reroute and problem, the 40/41-link limit, every `Custody.verify` code, `temperatureOk`, `lotKey`, and `doubleOffer`. |
 | `door.json` | 10 | Every `doorCheck` outcome, vouching, and a copied chain. |
 | `exchange.json` | 78 | A valid path for every profile, ring lapse/set/done, shifts retake and release, every `Exchange.verify` code, `careLog`, `timebank` and `lapsedAt`. |
 | `notes.json` | 30 | offer, words, member, talk, room key, report (with and without a message), hide, and the envelope. |

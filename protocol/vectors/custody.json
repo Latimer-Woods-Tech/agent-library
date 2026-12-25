@@ -2,7 +2,7 @@
   "suite": "custody",
   "protocol": "docs/TICKET-PROTOCOL.md",
   "generated_by": "protocol/vectors/gen-vectors.mjs",
-  "count": 135,
+  "count": 140,
   "vectors": [
     {
       "name": "ticket_only",
@@ -11033,6 +11033,126 @@
         "ok": false,
         "code": "temperature_breach",
         "reason": "A hot lot read warm °C at 2026-12-20T17:35:00.000Z, below this demo's 57 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_null",
+      "description": "A chilled lot's reading of null isn't a number, so it fails the rule (Number() would read it as 0 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": null,
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read null °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_empty",
+      "description": "A chilled lot's reading of \"\" isn't a number, so it fails the rule (Number() would read it as 0 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": "",
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read  °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_list",
+      "description": "A chilled lot's reading of [] isn't a number, so it fails the rule (Number() would read it as 0 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": [],
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read  °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_false",
+      "description": "A chilled lot's reading of false isn't a number, so it fails the rule (Number() would read it as 0 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": false,
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read false °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
+      }
+    },
+    {
+      "name": "temperature_breach_numeric_text",
+      "description": "A chilled lot's reading of \"4\" isn't a number, so it fails the rule (Number() would read it as 4 °C).",
+      "fn": "Custody.temperatureOk",
+      "input": {
+        "tags": [
+          "cold"
+        ],
+        "readings": [
+          {
+            "at": "2026-12-20T17:35:00.000Z",
+            "temp_c": "4",
+            "source": "manual"
+          }
+        ]
+      },
+      "options": {},
+      "now": "2026-12-20T18:05:00.000Z",
+      "expected": {
+        "ok": false,
+        "code": "temperature_breach",
+        "reason": "A chilled lot read 4 °C at 2026-12-20T17:35:00.000Z, above this demo's 5 °C rule."
       }
     },
     {
