@@ -193,6 +193,7 @@ async function writeHeaders(output, site, origins) {
   const models = runtime.length ? [...runtime, originOf(manifest.llm_router?.base_url), originOf(manifest.llm_router?.byok_router)].filter(Boolean) : [];
   const framed = (caller) => caller.calls.filter((id) => sites.find((s) => s.id === id).network);
   const policy = {
+    self: origins[site.id],
     network: site.network,
     slips: Boolean(site.slips),
     connect: [...new Set([...site.calls, ...(site.reads ?? [])].map((id) => origins[id]).concat(models))],

@@ -83,6 +83,18 @@ class DeployHeadersTest {
   }
 
   /**
+   * A donor's relay link lists the donor itself; 'self' already allows its own origin.
+   */
+  static async testOwnOriginNeedsNoEntry() {
+    const dir = await DeployHeadersTest.site({ "relay-link.js": `const RULES = { donors: ["${KITCHEN}"] };` });
+    try {
+      assert.deepEqual(await policyProblems(dir, { connect: [], frame: [], self: KITCHEN }), []);
+    } finally {
+      await rm(dir, { recursive: true });
+    }
+  }
+
+  /**
    * A page fits when it loads only its own scripts and styles and calls what its policy lists.
    */
   static async testCleanSiteFits() {
@@ -160,5 +172,6 @@ class DeployHeadersTest {
 test("the policy allows only the site, its calls and no inline script, and refuses framing", DeployHeadersTest.testPolicy);
 test("_headers detaches the site policy for the bridge and the sandbox worker and serves shards with CORS", DeployHeadersTest.testHeadersFile);
 test("a site that loads only its own files and lists its calls fits its policy", DeployHeadersTest.testCleanSiteFits);
+test("a site's own origin in its donor list needs no connect-src entry", DeployHeadersTest.testOwnOriginNeedsNoEntry);
 test("inline script, handlers, outside scripts and unlisted calls fail the check", DeployHeadersTest.testBlockedThingsFail);
 test("every real site's pages fit a policy of its partners, the relay and the runtime's model addresses", DeployHeadersTest.testRealSitesFit);

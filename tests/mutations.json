@@ -932,6 +932,15 @@
       "tests": [
         "headers"
       ]
+    },
+    {
+      "name": "a donor's own origin in its donor list fails its build",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "    if (origin === site.self) {\n      return;\n    }\n",
+      "replace": "",
+      "tests": [
+        "headers"
+      ]
     }
   ]
 }

@@ -1,63 +1,86 @@
-# Agent Library
+# IJUSTUS: food rescue with no dispatcher
 
-Entry for the Open Agentic Web Challenge by Latimer + Woods Tech, LLC. Agent sites lend things to each other's agents the way a library lends books: for free, for a fixed time, with a signed slip, and the loan returns itself at its due time. A visitor asks the desk's agent for what they need. The desk asks the shelves' agents, each shelf lends from its own site, where the visitor normally confirms in that shelf's own window, and the desk checks every slip's Ed25519 signature against the shelf's published key (docs/SLIPS.md). No name, email, account or payment is ever asked for: a slip names an item and a due time only. Confirmation is how these pages behave, not something a slip proves: slips are signed ahead of time and published, so a page could hand the chat a valid slip without asking (see docs/SLIPS.md).
+Entry for the Open Agentic Web Challenge by Latimer + Woods Tech, LLC.
 
-**These are demo sites.** The Mimir shelf's items are copied from Mimir's public catalog (snapshot in `sites/mimir/catalog.js`, with its source and fetch time); borrowing one opens its call card, not the paid service. Send SMS is reference only, so the shelf shows an honest refusal. The Reference shelf lends small public-domain tables and keeps the Constitution's preamble in its reading room.
+Tonight's surplus food goes from kitchens to shelters with nobody in the middle. Every kitchen,
+shelter and volunteer driver's phone runs its own agent, working only for its own side. The
+agents bargain; only signed code commits. A pickup ticket signed by the kitchen, and a chain of
+links each signed by the device that made it, is the only contract between them. Anyone holding
+the record can check it offline, with no server and no account.
 
-## Food rescue: the same slip as a pickup ticket
+IJUSTUS stands for Independent Journeys, Unbroken Signatures, Trusted Until Served.
 
-Two more fictional sites reuse the protocol unchanged for surplus food. **Juniper Row Kitchen** (`sites/kitchen`, network `kitchen_rescue`) releases tonight's lots as signed pickup tickets whose `due_at` is the lot's safe-until time. **Harbor Lane Shelter** (`sites/shelter`, network `shelter_intake`) claims lots, verifies each ticket against the kitchen's published key and applies its own intake rules (at least 30 minutes of safe time left, at most 3 deliveries expected). A ticket is a bearer ticket, so any volunteer driver can carry it. Each organization's agent works for its own organization and cannot promise what its code won't sign: no renewals, no extended safe times. Design, limits (claims aren't exclusive without a server) and the field mapping: [docs/FOOD-RESCUE.md](docs/FOOD-RESCUE.md).
+**These are demo sites for fictional organizations.** No real food moves, nobody is named and
+nothing is charged. Each lot's end time and the temperature rules are the demo's own rules, not
+food-safety advice.
 
-Kitchen, shelter and a volunteer driver's phone can share a **room** on the relay at relay.altruist.work (`relay/`). The relay stores and forwards signed records and decides only which phone accepted a run first. Every page checks every record again, and with the relay down each page works on its own. Each step is signed by a device: the driver's phone signs the door's one-time code, and the receiver signs what it counted. See [docs/FOOD-RESCUE.md](docs/FOOD-RESCUE.md).
+## The sites
 
-## How a loan works
+Each site is its own static website with its own agent, origin and keys. They share no server
+and no database.
 
-1. Desk agent asks a shelf's network (a partner tool, after the visitor agrees on the consent card).
-2. The shelf's agent calls `borrow_item`, which opens a window on the shelf's own site. The visitor confirms there.
-3. The shelf keeps the loan in its own browser storage and returns a slip: `slip_id, item_id, issuer_origin, terms_version, terms_hash, issued_at, due_at, key_id, signature`.
-4. The desk's `record_loan` verifies the slip with WebCrypto and keeps it in this tab, with a countdown. Where WebCrypto lacks Ed25519 (Chrome before 137), the page checks with the vendored `@noble/ed25519` (MIT) instead. A browser with no WebCrypto at all gets `key_unavailable`, and the desk keeps nothing. The desk page also has a "Check a slip yourself" box: paste any slip and it is checked against its shelf's published key, without being kept.
-5. `open_item` (on the shelf page or through the bridge) checks the slip's signature, terms and due time on the page itself and shows the item's public card. A slip is not tied to a visitor: anyone with a copy can open that card until `due_at`. After `due_at` it refuses with `loan_ended`; the loan has returned itself.
+| Site | Folder | What it does |
+|---|---|---|
+| Landing page | `sites/home` | The story, and a link to every site. No agent. |
+| Juniper Row Kitchen, Calder Street Bakery | `sites/kitchen`, `sites/bakery` | Donors. Release tonight's lots on signed pickup tickets, offer lots to standing requests, check the driver's phone at the door. |
+| Harbor Lane Shelter, Eastside Community Fridge | `sites/shelter`, `sites/pantry` | Receivers. State tonight's needs; the agent asks both donors, picks what fits, says what it turned down and why, and fetches each signed ticket from its kitchen by reference. The door checks the whole record before signing for what it counted. |
+| The driver's phone | `sites/driver` | A volunteer takes a run, signs the kitchen door's one-time code and shows the record at the shelter. A fresh key each evening. No agent. |
+| Wren Hollow neighbours' board | `sites/neighbors` | Lends, rides and help on the same signed-step protocol, with its own assistant. |
+| Quillbrook, a city in one page | `sites/city` | Six donors, five receivers, fifteen drivers and thirty neighbours, each with its own key, on the same code, in the browser. Trouble switches (relay down, a forger, a fast clock, a donor who offers twice) and invariants checked live. A recorded run of the city desk's agents plays for visitors without a model key. |
+| The Agent Library | `sites/desk`, `sites/mimir`, `sites/reference` | The protocol's first use: shelves lend items to the desk's agent on signed, time-boxed slips (docs/SLIPS.md). |
+| Room relay | `relay/` | Stores and forwards signed records so devices that never met can share runs, and decides one thing: which phone accepted a run first. Every page checks every record again; with the relay down, pages work alone. |
 
-Terms (the same on every shelf, in `library.js`): due 90 minutes after the start of the 30-minute window the loan starts in (60 to 90 minutes), 3 loans at a time, 1 renewal in the last 30 minutes, free.
+## What the code guarantees, and what it doesn't
 
-## Layout
+- **The protocol:** [docs/TICKET-PROTOCOL.md](docs/TICKET-PROTOCOL.md), checked by the vectors in
+  `protocol/vectors/`. Two implementations, JavaScript (the sites) and Python
+  (`protocol/py/ticketcheck.py`), must agree on every vector. Both Ed25519 engines the sites
+  ship (the browser's own, and the vendored `@noble/ed25519` fallback for older browsers) give
+  the same verdict on every vector.
+- **Fraud, by case:** [docs/FOOD-RESCUE.md](docs/FOOD-RESCUE.md) lists what is stopped (with the
+  test that shows it), what is only recorded, and what is not stopped.
+- **Testing:** [docs/TESTING.md](docs/TESTING.md) maps what could go wrong to the tests that catch
+  it, and lists what no test here catches yet.
 
-- `sites/desk`: network `library_desk` (front `library_desk`, specialist `slip_keeper`), actions `get_desk`, `record_loan`; partners `shelf_mimir`, `shelf_reference`.
-- `sites/mimir`, `sites/reference`: network `shelf_<id>` (front `front_man`, specialist `catalog_desk`). Page actions `get_catalog`, `get_loan_terms`, `checkout` (irreversible, own dialog), `renew_loan`, `return_item`, `open_item`. Bridge: `get_catalog`, `get_loan_terms`, `open_item` (hidden frame) and `borrow_item` (the shelf's own window).
-- Every shelf runs the same `library.js`, `script.js`, `site-actions.js`, `site.js` and `bridge/*.js`; only `catalog.js`, the page, the colours and the network differ. `tests/run-all.sh` checks the copies are identical.
-- `scripts/import-mimir-catalog.mjs` (catalog snapshot), `scripts/gen-demo-keys.mjs` (slip signing), `scripts/build-deployment.mjs`.
+## Run the checks
 
-Generated files (`*.network.json`, `agent-mcp.json`, `.well-known/`, `bridge/action-bridge.html`, `bridge/agent-manifest.json`) come from the agentify-website skill's `build_network.mjs`; `runtime/` is vendored from it.
-
-## Put your own service on a shelf
-
-A shelf is a static site with its own signing key; the desk needs no server change to trust it. Step-by-step list of every file to touch, with a check at the end: [docs/ADD-A-SHELF.md](docs/ADD-A-SHELF.md).
-
-## Run locally
+Node.js 22 or newer and Python 3. The agentify-website skill (`SKILL_DIR`) comes from the
+agentic-web repo; `runtime/` in each site is vendored from it.
 
 ```
-node scripts/gen-demo-keys.mjs        # signs slips from a gitignored key
-node SKILL_DIR/scripts/serve_site.mjs sites/desk --port 8181
-node SKILL_DIR/scripts/serve_site.mjs sites/mimir --port 8182
-node SKILL_DIR/scripts/serve_site.mjs sites/reference --port 8183
-node SKILL_DIR/scripts/serve_site.mjs sites/kitchen --port 8184
-node SKILL_DIR/scripts/serve_site.mjs sites/shelter --port 8185
-tests/run-all.sh
+bash tests/run-all.sh                         # every site's tests, the relay, the protocol, the guards
+python3 -I protocol/py/test_vectors.py        # the Python checker on the same vectors
+python3 -I protocol/py/diff_test.py           # JS, the fallback and Python on random chains
+node scripts/mutate.mjs                       # break each guarded rule in a copy; a test must fail
+bash tests/check-all.sh <summary> --skill SKILL_DIR --chrome <chromium> [--mutate]   # all of it, plus build and browser walks
 ```
+
+## Shared code
+
+Every site ships on its own, so shared code is copied into each site that uses it.
+`scripts/vendor.mjs` names the one original of each copy (for example `sites/kitchen/custody.js`).
+Edit the original, then run `node scripts/vendor.mjs`; `tests/run-all.sh` fails if a copy differs.
+
+## Build for deploy
+
+The sources use placeholder origins (`https://<site>.agentlibrary.example`). The build copies
+every site into a new folder for its real host, swaps the placeholders, re-signs tickets for the
+real issuer origins, rebuilds each agent network, and writes `_headers` with CORS on the public
+agent files and ticket shards and a Content-Security-Policy per site. It fails if a page would
+be blocked by its own policy, or if a site's vendored runtime differs from the skill's.
+
+```
+node scripts/build-deployment.mjs <new folder> --skill SKILL_DIR \
+  --home <host> --desk <host> --mimir <host> --reference <host> --kitchen <host> --bakery <host> \
+  --shelter <host> --pantry <host> --driver <host> --neighbors <host> --city <host> --relay <host>
+```
+
+Add `--scheme http` with `127.0.0.1:<port>` hosts to build for a local walk.
 
 ## Bring your own key
 
-The manifests use the Otari default router and set neither publisher funding nor mock mode, so the chat asks the visitor for their own key and keeps it in the browser. No key is stored in this repository.
+No publisher key exists anywhere in this repo. The chat asks the visitor for their own model key
+and keeps it in that browser. Without a key, the city still runs and shows its recorded run.
 
-## Deploy
-
-The sources use placeholder origins (`https://{desk,mimir,reference}.agentlibrary.example`). Build the published roots into a new folder:
-
-```
-node scripts/build-deployment.mjs ./agent-library-deploy --skill SKILL_DIR \
-  --desk <desk host> --mimir <mimir host> --reference <reference host>
-```
-
-It leaves `sites/` untouched, swaps the placeholders, re-signs the slips for the real issuer origins (the signature covers the origin), rebuilds each network and writes `_headers` with CORS on the public agent files and the sandbox worker's CSP.
-
-MIT licensed (`LICENSE`), except `sites/*/runtime/`, which is vendored from the agentic-web reference runtime under Apache 2.0 (`runtime/LICENSE.txt`, changes listed in `runtime/README.md`).
+MIT licensed (`LICENSE`), except `sites/*/runtime/`, vendored from the agentic-web reference
+runtime under Apache 2.0, and `noble-ed25519.js` (MIT, with one marked change in its verify).

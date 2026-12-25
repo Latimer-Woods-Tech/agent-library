@@ -126,7 +126,8 @@ async function filesIn(dir) {
  * every partner network it frames in frame-src).
  *
  * :param dir: The copied site folder, origins already swapped.
- * :param site: {connect, frame}: the origins beyond 'self' its policy allows.
+ * :param site: {connect, frame, self}: the origins beyond 'self' its policy allows, and the site's
+ *     own origin ('self' already allows it: a donor's relay link lists the donor itself).
  * :return: A promise of a list of problems, empty when the site fits its policy.
  */
 export async function policyProblems(dir, site) {
@@ -168,6 +169,9 @@ export async function policyProblems(dir, site) {
   }
   const json = async (file) => (files.includes(file) ? JSON.parse(await read(file)) : null);
   const need = (origin, why, frames) => {
+    if (origin === site.self) {
+      return;
+    }
     if (origin && !connect.has(origin)) {
       problems.push(`${why} calls ${origin}, not in connect-src`);
     }
