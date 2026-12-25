@@ -3,6 +3,7 @@
 // from the city's ledger or from the protocol's own checks; this file decides none.
 import { City, AVENUES, STREETS, DISTRICTS, GRID, FORGER_ACTS, REASONS, HOUR, MIN, clockText } from "./city.js";
 import { placeLabels } from "./map-labels.js";
+import { Break } from "./break.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
@@ -449,6 +450,134 @@ function syncTroubleButtons() {
   document.querySelector('[data-trouble="skew"]').setAttribute("aria-pressed", String(!!city.trouble.skew));
 }
 
+// --- Break it ---------------------------------------------------------------------------
+// Three attacks on the live city (break.js). Every line below is filled from what the real
+// checks returned for this city, now; none is written ahead.
+
+function openBreak() {
+  $("break").hidden = false;
+  $("cheat").setAttribute("aria-expanded", "true");
+  fillForgeRuns();
+  $("break").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("break-h").focus({ preventScroll: true });
+}
+
+function fillForgeRuns() {
+  const city = ui.city;
+  const select = $("forge-run");
+  const was = select.value;
+  const runs = Break.delivered(city).slice(0, 20);
+  select.replaceChildren(...(runs.length ? runs.map(({ id, run, chain }) => el("option", { value: id }, `${run.title}: ${city.parties.get(run.donor).org} to ${city.parties.get(run.receiver).org}, ${clockText(Date.parse(chain.at(-1).at))}`)) : [el("option", { value: "" }, "No run delivered yet: let the city run")]));
+  if (runs.some((x) => x.id === was)) select.value = was;
+  $("forge-go").disabled = !runs.length;
+  fillForgeLinks();
+}
+
+function fillForgeLinks() {
+  const found = Break.delivered(ui.city).find((x) => x.id === $("forge-run").value);
+  const links = found ? found.chain.map((link, i) => el("option", { value: String(i) }, `${i}: ${i === 0 ? "ticket" : link.event}`)) : [];
+  $("forge-link").replaceChildren(...links);
+  // The offer by default: the link that says how much food and where it goes.
+  if (links.length > 1) $("forge-link").value = "1";
+}
+
+// A value with its one changed character marked.
+function marked(before, after) {
+  let i = 0;
+  while (i < before.length && before[i] === after[i]) i += 1;
+  return [el("code", {}, before), " to ", el("code", {}, after.slice(0, i), el("mark", {}, after[i] ?? ""), after.slice(i + 1))];
+}
+
+function verdictLine(v) {
+  return v.ok ? [badge(v.state)] : [badge(v.code), ` at link ${v.at_link}: ${v.reason}`];
+}
+
+function out(id, ...lines) {
+  const box = $(id);
+  box.hidden = false;
+  box.classList.remove("bad");
+  box.replaceChildren(el("ul", {}, ...lines.filter(Boolean).map((line) => (line instanceof Node && line.tagName === "LI" ? line : el("li", {}, line)))));
+}
+
+async function tryForge() {
+  const runId = $("forge-run").value;
+  const i = Number($("forge-link").value);
+  if (!runId) return;
+  const r = await serial(() => Break.forge(ui.city, runId, i));
+  if (!r) {
+    say($("forge-out"), "That run isn't in the city any more. Pick another.", true);
+    fillForgeRuns();
+    return;
+  }
+  out("forge-out",
+    [`Run ${r.id.slice(0, 8)}, link ${r.i} (${r.event}), ${r.field}: `, ...marked(r.before, r.after), "."],
+    el("li", { "data-verdict": r.forged.ok ? r.forged.state : r.forged.code }, "The changed copy: Custody.verify says ", ...verdictLine(r.forged)),
+    el("li", { "data-honest": r.honest.ok ? r.honest.state : r.honest.code }, "The untouched chain: Custody.verify says ", ...verdictLine(r.honest)),
+  );
+  $("forge-out").classList.toggle("bad", r.forged.ok);
+}
+
+const credits = (milli) => `${milli / 1000} credit${milli === 1000 ? "" : "s"}`;
+const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function judged(j) {
+  const yes = (b) => (b ? "yes" : "no");
+  return [
+    [`Offer signed by a donor key the co-op knows: ${yes(j.donor_known)}. End signed by the receiver the offer names: ${yes(j.receiver_named)}.`],
+    el("li", { "data-credit": String(j.credit.credits_milli) }, `The co-op's Credit.record: `, badge(credits(j.credit.credits_milli)), ` from ${many(j.credit.lots, "lot")}. Vouch.record: ${many(j.vouch.runs, "run")}.`),
+    el("li", { class: "toy", "data-old-rule": String(j.old_rule.credits_milli) }, `A toy rule, for comparison only: counting every chain that verifies, as the co-op did before this check, would have given ${credits(j.old_rule.credits_milli)} from ${many(j.old_rule.lots, "lot")}. Worked out now from this chain; the city never counts by it.`),
+  ];
+}
+
+async function trySybil() {
+  const r = await serial(() => Break.sybil(ui.city));
+  if (r.skipped) {
+    say($("sybil-out"), "The room holds no ticket to copy yet: let the city run a little.", true);
+    return;
+  }
+  const fake = r.fake;
+  const lines = [
+    el("li", { "data-verify": fake.verify.ok ? fake.verify.state : fake.verify.code }, el("strong", {}, "Three keys, one driver"), `, on a real ticket copied from the room (${r.ticket.donor}): Custody.verify says `, ...verdictLine(fake.verify), fake.verify.ok ? ". Every link is well signed, by keys the driver made." : "."),
+    [`With ${r.ticket.donor}'s own device key: Custody.verify says `, ...verdictLine(fake.with_donor_key)],
+    ...judged(fake),
+  ];
+  if (r.reroute) {
+    const re = r.reroute;
+    lines.push(el("li", { "data-verify": re.verify.ok ? re.verify.state : re.verify.code }, el("strong", {}, "A reroute to its own key"), `: ${re.driver}'s phone takes a real lot from ${re.donor} and signs a reroute to a receiver key it holds. Custody.verify says `, ...verdictLine(re.verify), re.verify.named_by ? ` (receiver named by the ${re.verify.named_by}).` : "."));
+    lines.push(...judged(re));
+  } else {
+    lines.push(["No phone has picked up a lot on its current key yet, so the reroute can't be tried: let the city run a little."]);
+  }
+  if (r.honest) lines.push(el("li", { "data-honest": String(r.honest.credits_milli) }, `The same Credit.record on ${r.honest.driver}'s real runs counts ${credits(r.honest.credits_milli)} from ${many(r.honest.lots, "lot")}. Credits are the co-op's own unit, not money.`));
+  out("sybil-out", ...lines);
+  $("sybil-out").classList.toggle("bad", fake.credit.credits_milli > 0 || (r.reroute?.credit.credits_milli ?? 0) > 0);
+}
+
+async function tryUnplug() {
+  const button = $("unplug-go");
+  button.disabled = true;
+  say($("unplug-out"), "Running the clock until a lot is on the road…");
+  try {
+    const r = await serial(() => Break.unplug(ui.city));
+    render();
+    syncTroubleButtons();
+    const ends = Object.entries(r.ended).map(([how, n]) => `${how} ${n}`).join(", ");
+    const held = (inv) => el("span", {}, badge(inv.broken.length ? "broken" : "ok"), ` ${inv.held} of ${inv.of} invariants hold${inv.broken.length ? `; broken: ${inv.broken.join(", ")}` : ""}.`);
+    out("unplug-out",
+      r.waited ? [`Waited ${r.waited} minutes of city time for a lot on the road.`] : null,
+      [`The relay was off from ${clockText(r.from)} to ${clockText(r.to)} (${r.minutes} minutes).`],
+      el("li", { "data-runs": String(r.runs.length) }, r.runs.length ? `Lots on the road when it went off: ${r.runs.length}. How their runs stood when it came back: ${ends}.` : "No lot was on the road in three hours of city time; the relay was off for half an hour anyway."),
+      el("li", { "data-links": String(r.links.ok) }, `Links signed and checked with Custody.verify while it was off: ${r.links.ok} ok, ${r.links.refused} refused.`),
+      [`Records waiting in phones' outboxes: ${r.outbox.before} before, ${r.outbox.down} while it was off${r.outbox.after === null ? "" : `, ${r.outbox.after} ten minutes after it came back`}.`],
+      el("li", { "data-held": `${r.during.held}/${r.during.of}` }, "With the relay off: ", held(r.during)),
+      r.after ? el("li", { "data-held-after": `${r.after.held}/${r.after.of}` }, "With it back: ", held(r.after)) : ["The relay was already down before, so it stays down. Clear trouble to bring it back."],
+    );
+    $("unplug-out").classList.toggle("bad", r.during.broken.length > 0 || (r.after?.broken.length ?? 0) > 0);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 // --- Counters, invariants, ledger -------------------------------------------------------
 
 function renderCounts() {
@@ -692,10 +821,16 @@ $("watch").addEventListener("click", () => {
   if (!ui.playing) setPlaying(true);
   $("story").scrollIntoView({ behavior: "smooth", block: "start" });
 });
-$("cheat").addEventListener("click", () => {
-  document.querySelector('[data-trouble="forger"]').click();
-  $("trouble-h").scrollIntoView({ behavior: "smooth", block: "start" });
+$("cheat").addEventListener("click", openBreak);
+$("break-close").addEventListener("click", () => {
+  $("break").hidden = true;
+  $("cheat").setAttribute("aria-expanded", "false");
+  $("cheat").focus();
 });
+$("forge-run").addEventListener("change", fillForgeLinks);
+$("forge-go").addEventListener("click", tryForge);
+$("sybil-go").addEventListener("click", trySybil);
+$("unplug-go").addEventListener("click", tryUnplug);
 $("who").addEventListener("change", (event) => pick(event.target.value));
 $("filter-party").addEventListener("change", () => renderLedger(true));
 $("filter-kind").addEventListener("change", () => renderLedger(true));

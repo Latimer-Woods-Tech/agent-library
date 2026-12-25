@@ -297,3 +297,15 @@ details.engineers > summary h2 { display:inline; font-size:1.05rem; margin:0; }
 /* Tap targets: every control at least 24px each way, so a thumb on a phone can hit it. */
 input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; }
 #agent-app summary { min-height: 1.75rem; }
+
+/* "Break it": three attacks on the live city, side by side when there is room. */
+.attacks { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+@media (min-width:960px) { .attacks { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+.attack { border:1px solid var(--border); border-radius:10px; padding:12px; background:var(--bg); min-width:0; display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
+.attack h3 { margin:0; }
+.attack p { margin:0; }
+.attack label.inline { width:100%; }
+.attack .out { width:100%; margin:0; }
+.attack .out ul { margin:4px 0; padding-left:1.2rem; }
+.attack .out li { margin:2px 0; }
+.attack .out .toy { color:var(--muted); font-style:italic; }

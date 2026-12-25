@@ -18,6 +18,7 @@
     "custody": "node --test sites/kitchen/tests/custody.test.mjs",
     "schema": "node --test tests/schema.test.mjs",
     "copy": "node --test tests/copy.test.mjs",
+    "break": "node --test sites/city/tests/break.test.mjs",
     "labels": "node --test sites/city/tests/map-labels.test.mjs"
   },
   "mutations": [
@@ -944,12 +945,39 @@
       ]
     },
     {
-      "name": "the forger's act calls a lot's end time safe-until again",
-      "file": "sites/city/city.js",
-      "find": "Stretch a ticket's end time by six hours",
-      "replace": "Stretch a ticket's safe-until by six hours",
+      "name": "Break it's forge changes no character",
+      "file": "sites/city/break.js",
+      "find": "String(digit ^ 1)",
+      "replace": "String(digit ^ 0)",
       "tests": [
-        "city"
+        "break"
+      ]
+    },
+    {
+      "name": "Break it shows the forged chain as the untouched one",
+      "file": "sites/city/break.js",
+      "find": "honest: verdict(await Custody.verify(chain,",
+      "replace": "honest: verdict(await Custody.verify(flipped.chain,",
+      "tests": [
+        "break"
+      ]
+    },
+    {
+      "name": "Break it judges the sybil credit without the co-op's donor keys",
+      "file": "sites/city/break.js",
+      "find": "credit: await Credit.record([chain], keys, verify, { donors: city.coopDonors }),",
+      "replace": "credit: await Credit.record([chain], keys, verify, { donors: new Map([[chain[0].issuer_origin, chain[1].key]]) }),",
+      "tests": [
+        "break"
+      ]
+    },
+    {
+      "name": "Break it's unplug leaves the relay on",
+      "file": "sites/city/break.js",
+      "find": "if (!wasDown) city.setRelayDown(true);",
+      "replace": "if (!wasDown) city.setRelayDown(false);",
+      "tests": [
+        "break"
       ]
     },
     {
@@ -959,6 +987,15 @@
       "replace": "break;",
       "tests": [
         "labels"
+      ]
+    },
+    {
+      "name": "the forger's act calls a lot's end time safe-until again",
+      "file": "sites/city/city.js",
+      "find": "Stretch a ticket's end time by six hours",
+      "replace": "Stretch a ticket's safe-until by six hours",
+      "tests": [
+        "city"
       ]
     }
   ]
