@@ -18,7 +18,7 @@ const SHARED = [
   ...["library.js", "stock.js", "requests.js", "script.js", "site-actions.js", "site.js", "bridge/bridge-actions.js", "bridge/borrow-window.js", "tests/agentified.test.mjs", "tests/invariants.test.mjs", "tests/stock.test.mjs", "tests/matching.test.mjs"]
     .map((f) => [`sites/kitchen/${f}`, [`sites/bakery/${f}`]]),
   // The fridge is a second receiver: only its intake-config.js, page, styles and network differ.
-  ...["intake.js", "script.js", "site-actions.js", "site.js", "tests/agentified.test.mjs", "tests/arrival.test.mjs"]
+  ...["intake.js", "ticket-ref.js", "script.js", "site-actions.js", "site.js", "tests/agentified.test.mjs", "tests/arrival.test.mjs"]
     .map((f) => [`sites/shelter/${f}`, [`sites/pantry/${f}`]]),
   // The chain of custody, the relay link and the room bar on every food-rescue site.
   ["sites/kitchen/custody.js", ["bakery", "shelter", "pantry", "driver", "neighbors", "city"].map((s) => `sites/${s}/custody.js`)],

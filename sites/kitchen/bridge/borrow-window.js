@@ -35,7 +35,7 @@ export class BorrowWindow {
   static definition() {
     return {
       name: "claim_lot",
-      description: `Claim one surplus lot for pickup, free, in one call. Call website_get_lots first and use its ids. A window opens on ${Library.CATALOG.shelf}'s own site, where the person checks the lot and its safe-until time and confirms; it asks for no name or email. It returns only once they have confirmed or cancelled there. Returns the signed pickup ticket (slip_id, item_id, due_at = safe until, issuer_origin, key_id, signature) to copy exactly, or ok false with the kitchen's reason, such as reference_only (not released), slot_unavailable or the person cancelling. For a later pickup, pass a slot from the lot's pickup_slots; to take half a lot, claim the item whose part_of names it. The safe-until time is fixed per lot; a ticket cannot be extended.`,
+      description: `Claim one surplus lot for pickup, free, in one call. Call website_get_lots first and use its ids. A window opens on ${Library.CATALOG.shelf}'s own site, where the person checks the lot and its safe-until time and confirms; it asks for no name or email. It returns only once they have confirmed or cancelled there. Returns the ticket's reference (issuer_origin and slip_id) with item_id, due_at = safe until and pickup_by; the receiving site fetches the signed ticket from this site itself, so pass on only the reference. Or ok false with the kitchen's reason, such as reference_only (not released), slot_unavailable or the person cancelling. For a later pickup, pass a slot from the lot's pickup_slots; to take half a lot, claim the item whose part_of names it. The safe-until time is fixed per lot; a ticket cannot be extended.`,
       effect: "irreversible",
       availability: "bridge",
       callerOrigins: BorrowWindow.CALLERS,
@@ -166,7 +166,21 @@ export class BorrowWindow {
       BorrowWindow.element("p", `This window closes now. The chat on ${state.caller} has the ticket too.`),
     );
     box.replaceChildren(done);
-    state.resolve({ ...result, note: `Claimed. The person confirmed in ${Library.CATALOG.shelf}'s window, which has now closed. Copy the pickup ticket exactly.` });
+    // The chat gets the ticket's reference, not its signature: the receiving site fetches the
+    // signed ticket from this site's published table, so no model copies 128 hex digits.
+    const { slip_id, issuer_origin, item_id, issued_at, due_at, pickup_by } = result.slip;
+    state.resolve({
+      ok: true,
+      shelf: result.shelf,
+      title: result.title,
+      reference: { issuer_origin: issuer_origin, slip_id: slip_id },
+      item_id: item_id,
+      issued_at: issued_at,
+      due_at: due_at,
+      ...(pickup_by ? { pickup_by: pickup_by } : {}),
+      billing: result.billing,
+      note: `Claimed. The person confirmed in ${Library.CATALOG.shelf}'s window, which has now closed. Pass on the reference (issuer_origin and slip_id) exactly; the receiving site fetches the signed ticket itself.`,
+    });
   }
 
   /**

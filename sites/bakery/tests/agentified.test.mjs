@@ -901,6 +901,34 @@ class ShelfSiteTest {
   }
 
   /**
+   * A confirmed claim hands the chat the ticket's reference, never its signature: the
+   * receiving site fetches the signed ticket from this site's table. The page's own action
+   * gives the reference too, beside the ticket the page keeps for show_pickup.
+   */
+  static async testClaimGivesReference() {
+    const { BorrowWindow } = await import("../bridge/borrow-window.js");
+    clock = NOW;
+    Library.saveLoans([]);
+    const id = LENDABLE[0];
+    let answer = null;
+    const state = { request: { item_id: id }, caller: "shelter.agentlibrary.example", done: false, resolve: (value) => { answer = value; } };
+    await BorrowWindow.confirm(state, new StubElement("div"), new StubElement("p"));
+    assert.equal(answer.ok, true, answer.reason);
+    const [loan] = Library.loans();
+    assert.deepEqual(answer.reference, { issuer_origin: MANIFEST.slips.issuer_origin, slip_id: loan.slip_id });
+    assert.equal(answer.item_id, id);
+    assert.ok(!("slip" in answer) && !("signature" in answer), "The bridge handed the chat the signed ticket.");
+    assert.ok(!/[0-9a-f]{128}/.test(JSON.stringify(answer)), "A signature reached the chat.");
+    Library.saveLoans([]);
+    const registry = await ShelfSiteTest.registry();
+    const plan = registry.prepare({ kind: "action", action: ShelfSiteTest.ref(registry, IRREVERSIBLE_ACTION), arguments: { item_id: id } });
+    const claim = (await registry.execute(plan, ShelfSiteTest.approve, "test-claim"))[0].result;
+    assert.equal(claim.ok, true, claim.reason);
+    assert.deepEqual(claim.reference, { issuer_origin: claim.slip.issuer_origin, slip_id: claim.slip.slip_id });
+    Library.saveLoans([]);
+  }
+
+  /**
    * show_pickup gives the pickup card for a good ticket, bad_signature for a changed signature,
    * and loan_ended once the loan is due.
    */
@@ -1116,6 +1144,7 @@ test("a pickup ticket verifies against the manifest key, and a tampered one does
 test("an uncollected ticket returns itself at pickup_by", ShelfSiteTest.testLoansReturnThemselves);
 test("the public catalog shows the reading room only for reference-only items", ShelfSiteTest.testReadingRoomOnlyForReferenceItems);
 test("the bridge's get_lots leaves out your_loans", ShelfSiteTest.testBridgeCatalogOmitsLoans);
+test("a confirmed claim hands the chat the reference, not the signature", ShelfSiteTest.testClaimGivesReference);
 test("BorrowWindow.start refuses a reference-only item at once without touching document", ShelfSiteTest.testBorrowWindowRefusesReferenceOnly);
 test("the catalog and terms hash matches the manifest and the slip shards", ShelfSiteTest.testTermsHashMatchesManifest);
 test("the chat asks for a key only when the site needs one from the visitor", ShelfSiteTest.testNeedsKey);

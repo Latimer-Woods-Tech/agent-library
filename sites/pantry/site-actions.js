@@ -48,31 +48,24 @@ class SiteActions {
   }
 
   /**
-   * Describe the write that checks a pickup ticket and expects the delivery.
+   * Describe the write that fetches a pickup ticket by its reference, checks it and expects
+   * the delivery.
    *
    * :return: The action definition.
    */
   static expectDeliveryAction() {
     return {
       name: "expect_delivery",
-      description: "Check a pickup ticket a kitchen returned and, when it passes, expect the delivery tonight. Call it only when the visitor asks to claim a lot or check a ticket, after a kitchen returns one. Copy every field exactly as the kitchen returned it. The page verifies the Ed25519 signature against the kitchen's published key, then applies the shelter's rules: at least 30 minutes of safe time left, and room for the lot. Returns ok true with the ticket, minutes_left and pickup_by (collect from the kitchen by then, or the lot goes back), or ok false with a code (bad_signature, unknown_issuer, terms_changed, past_safe_time, key_unavailable, unsigned, too_close_to_safe_time, intake_full) and a reason. Never present a refused ticket as an expected delivery.",
+      description: "Check a pickup ticket a kitchen returned and, when it passes, expect the delivery tonight. Call it only when the visitor asks to claim a lot or check a ticket, after a kitchen returns one. Pass only the ticket's issuer_origin and slip_id, exactly as the kitchen gave them: the page fetches the signed ticket from that kitchen's own site and verifies its Ed25519 signature against the kitchen's published key, then applies the shelter's rules: at least 30 minutes of safe time left, and room for the lot. Returns ok true with the ticket, minutes_left and pickup_by (collect from the kitchen by then, or the lot goes back), or ok false with a code (unknown_issuer, bad_slip_id, slip_not_found, kitchen_unreachable, bad_signature, terms_changed, past_safe_time, key_unavailable, too_close_to_safe_time, intake_full) and a reason. Never present a refused ticket as an expected delivery.",
       // "write" runs immediately: it only keeps a copy of a ticket in this tab.
       effect: "write",
       inputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["slip_id", "item_id", "issuer_origin", "terms_version", "terms_hash", "issued_at", "due_at", "key_id", "signature"],
+        required: ["issuer_origin", "slip_id"],
         properties: {
-          slip_id: { type: "string", maxLength: 40, description: "slip_id from the kitchen." },
-          item_id: { type: "string", maxLength: 80, description: "item_id from the kitchen." },
-          issuer_origin: { type: "string", maxLength: 200, description: "issuer_origin from the kitchen." },
-          terms_version: { type: "string", maxLength: 40, description: "terms_version from the kitchen." },
-          terms_hash: { type: "string", maxLength: 64, description: "terms_hash from the kitchen." },
-          issued_at: { type: "string", maxLength: 40, description: "issued_at from the kitchen." },
-          due_at: { type: "string", maxLength: 40, description: "due_at from the kitchen." },
-          key_id: { type: "string", maxLength: 40, description: "key_id from the kitchen." },
-          signature: { type: "string", maxLength: 128, description: "The whole signature from the kitchen, unchanged." },
-          pickup_by: { type: "string", maxLength: 40, description: "pickup_by from the kitchen, if it gave one. The page works it out again from the kitchen's published lease." },
+          issuer_origin: { type: "string", minLength: 8, maxLength: 200, description: "issuer_origin from the kitchen: the kitchen site that issued the ticket." },
+          slip_id: { type: "string", minLength: 10, maxLength: 40, description: "slip_id from the kitchen, copied exactly." },
         },
       },
       execute: SiteActions.expectDelivery,
@@ -82,11 +75,11 @@ class SiteActions {
   /**
    * Expect the delivery through the page's own function.
    *
-   * :param args: The validated ticket.
+   * :param args: The validated reference.
    * :return: A promise of the expected delivery, or the refusal.
    */
   static expectDelivery(args) {
-    return App.page.expectDelivery(args);
+    return App.page.expectReference(args);
   }
 }
 

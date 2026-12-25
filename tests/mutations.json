@@ -7,7 +7,10 @@
     "relay": "node --test relay/tests/relay.test.mjs",
     "city": "node --test sites/city/tests/city.test.mjs",
     "trust": "node --test sites/city/tests/trust.test.mjs",
-    "replay": "node --test sites/city/tests/replay.test.mjs"
+    "replay": "node --test sites/city/tests/replay.test.mjs",
+    "shelter": "node --test sites/shelter/tests/agentified.test.mjs",
+    "kitchen": "node --test sites/kitchen/tests/agentified.test.mjs",
+    "headers": "node --test protocol/tests/deploy-headers.test.mjs"
   },
   "mutations": [
     {
@@ -275,6 +278,114 @@
       "replace": "There is currently one open run on the road, on time:",
       "tests": [
         "replay"
+      ]
+    },
+    {
+      "name": "a ticket reference may name any origin that starts like a partner kitchen",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "kitchens.find((k) => k.origin === reference?.issuer_origin)",
+      "replace": "kitchens.find((k) => String(reference?.issuer_origin).startsWith(k.origin))",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "a fetched ticket is taken even when its signature fails",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "if (verdict.state !== \"bad_signature\") {",
+      "replace": "if (verdict.state !== \"key_unavailable\") {",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "a shard published under another kitchen's origin is trusted",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "shard?.issuer_origin !== kitchen.origin || ",
+      "replace": "",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "an unreachable kitchen is reported as a missing ticket",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "unreachable ||= read.state === \"unreachable\";",
+      "replace": "unreachable ||= false;",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "the ticket fetch sends the visitor's cookies to the kitchen",
+      "file": "sites/shelter/ticket-ref.js",
+      "find": "credentials: \"omit\"",
+      "replace": "credentials: \"include\"",
+      "tests": [
+        "shelter"
+      ]
+    },
+    {
+      "name": "a claim hands the chat the signed ticket instead of its reference",
+      "file": "sites/kitchen/bridge/borrow-window.js",
+      "find": "reference: { issuer_origin: issuer_origin, slip_id: slip_id },",
+      "replace": "reference: { issuer_origin: issuer_origin, slip_id: slip_id },\n      slip: result.slip,",
+      "tests": [
+        "kitchen"
+      ]
+    },
+    {
+      "name": "every page may be framed by any site",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "`frame-ancestors ${policy.ancestors ? list(policy.ancestors) : \"'none'\"}`",
+      "replace": "`frame-ancestors ${policy.ancestors ? list(policy.ancestors) : \"*\"}`",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "the build lets an inline script through its own policy",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "if (!src) {",
+      "replace": "if (false) {",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "the bridge keeps the site's no-framing policy on top of its own",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "/bridge/*\\n  ! Content-Security-Policy\\n",
+      "replace": "/bridge/*\\n",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "a kitchen's ticket shards are served without CORS",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "if (site.slips) {",
+      "replace": "if (false) {",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "a partner network the runtime calls may be missing from connect-src",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "need(originOf(peer), \"agent-manifest.json allowed_peers\", true);",
+      "replace": "void peer;",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "a model company the runtime calls may be missing from connect-src",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "need(origin, \"the chat runtime\", false);",
+      "replace": "void origin;",
+      "tests": [
+        "headers"
       ]
     }
   ]

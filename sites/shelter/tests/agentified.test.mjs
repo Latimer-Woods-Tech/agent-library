@@ -35,6 +35,9 @@ const PERSONAL = ["name", "email", "phone", "address", "patron", "patron_id", "a
 
 const { Intake } = await import("../intake.js");
 Intake.now = () => NOW;
+const { TicketRef } = await import("../ticket-ref.js");
+// The page's own fetch, kept before the tests point it at the shards on disk.
+const FETCH_SHARD = TicketRef.loadShard;
 
 // The kitchen's own release code: the shared lending code with the kitchen's catalog.
 const { Library: Kitchen, MemoryStore } = await import("../../kitchen/library.js");
@@ -276,6 +279,37 @@ class AgentifiedSiteTest {
     };
     AgentifiedSiteTest.metas.kitchen = JSON.parse(await readFile(new URL("../../kitchen/agent-manifest.json", import.meta.url), "utf8")).slips;
     Intake.loadSlipMeta = async (kitchen) => AgentifiedSiteTest.metas[kitchen.id] ?? null;
+    // The page fetches a ticket by reference from the kitchen's published shard.
+    AgentifiedSiteTest.fetched = [];
+    TicketRef.loadShard = AgentifiedSiteTest.shardOnDisk;
+  }
+
+  static fetched = [];
+
+  /**
+   * Stand in for the kitchen's site: read its published shard from disk, and note each read.
+   *
+   * :param kitchen: The partner kitchen.
+   * :param day: The UTC day.
+   * :return: A promise of {state: "found", shard} or {state: "missing"}.
+   */
+  static async shardOnDisk(kitchen, day) {
+    AgentifiedSiteTest.fetched.push(`${kitchen.origin}/slips/${day}.json`);
+    try {
+      return { state: "found", shard: JSON.parse(await readFile(new URL(`../../${kitchen.id}/slips/${day}.json`, import.meta.url), "utf8")) };
+    } catch {
+      return { state: "missing" };
+    }
+  }
+
+  /**
+   * The reference a kitchen's assistant hands on for a ticket: its origin and slip_id only.
+   *
+   * :param ticket: The ticket.
+   * :return: {issuer_origin, slip_id}.
+   */
+  static reference(ticket) {
+    return { issuer_origin: ticket.issuer_origin, slip_id: ticket.slip_id };
   }
 
   /**
@@ -492,8 +526,8 @@ class AgentifiedSiteTest {
       return false;
     };
     const model = new ScriptedModel([
-      { tool: SPECIALIST, arguments: { request: `Expect this ticket: ${JSON.stringify(ticket)}` } },
-      { tool: `website_${WRITE_ACTION}`, arguments: ticket },
+      { tool: SPECIALIST, arguments: { request: `Expect this ticket: ${JSON.stringify(AgentifiedSiteTest.reference(ticket))}` } },
+      { tool: `website_${WRITE_ACTION}`, arguments: AgentifiedSiteTest.reference(ticket) },
       { text: "Expecting roast-veg, safe until 12:00." },
       { text: "Claimed roast-veg, safe until 12:00." },
     ]);
@@ -510,12 +544,16 @@ class AgentifiedSiteTest {
     const after = await AgentifiedSiteTest.readState(registry);
     assert.equal(after.version, before.version + 1);
     assert.deepEqual(after.expected.map((e) => e.item_id), ["roast-veg"]);
-    // The schema refuses a ticket with a personal field added, or a field missing.
+    // The kept ticket is the kitchen's own, signature and all, though the chat never held it.
+    assert.equal(receipt.result.ticket.signature, ticket.signature);
+    assert.deepEqual(AgentifiedSiteTest.fetched, ["https://kitchen.agentlibrary.example/slips/2026-12-20.json"]);
+    // The schema refuses a reference with a personal field added, the old full ticket, or a
+    // reference with its slip_id missing.
     const entry = await AgentifiedSiteTest.tool(loaded, AgentifiedSiteTest.context(loaded, registry, new ScriptedModel([]), confirm), SPECIALIST, WRITE_ACTION);
     assert.ok(entry);
-    await assert.rejects(Promise.resolve().then(() => AgentifiedSiteTest.run(registry, WRITE_ACTION, { ...ticket, name: "Driver" })), /Invalid arguments|name|additional/i);
-    const { signature, ...unsigned } = ticket;
-    await assert.rejects(Promise.resolve().then(() => AgentifiedSiteTest.run(registry, WRITE_ACTION, unsigned)), /Invalid arguments|signature|required/i);
+    await assert.rejects(Promise.resolve().then(() => AgentifiedSiteTest.run(registry, WRITE_ACTION, { ...AgentifiedSiteTest.reference(ticket), name: "Driver" })), /Invalid arguments|name|additional/i);
+    await assert.rejects(Promise.resolve().then(() => AgentifiedSiteTest.run(registry, WRITE_ACTION, ticket)), /Invalid arguments|Unexpected arguments|additional/i);
+    await assert.rejects(Promise.resolve().then(() => AgentifiedSiteTest.run(registry, WRITE_ACTION, { issuer_origin: ticket.issuer_origin })), /Invalid arguments|slip_id|required/i);
     assert.deepEqual(await AgentifiedSiteTest.readState(registry), after);
     assert.deepEqual(asked, []);
   }
@@ -530,7 +568,7 @@ class AgentifiedSiteTest {
     const ticket = await AgentifiedSiteTest.claim("roast-veg");
     assert.equal(ticket.issuer_origin, "https://kitchen.agentlibrary.example");
     assert.equal(ticket.due_at, "2026-12-20T12:00:00.000Z");
-    const kept = await AgentifiedSiteTest.run(registry, WRITE_ACTION, ticket);
+    const kept = await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(ticket));
     assert.equal(kept.ok, true, kept.reason);
     assert.equal(kept.state, "verified");
     assert.equal(kept.kitchen, "Juniper Row Kitchen");
@@ -559,7 +597,128 @@ class AgentifiedSiteTest {
   }
 
   /**
-   * Every refused ticket gives its code and is not kept.
+   * Hand a reference to the front agent, and let a scripted ticket_checker pass it on to
+   * expect_delivery exactly, as the kitchen gave it.
+   *
+   * :param registry: The action registry.
+   * :param reference: What the kitchen's assistant gave.
+   * :return: A promise of expect_delivery's result, as the model saw it.
+   */
+  static async viaChecker(registry, reference) {
+    const loaded = await AgentifiedSiteTest.load();
+    const model = new ScriptedModel([
+      { tool: SPECIALIST, arguments: { request: `Expect this ticket: ${JSON.stringify(reference)}` } },
+      { tool: `website_${WRITE_ACTION}`, arguments: reference },
+      { text: "Done." },
+      { text: "Done." },
+    ]);
+    const ctx = AgentifiedSiteTest.context(loaded, registry, model, AgentifiedSiteTest.decline);
+    await runAgent(ctx, ctx.frontMan, "Expect the delivery.", null, []);
+    const receipt = model.toolResults(2)[0];
+    assert.equal(receipt.status, "succeeded");
+    return receipt.result;
+  }
+
+  /**
+   * Every refused reference gives its code and keeps nothing: an origin off the partner list
+   * (never fetched), a malformed or unpublished slip_id, a shard whose signatures were
+   * tampered with, a kitchen site that can't be read, and a key or terms that don't match.
+   */
+  static async testRefusedReferencesAreNotKept() {
+    await AgentifiedSiteTest.freshShelter();
+    const registry = await AgentifiedSiteTest.registry();
+    const ticket = await AgentifiedSiteTest.claim("chicken-rice");
+    const good = AgentifiedSiteTest.reference(ticket);
+    const before = await AgentifiedSiteTest.readState(registry);
+    const refuse = async (reference, code) => {
+      const result = await AgentifiedSiteTest.viaChecker(registry, reference);
+      assert.equal(result.ok, false, `A reference that should be ${code} was kept.`);
+      assert.equal(result.code, code, result.reason);
+      assert.ok(result.reason);
+      assert.deepEqual(await AgentifiedSiteTest.readState(registry), before);
+      assert.equal(Intake.expected().length, 0);
+    };
+    // An origin that is no partner kitchen is refused before anything is fetched.
+    await refuse({ ...good, issuer_origin: "https://evil.example" }, "unknown_issuer");
+    await refuse({ ...good, issuer_origin: "https://kitchen.agentlibrary.example.evil.example" }, "unknown_issuer");
+    assert.deepEqual(AgentifiedSiteTest.fetched, [], "The page fetched from an origin off its partner list.");
+    // Not a ticket id at all.
+    await refuse({ ...good, slip_id: "chicken-rice-please" }, "bad_slip_id");
+    // A well-formed id the kitchen never published: another lot's tag, a stretched safe-until
+    // time (the tag no longer matches), or a day with no shard.
+    const [, due36, hash6, tag] = ticket.slip_id.split("_");
+    await refuse({ ...good, slip_id: `s_${due36}_${hash6}_${tag === "00000000" ? "11111111" : "00000000"}` }, "slip_not_found");
+    await refuse({ ...good, slip_id: `s_${(parseInt(due36, 36) + 1800).toString(36)}_${hash6}_${tag}` }, "slip_not_found");
+    await refuse({ ...good, slip_id: `s_${(Date.parse("2031-06-01T12:00:00Z") / 1000).toString(36)}_${hash6}_${tag}` }, "slip_not_found");
+    // The kitchen's terms changed since the ticket was issued.
+    await refuse({ ...good, slip_id: `s_${due36}_ffffff_${tag}` }, "terms_changed");
+    // A shard whose signatures were tampered with on the way, or that is another kitchen's.
+    TicketRef.loadShard = async (kitchen, day) => {
+      const read = await AgentifiedSiteTest.shardOnDisk(kitchen, day);
+      if (read.state === "found") {
+        for (const lot of Object.keys(read.shard.signatures)) {
+          read.shard.signatures[lot] = read.shard.signatures[lot].map((sig) => (typeof sig === "string" ? AgentifiedSiteTest.tamper(sig) : sig));
+        }
+      }
+      return read;
+    };
+    await refuse(good, "bad_signature");
+    TicketRef.loadShard = async (kitchen, day) => {
+      const read = await AgentifiedSiteTest.shardOnDisk(kitchen, day);
+      return read.state === "found" ? { ...read, shard: { ...read.shard, issuer_origin: "https://bakery.agentlibrary.example" } } : read;
+    };
+    await refuse(good, "slip_not_found");
+    // The kitchen's site can't be read.
+    TicketRef.loadShard = async () => ({ state: "unreachable" });
+    await refuse(good, "kitchen_unreachable");
+    TicketRef.loadShard = AgentifiedSiteTest.shardOnDisk;
+    // The kitchen's key cannot be read, or is published for another origin.
+    Intake.loadSlipMeta = async () => null;
+    await refuse(good, "key_unavailable");
+    Intake.loadSlipMeta = async () => ({ ...AgentifiedSiteTest.metas.kitchen, issuer_origin: "https://other.example" });
+    await refuse(good, "key_unavailable");
+    // The kitchen changed its terms: the published hash differs from the one in the id.
+    Intake.loadSlipMeta = async (kitchen) => ({ ...AgentifiedSiteTest.metas[kitchen.id], terms_hash: "f".repeat(64), terms_version: "2027-01-01.1" });
+    await refuse(good, "terms_changed");
+    Intake.loadSlipMeta = async (kitchen) => AgentifiedSiteTest.metas[kitchen.id] ?? null;
+    // The same reference is still good once all is back.
+    const ok = await AgentifiedSiteTest.viaChecker(registry, good);
+    assert.equal(ok.ok, true, ok.reason);
+    assert.equal(ok.ticket.signature, ticket.signature);
+  }
+
+  /**
+   * The page's fetch asks the kitchen's own site for the day's shard with no cookies, and
+   * tells a missing shard from a site that can't be read.
+   */
+  static async testLoadShardFetchesFromKitchen() {
+    const kitchen = Intake.KITCHENS[0];
+    const realFetch = globalThis.fetch;
+    const asked = [];
+    try {
+      globalThis.fetch = async (url, init) => {
+        asked.push({ url: String(url), credentials: init?.credentials });
+        return new Response(JSON.stringify({ day: "2026-12-20" }), { status: 200 });
+      };
+      assert.deepEqual(await FETCH_SHARD.call(TicketRef, kitchen, "2026-12-20"), { state: "found", shard: { day: "2026-12-20" } });
+      assert.deepEqual(asked, [{ url: "https://kitchen.agentlibrary.example/slips/2026-12-20.json", credentials: "omit" }]);
+      globalThis.fetch = async () => new Response("", { status: 404 });
+      assert.deepEqual(await FETCH_SHARD.call(TicketRef, kitchen, "2026-12-20"), { state: "missing" });
+      globalThis.fetch = async () => new Response("", { status: 503 });
+      assert.deepEqual(await FETCH_SHARD.call(TicketRef, kitchen, "2026-12-20"), { state: "unreachable" });
+      globalThis.fetch = async () => {
+        throw new TypeError("Failed to fetch");
+      };
+      assert.deepEqual(await FETCH_SHARD.call(TicketRef, kitchen, "2026-12-20"), { state: "unreachable" });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }
+
+  /**
+   * The page's own path (room sync and the door box) still checks every field of a whole
+   * ticket: a tampered signature, a stretched safe-until time or a ticket moved to another
+   * lot is refused and not kept.
    */
   static async testRefusedTicketsAreNotKept() {
     await AgentifiedSiteTest.freshShelter();
@@ -567,32 +726,16 @@ class AgentifiedSiteTest {
     const ticket = await AgentifiedSiteTest.claim("chicken-rice");
     const before = await AgentifiedSiteTest.readState(registry);
     const refuse = async (bad, code) => {
-      const result = await AgentifiedSiteTest.run(registry, WRITE_ACTION, bad);
+      const result = await App.page.expectDelivery(bad);
       assert.equal(result.ok, false, `A ticket that should be ${code} was kept.`);
       assert.equal(result.code, code);
-      assert.ok(result.reason);
       assert.deepEqual(await AgentifiedSiteTest.readState(registry), before);
-      assert.equal(Intake.expected().length, 0);
     };
-    // A tampered signature, a stretched safe-until time, and a ticket moved to another lot.
     await refuse({ ...ticket, signature: AgentifiedSiteTest.tamper(ticket.signature) }, "bad_signature");
     await refuse({ ...ticket, due_at: "2026-12-21T09:30:00.000Z" }, "bad_signature");
     await refuse({ ...ticket, item_id: "bread" }, "bad_signature");
-    // An origin that is no partner kitchen.
     await refuse({ ...ticket, issuer_origin: "https://evil.example" }, "unknown_issuer");
-    // The kitchen's key cannot be read.
-    Intake.loadSlipMeta = async () => null;
-    await refuse(ticket, "key_unavailable");
-    // A meta for another origin is no key for this kitchen.
-    Intake.loadSlipMeta = async () => ({ ...AgentifiedSiteTest.metas.kitchen, issuer_origin: "https://other.example" });
-    await refuse(ticket, "key_unavailable");
-    // The kitchen changed its terms: the ticket is intact, the published hash differs.
-    Intake.loadSlipMeta = async (kitchen) => ({ ...AgentifiedSiteTest.metas[kitchen.id], terms_hash: "f".repeat(64), terms_version: "2027-01-01.1" });
-    await refuse(ticket, "terms_changed");
-    Intake.loadSlipMeta = async (kitchen) => AgentifiedSiteTest.metas[kitchen.id] ?? null;
-    // The same ticket is still good once the meta is back.
-    const ok = await AgentifiedSiteTest.run(registry, WRITE_ACTION, ticket);
-    assert.equal(ok.ok, true, ok.reason);
+    assert.equal((await App.page.expectDelivery(ticket)).ok, true);
   }
 
   /**
@@ -626,14 +769,14 @@ class AgentifiedSiteTest {
     await AgentifiedSiteTest.freshShelter();
     const registry = await AgentifiedSiteTest.registry();
     const ticket = await AgentifiedSiteTest.claim("roast-veg");
-    const kept = await AgentifiedSiteTest.run(registry, WRITE_ACTION, ticket);
+    const kept = await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(ticket));
     assert.equal(kept.ok, true, kept.reason);
     Intake.now = () => Date.parse(ticket.due_at) - 1;
     assert.equal(Intake.expected().length, 1);
     Intake.now = () => Date.parse(ticket.due_at);
     assert.deepEqual(Intake.expected(), []);
     assert.deepEqual((await AgentifiedSiteTest.readState(registry)).expected, []);
-    const late = await AgentifiedSiteTest.run(registry, WRITE_ACTION, ticket);
+    const late = await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(ticket));
     assert.equal(late.ok, false);
     assert.equal(late.code, "past_safe_time");
     assert.match(late.reason, /Do not serve it/);
@@ -653,13 +796,13 @@ class AgentifiedSiteTest {
     assert.equal(ticket.due_at, "2026-12-20T11:00:00.000Z");
     const min = Intake.RULES.min_minutes_left;
     Intake.now = () => Date.parse(ticket.due_at) - (min - 1) * 60000;
-    const close = await AgentifiedSiteTest.run(registry, WRITE_ACTION, ticket);
+    const close = await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(ticket));
     assert.equal(close.ok, false);
     assert.equal(close.code, "too_close_to_safe_time");
     assert.match(close.reason, /Release the ticket/);
     assert.equal(Intake.expected().length, 0);
     Intake.now = () => Date.parse(ticket.due_at) - min * 60000;
-    assert.equal((await AgentifiedSiteTest.run(registry, WRITE_ACTION, ticket)).ok, true);
+    assert.equal((await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(ticket))).ok, true);
     Intake.now = () => NOW;
   }
 
@@ -676,16 +819,16 @@ class AgentifiedSiteTest {
     const tickets = [];
     for (const lot of lots) {
       tickets.push(await AgentifiedSiteTest.claim(lot));
-      const kept = await AgentifiedSiteTest.run(registry, WRITE_ACTION, tickets.at(-1));
+      const kept = await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(tickets.at(-1)));
       assert.equal(kept.ok, true, kept.reason);
     }
-    const full = await AgentifiedSiteTest.run(registry, WRITE_ACTION, await AgentifiedSiteTest.claim(order[lots.length]));
+    const full = await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(await AgentifiedSiteTest.claim(order[lots.length])));
     assert.equal(full.ok, false);
     assert.equal(full.code, "intake_full");
     assert.match(full.reason, /someone else can take it/);
     assert.equal(Intake.expected().length, Intake.RULES.max_expected);
     // The same ticket again replaces its entry.
-    assert.equal((await AgentifiedSiteTest.run(registry, WRITE_ACTION, tickets[0])).ok, true);
+    assert.equal((await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(tickets[0]))).ok, true);
     assert.deepEqual(Intake.expected().map((e) => e.ticket.item_id).sort(), [...lots].sort());
   }
 
@@ -724,8 +867,8 @@ class AgentifiedSiteTest {
   static async testGetIntakeHasNoPersonalFields() {
     await AgentifiedSiteTest.freshShelter();
     const registry = await AgentifiedSiteTest.registry();
-    await AgentifiedSiteTest.run(registry, WRITE_ACTION, await AgentifiedSiteTest.claim("roast-veg"));
-    await AgentifiedSiteTest.run(registry, WRITE_ACTION, await AgentifiedSiteTest.claim("bread"));
+    await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(await AgentifiedSiteTest.claim("roast-veg")));
+    await AgentifiedSiteTest.run(registry, WRITE_ACTION, AgentifiedSiteTest.reference(await AgentifiedSiteTest.claim("bread")));
     const state = await AgentifiedSiteTest.readState(registry);
     assert.equal(state.expected.length, 2);
     const stored = JSON.parse(Intake.storage.getItem(Intake.KEY));
@@ -923,7 +1066,9 @@ test("a shared write lists exact callers, never \"*\"", AgentifiedSiteTest.testS
 test("front agent reads the intake through a website tool", AgentifiedSiteTest.testReadActionRunsAsTool);
 test("expect_delivery runs through ticket_checker with no dialog and its schema refuses extra fields", AgentifiedSiteTest.testWriteRunsWithoutDialog);
 test("expect_delivery keeps a real verified ticket and get_intake lists it with its kitchen link", AgentifiedSiteTest.testExpectDeliveryKeepsVerifiedTicket);
-test("tampered, foreign, keyless and changed-terms tickets are refused and not kept", AgentifiedSiteTest.testRefusedTicketsAreNotKept);
+test("references off the partner list, unpublished, tampered, unreachable, keyless or with changed terms are refused and not kept", AgentifiedSiteTest.testRefusedReferencesAreNotKept);
+test("the page fetches a kitchen's shard with no cookies and tells missing from unreachable", AgentifiedSiteTest.testLoadShardFetchesFromKitchen);
+test("tampered and foreign whole tickets are refused on the page's own path", AgentifiedSiteTest.testRefusedTicketsAreNotKept);
 test("checking a ticket at the door verifies without keeping it and names a forgery", AgentifiedSiteTest.testCheckTicketKeepsNothing);
 test("after its safe-until time a ticket is past_safe_time and an expected lot drops out", AgentifiedSiteTest.testSafeTimeEnds);
 test("the site refuses a verified ticket with too little safe time left", AgentifiedSiteTest.testTooCloseToSafeTime);
