@@ -227,7 +227,7 @@ export class AssistantMount {
         return {refusal: "No run has that id."};
       }
       details.Run = `${run.title}, ${run.portions} portions, to ${city.parties.get(run.receiver).org}`;
-      details["Safe until (the demo's own rule)"] = clockText(run.due);
+      details["Lot ends (the demo's own rule, not food-safety advice)"] = clockText(run.due);
     }
     if (args.exchange) {
       const record = city.exchanges.get(args.exchange);

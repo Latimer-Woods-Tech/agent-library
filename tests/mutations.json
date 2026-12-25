@@ -941,6 +941,15 @@
       "tests": [
         "headers"
       ]
+    },
+    {
+      "name": "the forger's act calls a lot's end time safe-until again",
+      "file": "sites/city/city.js",
+      "find": "Stretch a ticket's end time by six hours",
+      "replace": "Stretch a ticket's safe-until by six hours",
+      "tests": [
+        "city"
+      ]
     }
   ]
 }

@@ -453,7 +453,7 @@ function renderCounts() {
 
 function renderInvariants() {
   const inv = ui.city.invariants();
-  const names = { door_once: "Door at most once", safe_until: "Lot end times kept", honest_links: "Honest links verify", forgeries: "Forgeries refused", timebank: "Time bank = confirmed minutes", vouched: "Drivers vouched for", turns: "District turns kept", credits: "Credits split exactly" };
+  const names = { door_once: "Door at most once", end_times: "Lot end times kept", honest_links: "Honest links verify", forgeries: "Forgeries refused", timebank: "Time bank = confirmed minutes", vouched: "Drivers vouched for", turns: "District turns kept", credits: "Credits split exactly" };
   $("invariants").replaceChildren(...Object.entries(inv).map(([k, v]) => el("li", { class: v.ok ? "" : "bad" }, el("strong", {}, names[k]), " ", badge(v.ok ? "ok" : "broken"), ` ${plain(v.text)}`)));
 }
 
