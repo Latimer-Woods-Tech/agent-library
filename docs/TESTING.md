@@ -59,6 +59,10 @@ notices.
 | An exchange step is signed by a stranger, or a poster takes their own post | exchange vectors; mutations |
 | A rule change breaks the pages already deployed | `compat-check.mjs` against the deployed `custody.js` |
 | The city misbehaves over a long run | the city invariants, `fuzz.mjs`, the e2e city run |
+| A page would be blocked by its own Content-Security-Policy, or the policy allows more than the site calls | `deploy-headers.test.mjs`; the build's policy check; mutations |
+| An agent's instructions or tool descriptions call food safe or over-claim, or a network drifts from its .hocon or its budget | `tests/agent-words.test.mjs`; mutations |
+| A manifest declares a tool nothing registers, or a page registers one no manifest lists | the agentified tests (kitchen, mimir and their copies); mutations |
+| The model service refuses the key, rate-limits, can't be reached or times out, and the page breaks or shows the key | `tests/model-failure.test.mjs` with the runtime's own client and a stubbed fetch |
 
 ## Mixed versions
 
@@ -98,3 +102,9 @@ copy deployed on 2026-12-24 (commit 53c5a94, before handing on and lot values), 
 - **How old a drop-off note is.** `DoorNote.open` doesn't check `note.at`.
 - **Release and accept again.** A run can be released and accepted about 19 times before its
   chain is too long; nothing bounds that sooner.
+- **The runtime's own words when the model fails.** `model-failure.test.mjs` shows the messages
+  are short and never show the key, but the vendored runtime words them with "AI provider" and
+  "AI model settings". That text lives in `sites/*/runtime`, which this repo doesn't edit; the
+  test marks it todo until upstream changes it.
+- **The headers in a real host.** The local server ignores `_headers`, so the policies and the
+  ticket shards' CORS are checked by the build, not in a browser.
