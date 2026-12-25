@@ -357,7 +357,7 @@
     {
       "name": "the build lets an inline script through its own policy",
       "file": "scripts/deploy-headers.mjs",
-      "find": "if (!src) {",
+      "find": "if (src === null) {",
       "replace": "if (false) {",
       "tests": [
         "headers"
@@ -1079,6 +1079,24 @@
       "replace": "Stretch a ticket's safe-until by six hours",
       "tests": [
         "city"
+      ]
+    },
+    {
+      "name": "the policy check reads only quoted attributes, so an unquoted outside script or image slips by",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "|'([^']*)'|([^\\\\s\"'>]+))`",
+      "replace": "|'([^']*)')`",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "the policy check reads only double-quoted addresses in a page's code",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "/\\b(?:base|site):\\s*[\"'`](https?:\\/\\/[^\"'`]+)[\"'`]/g",
+      "replace": "/\\b(?:base|site):\\s*\"(https?:\\/\\/[^\"]+)\"/g",
+      "tests": [
+        "headers"
       ]
     }
   ]

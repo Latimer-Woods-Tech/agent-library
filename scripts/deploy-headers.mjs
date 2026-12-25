@@ -109,6 +109,18 @@ export function headersFile(site) {
 }
 
 /**
+ * Read one attribute from a tag's attribute text, quoted with " or ', or not quoted at all.
+ *
+ * :param attrs: The text between the tag name and its closing >.
+ * :param name: The attribute name.
+ * :return: Its value, or null when the tag has no such attribute.
+ */
+function attribute(attrs, name) {
+  const match = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(attrs);
+  return match ? (match[1] ?? match[2] ?? match[3]) : null;
+}
+
+/**
  * List every file in a folder, as paths relative to it.
  *
  * :param dir: The folder.
@@ -139,11 +151,11 @@ export async function policyProblems(dir, site) {
   for (const file of files.filter((name) => name.endsWith(".html"))) {
     const html = await read(file);
     for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-      const src = /\bsrc\s*=\s*["']([^"']*)["']/i.exec(match[1]);
-      if (!src) {
+      const src = attribute(match[1], "src");
+      if (src === null) {
         problems.push(`${file}: inline <script> (script-src 'self' blocks it)`);
-      } else if (originOf(src[1])) {
-        problems.push(`${file}: script from ${originOf(src[1])} (script-src 'self' blocks it)`);
+      } else if (originOf(src)) {
+        problems.push(`${file}: script from ${originOf(src)} (script-src 'self' blocks it)`);
       }
       if (src && match[2].trim()) {
         problems.push(`${file}: <script src> with inline code`);
@@ -155,9 +167,9 @@ export async function policyProblems(dir, site) {
     if (/\bjavascript:/i.test(html)) {
       problems.push(`${file}: javascript: URL (script-src 'self' blocks it)`);
     }
-    for (const match of html.matchAll(/<(link|img|iframe|source|video|audio|embed|object)\b[^>]*\s(?:src|href)\s*=\s*["']([^"']*)["']/gi)) {
+    for (const match of html.matchAll(/<(link|img|iframe|source|video|audio|embed|object)\b([^>]*)>/gi)) {
       const tag = match[1].toLowerCase();
-      const origin = originOf(match[2]);
+      const origin = originOf(attribute(match[2], "src") ?? attribute(match[2], "href") ?? "");
       const isStylesheet = tag !== "link" || /\brel\s*=\s*["']?[^"'>]*stylesheet/i.test(match[0]);
       if (!origin || !isStylesheet) {
         continue;
@@ -191,12 +203,12 @@ export async function policyProblems(dir, site) {
   // The sites the page's own code fetches: the relay, and the kitchens or shelves it checks.
   for (const file of ["relay-link.js", "intake-config.js", "desk_logic.js"].filter((name) => files.includes(name))) {
     const code = await read(file);
-    for (const match of code.matchAll(/\b(?:base|site):\s*"(https?:\/\/[^"]+)"/g)) {
+    for (const match of code.matchAll(/\b(?:base|site):\s*["'`](https?:\/\/[^"'`]+)["'`]/g)) {
       need(originOf(match[1]), file, false);
     }
     // The partner donors whose published keys relay-link.js reads to check a run's ticket.
     for (const list of code.matchAll(/\bdonors:\s*\[([^\]]*)\]/g)) {
-      for (const match of list[1].matchAll(/"(https?:\/\/[^"]+)"/g)) {
+      for (const match of list[1].matchAll(/["'`](https?:\/\/[^"'`]+)["'`]/g)) {
         need(originOf(match[1]), `${file} donors`, false);
       }
     }

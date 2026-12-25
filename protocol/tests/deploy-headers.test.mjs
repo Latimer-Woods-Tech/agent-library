@@ -129,6 +129,13 @@ class DeployHeadersTest {
       [{ "intake-config.js": `kitchens: [{ site: "${KITCHEN}/" }]` }, /intake-config\.js calls https:\/\/kitchen/],
       [{ "relay-link.js": `const RULES = { donors: ["${KITCHEN}"] };` }, /relay-link\.js donors calls https:\/\/kitchen/],
       [{ "runtime/ui.js": 'const R = { router: "https://api.model.example/v1" };' }, /chat runtime calls https:\/\/api\.model\.example/],
+      // Unquoted attributes and single-quoted or template strings are read the same way.
+      [{ "index.html": "<script src=https://cdn.example/x.js></script>" }, /script from https:\/\/cdn\.example/],
+      [{ "index.html": "<img alt=x src=https://img.example/a.png>" }, /<img> from https:\/\/img\.example/],
+      [{ "index.html": "<iframe src='https://other.example/'></iframe>" }, /<iframe> from https:\/\/other\.example/],
+      [{ "relay-link.js": `const RULES = { base: '${RELAY}' };` }, /relay-link\.js calls https:\/\/relay/],
+      [{ "relay-link.js": "const RULES = { base: `" + RELAY + "` };" }, /relay-link\.js calls https:\/\/relay/],
+      [{ "relay-link.js": `const RULES = { donors: ['${KITCHEN}'] };` }, /relay-link\.js donors calls https:\/\/kitchen/],
       [{ "runtime/otari-connect.js": 'static TOKEN_URL = "https://auth.model.example/token";' }, /chat runtime calls https:\/\/auth\.model\.example/],
     ];
     for (const [files, problem] of cases) {
