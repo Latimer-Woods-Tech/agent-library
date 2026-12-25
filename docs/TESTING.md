@@ -106,5 +106,6 @@ copy deployed on 2026-12-24 (commit 53c5a94, before handing on and lot values), 
   are short and never show the key, but the vendored runtime words them with "AI provider" and
   "AI model settings". That text lives in `sites/*/runtime`, which this repo doesn't edit; the
   test marks it todo until upstream changes it.
-- **The headers in a real host.** The local server ignores `_headers`, so the policies and the
-  ticket shards' CORS are checked by the build, not in a browser.
+- **The headers in a real host.** The local server ignores `_headers`. The live headers were first
+  checked by hand on 2026-12-25 (curl, plus a browser walk at a769a4b); no automated test reads
+  them from the host.

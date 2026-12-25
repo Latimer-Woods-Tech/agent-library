@@ -66,7 +66,7 @@ Edit the original, then run `node scripts/vendor.mjs`; `tests/run-all.sh` fails 
 The sources use placeholder origins (`https://<site>.agentlibrary.example`). The build copies
 every site into a new folder for its real host, swaps the placeholders, re-signs tickets for the
 real issuer origins, rebuilds each agent network, and writes `_headers` with CORS on the public
-agent files and ticket shards and a Content-Security-Policy per site. It fails if a page would
+agent files and ticket shards (the host also sends it on every file) and a Content-Security-Policy per site. It fails if a page would
 be blocked by its own policy, or if a site's vendored runtime differs from the skill's.
 
 ```

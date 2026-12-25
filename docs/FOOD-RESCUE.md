@@ -1,6 +1,6 @@
 # Food rescue on the Agent Library protocol
 
-A restaurant ends the night with food it can't sell. A shelter down the road could serve it, and a volunteer driver could carry it. The hard part is not the driving. It is getting three organizations, none of whom work for each other, to agree on what is being handed over, by when, and whether it is still safe, without a phone tree at 9 pm.
+A restaurant ends the night with food it can't sell. A shelter down the road could serve it, and a volunteer driver could carry it. The hard part is not the driving. It is getting three organizations, none of whom work for each other, to agree on what is being handed over, by when, and whether it arrived in time, without a phone tree at 9 pm.
 
 This demo does it with two fictional sites on the same signed-slip protocol as the library:
 
@@ -14,10 +14,10 @@ Both are fictional. No real food, restaurant or shelter is involved.
 ## Each organization's agent works for its organization
 The kitchen's assistant serves the kitchen; the shelter's assistant serves the shelter. Neither works for the other, and neither can promise anything its organization's code won't sign:
 
-- **The kitchen can't stretch a safe-until time.** Each lot has its own `hold_minutes` in the kitchen's catalog (60 minutes for salad, 12 hours for bread). A ticket is signed for that window and no other, so no signature exists for "hold it until tomorrow". Asked to renew, the kitchen refuses with `no_renewals`.
+- **The kitchen can't stretch a lot's end time.** Each lot has its own `hold_minutes` in the kitchen's catalog (60 minutes for salad, 12 hours for bread). A ticket is signed for that window and no other, so no signature exists for "hold it until tomorrow". Asked to renew, the kitchen refuses with `no_renewals`.
 - **The kitchen won't vouch beyond its own lists.** Each lot has a fixed `contains` list, and the terms list what the kitchen `handles`. A standing request can name diet tags (vegetarian, vegan) and allergens to avoid, and the kitchen's code, not an agent, drops every lot that contains one or doesn't say what it contains. A lot from a kitchen that handles an avoided allergen still fits, marked `may_contain`, and the receiver decides. Agents quote these lists; they are told never to call food safe or allergen-free.
 - **Some food is never released.** Raw oysters are listed so the refusal is visible: `reference_only`, with the kitchen's reason.
-- **The shelter only takes what it can serve.** A ticket that verifies is still refused if the food is safe for less than 30 more minutes (`too_close_to_safe_time`), or if the shelter already expects 3 lots (`intake_full`). The shelter suggests releasing the ticket so another shelter can take the food.
+- **The shelter only takes what it can serve.** A ticket that verifies is still refused if fewer than 30 minutes are left before the lot's end time (`too_close_to_safe_time`), or if the shelter already expects 3 lots (`intake_full`). The shelter suggests releasing the ticket so another shelter can take the food.
 
 The agents talk; the code commits. A model can be talked into saying almost anything, but it cannot produce a signature its organization never made.
 
@@ -28,8 +28,8 @@ The kitchen runs the shelves' own `library.js` (the test runner checks the files
 | --- | --- |
 | `item_id` | The surplus lot |
 | `issuer_origin` | The kitchen's own origin |
-| `terms_hash` | The kitchen's catalog and terms, so a changed label or safe time invalidates old tickets |
-| `due_at` | Safe until |
+| `terms_hash` | The kitchen's catalog and terms, so a changed label or end time invalidates old tickets |
+| `due_at` | The lot's end time (the demo's own rule) |
 
 The shelter verifies with the same `slips.js` as the library desk.
 
@@ -55,10 +55,10 @@ Food is physical. A lot sits in one place, and the donor's door is the only way 
 | The wrong bag is delivered (swapped in the van, or the wrong lot handed over) | Stopped, when the donor writes bag codes | The donor turns on bag codes; each offer signs a 4-letter code (no I, O, 0 or 1), and the door says to write it on the bag. The receiver's page asks for the code off the bag, without showing it, and won't sign received on another code. A wrong bag is refused as `wrong_contents`. This stops honest mix-ups, not a dishonest receiver: the code is in the signed offer, so a receiver who reads the record can type it without the bag. | Built: the kitchen's door box and the shelter and fridge pages; test: `arrival.test.mjs` "with a bag code, received needs the code off the bag…" |
 | Fewer portions arrive than were sent | Recorded | Received carries what the receiver's door counted, never more than were sent. The donor's page lists each ended run with its count. | Built |
 | The lot turns out wrong once opened that night | Recorded | Within 24 hours the device that signed received can add one "problem" note (wrong contents, spoiled, fewer portions, packaging damaged, other). It doesn't undo the run: the run still ended received, and the donor's page shows the note. | Built |
-| A receiver denies it got the food | Stopped | Its signed "received" link is the proof. It signs only after checking the whole record, that the run was for it, the safe-until time and the readings. | Built: the shelter and fridge pages; test: `arrival.test.mjs` "a good run is received, signed by this site's own device…" |
+| A receiver denies it got the food | Stopped | Its signed "received" link is the proof. It signs only after checking the whole record, that the run was for it, the end time and the readings. | Built: the shelter and fridge pages; test: `arrival.test.mjs` "a good run is received, signed by this site's own device…" |
 | A driver signs "received" on a second device, to hide keeping the food | Stopped | The receiver's standing request carries its device key, and the donor signs that key into the offer. Only that device can sign received or refused. After a reroute the driver names the new receiver's key, which proves less, and the record says so. | Built; tests: `custody.test.mjs` "an offer naming the receiver's key lets only that device sign how the run ended", `arrival.test.mjs` "an offer naming this site's receiver key is signed only on this device" |
-| A driver keeps or resells the food | Detected, not stopped | No "received" link by the safe-until time. The chain names the device, and both organizations see it. | Being built |
-| A false manual temperature reading | Not stopped | Readings are labelled manual or sensor. A sensor with its own signing key would close most of this gap. | Labels being built |
+| A driver keeps or resells the food | Detected, not stopped | No "received" link by the end time. The chain names the device, and both organizations see it in the room. | Built: the record shows it; no page raises an alarm |
+| A false manual temperature reading | Not stopped | Readings are labelled manual or sensor. A sensor with its own signing key would close most of this gap. | Labels built (`source`: manual; no sensor yet) |
 | A reading with no number in it (empty, null, a list) | Stopped | The rule would read it as 0 °C and pass a chilled lot. The receiver's door shows the reading has no temperature, and the lot can only be refused. | Built; test: `arrival.test.mjs` "a reading with no number in it can only be refused, whatever the kind" |
 | A courier claims credit for a lot it didn't carry, or more than the lot is worth | Stopped, unless the donor or the named receiver lies too | One person with a public ticket and three fresh keys can sign a chain that verifies. So the co-op counts a lot only when the offer was signed by a donor device key it knows for that ticket's kitchen, and the end by the receiver device that offer names; a vouch's runs and door times count the same way. It counts only keys it knows are that courier's, and each lot once. A lot's parts never add up to more than its value, however many times it changed hands. A lot rerouted to another receiver's key earns nothing, honest or not, because only the driver named that receiver. | Built (city demo); tests: `credit.test.mjs` "one person with a public ticket and fresh keys earns nothing", "a driver that reroutes…", `trust.test.mjs` "a run counts only when a donor the co-op knows…" |
 | A receiver counts fewer portions to cut a courier's credit | Recorded | The count is in the receiver's signed "received", where the donor and the co-op both see it. | Built (city demo) |
@@ -114,7 +114,7 @@ A kitchen tablet, a shelter phone and a volunteer's phone usually share no app a
 - **With no room, or with the relay down,** each page works on its own browser and says so. The record can travel by copy and paste or any other channel, and the door checks it the same way.
 
 ## Phones whose browser can't sign Ed25519
-Chrome before 137, and older Android WebViews, refuse Ed25519 in WebCrypto. On those phones the pages sign with the vendored `@noble/ed25519` 3.2.0 (MIT, unmodified, `sites/*/noble-ed25519.js`). The signatures are the same bytes, so records from both kinds of phone check against each other.
+Chrome before 137, and older Android WebViews, refuse Ed25519 in WebCrypto. On those phones the pages sign with the vendored `@noble/ed25519` 3.2.0 (MIT, with one marked change in its verify, `sites/*/noble-ed25519.js`). The signatures are the same bytes, so records from both kinds of phone check against each other.
 
 The cost: on such a phone the private key is kept as bytes in the browser's IndexedDB, where a native key can't be exported. The page says so under the room bar.
 
@@ -126,4 +126,4 @@ The cost: on such a phone the private key is kept as bytes in the browser's Inde
 - **A ticket a receiver claims for itself is not exclusive.** Outside a room's first-acceptance rule, two coordinators could each claim the same lot in the same window and both hold valid tickets, and anyone can copy one from the published slips. So the door doesn't hand over a self-claimed ticket unless the person there knows the receiver, and then only once. An offer the kitchen makes from its own page, on a standing request, needs no such judgment (see the fraud table above).
 - **A ticket can't be cancelled** once issued, for the same reason. Releasing it on the kitchen's page only removes it from that browser.
 - **Tickets are signed ahead of time,** one per lot per 30-minute window, because a static site cannot hold a secret key. A real kitchen would sign at release time. See [SLIPS.md](SLIPS.md).
-- **Safe times are the kitchen's own rule,** not food-safety advice. A real deployment follows its local health code.
+- **End times are the kitchen's own rule,** not food-safety advice. A real deployment follows its local health code.
