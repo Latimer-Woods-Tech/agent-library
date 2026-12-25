@@ -8,7 +8,8 @@
     "city": "node --test sites/city/tests/city.test.mjs",
     "trust": "node --test sites/city/tests/trust.test.mjs",
     "replay": "node --test sites/city/tests/replay.test.mjs",
-    "driver": "node scripts/vendor.mjs > /dev/null && node --test sites/driver/tests/driver.test.mjs"
+    "driver": "node scripts/vendor.mjs > /dev/null && node --test sites/driver/tests/driver.test.mjs",
+    "arrival": "node --test sites/shelter/tests/arrival.test.mjs"
   },
   "mutations": [
     {
@@ -413,6 +414,42 @@
       "replace": "",
       "tests": [
         "driver"
+      ]
+    },
+    {
+      "name": "the receiver's door takes a record with no donor's offer",
+      "file": "sites/shelter/intake.js",
+      "find": "if (!custody.offered_to && !Intake.expected().some(",
+      "replace": "if (false && !Intake.expected().some(",
+      "tests": [
+        "arrival"
+      ]
+    },
+    {
+      "name": "the receiver's door takes a no-offer record for any ticket of the lot",
+      "file": "sites/shelter/intake.js",
+      "find": "k.ticket.slip_id === chain[0].slip_id && k.ticket.signature === chain[0].signature",
+      "replace": "k.ticket.item_id === chain[0].item_id || true",
+      "tests": [
+        "arrival"
+      ]
+    },
+    {
+      "name": "the receiver's door reads a reading with no number as 0 °C",
+      "file": "sites/shelter/intake.js",
+      "find": "typeof r.temp_c !== \"number\" || !Number.isFinite(r.temp_c)",
+      "replace": "!Number.isFinite(Number(r.temp_c))",
+      "tests": [
+        "arrival"
+      ]
+    },
+    {
+      "name": "the receiver's door refuses an unreadable shelf-stable lot as too cold",
+      "file": "sites/shelter/intake.js",
+      "find": "custody.kind?.includes(\"hot\") ? \"too_cold\" : \"other\"",
+      "replace": "\"too_cold\"",
+      "tests": [
+        "arrival"
       ]
     }
   ]

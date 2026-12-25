@@ -225,3 +225,41 @@ test("a problem found after received: one note, from the device that received, w
   const afterRefusal = await Custody.append(refused.chain, "problem", { site: HERE, reason: "spoiled" }, await Custody.deviceKey(Intake.keyStore));
   assert.equal((await Custody.verify(afterRefusal)).code, "bad_order");
 });
+
+test("a record with no donor's offer is taken only for a ticket this site took itself (deep-security a3)", async () => {
+  fresh();
+  // The public ticket and the driver's own two links: anyone can make this record.
+  const claimed = await Kitchen.checkout({ item_id: "roast-veg" });
+  const driver = await Custody.newDeviceKey();
+  let chain = await Custody.append([claimed.slip], "accepted", { to: HERE }, driver);
+  chain = await Custody.append(chain, "picked_up", { challenge: Custody.challenge() }, driver);
+  assert.equal((await Intake.checkArrival(chain)).code, "not_offered");
+  assert.equal((await Intake.signArrival(chain, "received")).code, "not_offered", "nothing is signed");
+  // The same ticket taken here first: a kitchen door that knows this site handed it over.
+  assert.equal((await Intake.expectDelivery(chain[0])).ok, true);
+  const seen = await Intake.checkArrival(chain);
+  assert.deepEqual([seen.ok, seen.can_receive], [true, true], seen.reason);
+  // Another lot's ticket, not the one taken here, still isn't.
+  const other = await Kitchen.checkout({ item_id: "chicken-rice" });
+  assert.equal(other.ok, true, other.reason);
+  let stranger = await Custody.append([other.slip], "accepted", { to: HERE }, driver);
+  stranger = await Custody.append(stranger, "picked_up", { challenge: Custody.challenge() }, driver);
+  assert.equal((await Intake.checkArrival(stranger)).code, "not_offered");
+});
+
+test("a reading with no number in it can only be refused, whatever the kind", async () => {
+  for (const [kind, because] of [[["cold"], "too_warm"], [["hot"], "too_cold"], [["shelf-stable"], "other"], [null, "other"]]) {
+    for (const temp of [null, "", [], false, "4", {}]) {
+      fresh();
+      const { chain } = await run("roast-veg", [temp], kind);
+      const seen = await Intake.checkArrival(chain);
+      assert.deepEqual([seen.ok, seen.can_receive, seen.refuse_because], [true, false, because], `${JSON.stringify(kind)} ${JSON.stringify(temp)}`);
+      assert.ok(seen.warnings.some((w) => /no temperature in °C/.test(w)));
+      assert.equal((await Intake.signArrival(chain, "received")).code, because);
+    }
+  }
+  // A real number still passes the rule.
+  fresh();
+  const { chain } = await run("roast-veg", [3], ["cold"]);
+  assert.equal((await Intake.checkArrival(chain)).can_receive, true);
+});

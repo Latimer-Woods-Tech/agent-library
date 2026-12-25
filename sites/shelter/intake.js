@@ -231,8 +231,18 @@ export class Intake {
     if (!ticket.ok && ticket.state !== "past_safe_time") {
       return { ok: false, code: ticket.state, reason: ticket.detail };
     }
-    const temperature = custody.kind ? Custody.temperatureOk(custody.kind, custody.readings) : { ok: true };
-    const refuseBecause = ticket.state === "past_safe_time" ? "past_safe_until" : !temperature.ok ? (custody.kind.includes("cold") ? "too_warm" : "too_cold") : null;
+    // With no offer, the driver alone says this lot was meant for here: the public ticket and
+    // the driver's own links are all anyone needs to make that record. Take it only when this
+    // site took the ticket itself (the vouched way, at a kitchen door that knows this site).
+    if (!custody.offered_to && !Intake.expected().some((k) => k.ticket.slip_id === chain[0].slip_id && k.ticket.signature === chain[0].signature)) {
+      return { ok: false, code: "not_offered", reason: `No donor offered this lot to ${Intake.NAME}, and ${Intake.NAME} didn't take its ticket. Ask for the record with the donor's offer in it.` };
+    }
+    // A reading with no number in it (null, "", a list) would read as 0 °C to the rule, and a
+    // chilled lot would pass. It shows nothing about the food, so the lot can only be refused.
+    const unreadable = custody.readings.find((r) => typeof r.temp_c !== "number" || !Number.isFinite(r.temp_c));
+    const temperature = unreadable ? { ok: false, reason: `The reading at ${unreadable.at} has no temperature in °C, so the record shows nothing about this lot's temperature.` } : custody.kind ? Custody.temperatureOk(custody.kind, custody.readings) : { ok: true };
+    const breach = custody.kind?.includes("cold") ? "too_warm" : custody.kind?.includes("hot") ? "too_cold" : "other";
+    const refuseBecause = ticket.state === "past_safe_time" ? "past_safe_until" : !temperature.ok ? breach : null;
     const warnings = [];
     if (!temperature.ok) {
       warnings.push(temperature.reason);
