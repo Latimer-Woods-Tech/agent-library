@@ -87,9 +87,11 @@ export class RoomBar {
       box.replaceChildren();
       return;
     }
+    // Not while someone is typing a code, or reading this site's: checked again after each wait,
+    // since a code can be opened while the room is being read.
+    const busy = () => document.getElementById("takeover-code")?.value || document.getElementById("recovery-code");
     const status = await RelayLink.who();
-    // Not while someone is typing a code, or reading this site's.
-    if (!status.ok || document.getElementById("takeover-code")?.value || document.getElementById("recovery-code")) {
+    if (!status.ok || busy()) {
       return;
     }
     const here = globalThis.location?.origin;
@@ -121,7 +123,9 @@ export class RoomBar {
         parts.push(RoomBar.takeOverForm());
       }
     }
-    box.replaceChildren(...parts);
+    if (!busy()) {
+      box.replaceChildren(...parts);
+    }
   }
 
   static para(text, id = null, className = null) {
