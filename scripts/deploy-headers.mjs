@@ -109,15 +109,21 @@ export function headersFile(site) {
 }
 
 /**
- * Read one attribute from a tag's attribute text, quoted with " or ', or not quoted at all.
+ * Read one attribute from a tag's attribute text, quoted with " or ', or not quoted at all. It
+ * walks the attributes in order, so text inside another attribute's quoted value (title=" src=x")
+ * is never read as an attribute.
  *
  * :param attrs: The text between the tag name and its closing >.
  * :param name: The attribute name.
- * :return: Its value, or null when the tag has no such attribute.
+ * :return: Its value ("" when it has none), or null when the tag has no such attribute.
  */
 function attribute(attrs, name) {
-  const match = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(attrs);
-  return match ? (match[1] ?? match[2] ?? match[3]) : null;
+  for (const match of attrs.matchAll(/([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+    if (match[1].toLowerCase() === name) {
+      return match[2] ?? match[3] ?? match[4] ?? "";
+    }
+  }
+  return null;
 }
 
 /**
@@ -173,7 +179,7 @@ export async function policyProblems(dir, site) {
     for (const match of html.matchAll(/<(link|img|iframe|source|video|audio|embed|object)\b((?:"[^"]*"|'[^']*'|[^"'>])*)>/gi)) {
       const tag = match[1].toLowerCase();
       const origin = originOf(attribute(match[2], "src") ?? attribute(match[2], "href") ?? "");
-      const isStylesheet = tag !== "link" || /\brel\s*=\s*["']?[^"'>]*stylesheet/i.test(match[0]);
+      const isStylesheet = tag !== "link" || /\bstylesheet\b/i.test(attribute(match[2], "rel") ?? "");
       if (!origin || !isStylesheet) {
         continue;
       }

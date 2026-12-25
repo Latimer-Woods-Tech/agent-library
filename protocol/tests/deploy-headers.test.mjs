@@ -136,6 +136,9 @@ class DeployHeadersTest {
       [{ "index.html": '<img alt="a > b" src="https://img.example/a.png">' }, /<img> from https:\/\/img\.example/],
       [{ "index.html": '<script data-x="1>2" src="https://cdn.example/x.js"></script>' }, /script from https:\/\/cdn\.example/],
       [{ "index.html": "<img alt=x src=https://img.example/a.png>" }, /<img> from https:\/\/img\.example/],
+      // Text inside another attribute's quoted value is not an attribute.
+      [{ "index.html": '<script title=" src=x.js" src="https://evil.example/a.js"></script>' }, /script from https:\/\/evil\.example/],
+      [{ "index.html": '<link title=" rel=icon" rel="stylesheet" href="https://fonts.example/a.css">' }, /<link> from https:\/\/fonts\.example/],
       [{ "index.html": "<iframe src='https://other.example/'></iframe>" }, /<iframe> from https:\/\/other\.example/],
       [{ "relay-link.js": `const RULES = { base: '${RELAY}' };` }, /relay-link\.js calls https:\/\/relay/],
       [{ "relay-link.js": "const RULES = { base: `" + RELAY + "` };" }, /relay-link\.js calls https:\/\/relay/],

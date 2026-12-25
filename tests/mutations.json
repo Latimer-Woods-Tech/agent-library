@@ -1084,8 +1084,8 @@
     {
       "name": "the policy check reads only quoted attributes, so an unquoted outside script or image slips by",
       "file": "scripts/deploy-headers.mjs",
-      "find": "|'([^']*)'|([^\\\\s\"'>]+))`",
-      "replace": "|'([^']*)')`",
+      "find": "|'([^']*)'|([^\\s\"'>]+)))?/g",
+      "replace": "|'([^']*)'))?/g",
       "tests": [
         "headers"
       ]
@@ -1113,6 +1113,15 @@
       "file": "scripts/deploy-headers.mjs",
       "find": "html.matchAll(/<(link|img|iframe|source|video|audio|embed|object)\\b((?:\"[^\"]*\"|'[^']*'|[^\"'>])*)>/gi)",
       "replace": "html.matchAll(/<(link|img|iframe|source|video|audio|embed|object)\\b([^>]*)>/gi)",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "the policy check reads a name anywhere in an attribute, so a src inside a quoted title hides the real one",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "if (match[1].toLowerCase() === name) {",
+      "replace": "if (match[0].toLowerCase().includes(`${name}=`)) {",
       "tests": [
         "headers"
       ]
