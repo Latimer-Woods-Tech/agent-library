@@ -56,6 +56,10 @@ test("a drop-off note opens only for its run, from its sealer, on the phone it's
     const env = await Exchange.seal(pair, new TextEncoder().encode("not json {"), "door_note:run-1");
     const junk = await Exchange.signed({ v: 1, kind: "door_note", run: "run-1", to: phone.card.member, from: donor.card, at: new Date(START).toISOString(), env, key: donor.key.public_x }, donor.key);
     assert.equal((await open(junk)).code, "bad_drop");
+    // The sender's own device key, but a member card it didn't sign: another key-agreement key
+    // swapped in, so the note would open with whoever holds that key.
+    const swapped = { key: donor.key, member: stranger.member, card: { ...donor.card, member: stranger.card.member } };
+    assert.equal((await open(await DoorNote.give(swapped, "run-1", phone.card, { door: "side door", pos: [1, 1] }))).code, "not_the_sender");
   } finally {
     Custody.now = saved;
   }

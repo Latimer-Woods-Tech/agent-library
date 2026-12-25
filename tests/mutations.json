@@ -9,7 +9,9 @@
     "trust": "node --test sites/city/tests/trust.test.mjs",
     "replay": "node --test sites/city/tests/replay.test.mjs",
     "driver": "node scripts/vendor.mjs > /dev/null && node --test sites/driver/tests/driver.test.mjs",
-    "arrival": "node --test sites/shelter/tests/arrival.test.mjs"
+    "arrival": "node --test sites/shelter/tests/arrival.test.mjs",
+    "witness": "node --test sites/city/tests/witness.test.mjs",
+    "slips": "node --test sites/shelter/tests/slips.test.mjs"
   },
   "mutations": [
     {
@@ -495,6 +497,78 @@
       "replace": "]) {",
       "tests": [
         "driver"
+      ]
+    },
+    {
+      "name": "a stamp counts for a district its place isn't in",
+      "file": "sites/city/witness.js",
+      "find": " || place.district !== stamp.district) return",
+      "replace": ")return",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "a stamp from later than it's shown for counts",
+      "file": "sites/city/witness.js",
+      "find": "if (!(at <= atMs + skewMs)) return",
+      "replace": "if (false) return",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "a stamp hours old still says where the phone is",
+      "file": "sites/city/witness.js",
+      "find": "if (atMs - at > STAMP_MAX_AGE_MIN * MIN) return",
+      "replace": "if (false) return",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "diagonal districts count as near",
+      "file": "sites/city/witness.js",
+      "find": "return a === b || (a ^ b) !== 3;",
+      "replace": "return true;",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "an offer skips its own district's wave",
+      "file": "sites/city/witness.js",
+      "find": "after >= waves[1] ? \"near\" : \"own\"",
+      "replace": "\"near\"",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "an offer with no waves breaks the door's turn check",
+      "file": "sites/city/witness.js",
+      "find": "if (!offered || !accepted || !Array.isArray(offered.data?.waves)) return",
+      "replace": "if (!offered || !accepted) return",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "a door note's sender card isn't checked",
+      "file": "sites/city/door-note.js",
+      "find": " || !(await Exchange.memberOk(note.from))) return",
+      "replace": ") return",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a ticket's short signature goes to the key check",
+      "file": "sites/shelter/slips.js",
+      "find": "if (signature && signature.length === 64) {",
+      "replace": "if (signature) {",
+      "tests": [
+        "slips"
       ]
     }
   ]

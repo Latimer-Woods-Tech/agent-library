@@ -47,7 +47,13 @@ notices.
 | Handing a lot round and round mints credit | `credit.test.mjs` "passing a lot round and round" |
 | One lot is counted twice (copies, a fork, parts) | `credit.test.mjs` |
 | A courier's statement is edited, borrowed by another phone, or signed by an unknown co-op | `credit.test.mjs`; vouches in `trust.test.mjs` |
-| A drop-off note opens for the wrong run, sender or phone | `trust.test.mjs` |
+| A drop-off note opens for the wrong run, sender or phone, or with a member card the sender didn't sign | `trust.test.mjs` |
+| One person signs every part of a run with fresh keys and earns credit or a vouch record | `credit.test.mjs` "one person with a public ticket and fresh keys earns nothing", "a driver that reroutes…"; `trust.test.mjs` "a run counts only when a donor the co-op knows…"; mutations |
+| A relay makes up a run from a ticket no partner donor signed | `driver.test.mjs` "a run the relay makes up…", "a ticket signed by a key its issuer publishes, but from no partner donor…"; mutations |
+| A receiver's door signs a record with no donor's offer, or reads an empty reading as 0 °C | `arrival.test.mjs` "a record with no donor's offer…", "a reading with no number in it…"; mutations |
+| A driver's evenings are tied together by one key, or a run loses its key at 06:00 | `driver.test.mjs` "each evening the phone signs with a new key…"; mutations |
+| A place's stamp counts for another district, another time, or the wrong wave | `witness.test.mjs`; mutations on each check |
+| A malformed ticket signature is left "unchecked" instead of refused | `slips.test.mjs` (shelter); mutation on the length check |
 | Two phones write the same run at once and both win | `relay.test.mjs` races; mutation on the relay's queue |
 | The relay lets a run's record be replaced rather than extended | `relay.test.mjs`; mutation on `extends` |
 | An exchange step is signed by a stranger, or a poster takes their own post | exchange vectors; mutations |
@@ -75,10 +81,20 @@ copy deployed on 2026-12-24 (commit 53c5a94, before handing on and lot values), 
 - **Which courier is credited on a fork.** If the relay ever held two chains for one lot, the
   count takes the first it reads, so the order decides who gets it. It never counts twice, and
   the relay refuses forks, but the choice isn't principled.
-- **A donor, courier and receiver who agree to lie.** All three signatures together can
-  record a run that never happened, and its courier earns the credit. The checker proves who
-  signed, not that food moved. A co-op that worries about this vouches couriers and receivers
-  it knows, and can refuse statements from either.
+- **A courier and one other party who agree to lie.** Two are enough, not three. The co-op
+  counts a lot only when a donor key it knows signed the offer and the receiver key that offer
+  names signed the end. So a courier with a known donor can record a run that never happened
+  (the donor's offer names a key the courier holds), and so can a courier with the named
+  receiver (it signs received for food that never came). The checker proves who signed, not
+  that food moved. One person alone, with a public ticket and fresh keys, earns nothing
+  (`credit.test.mjs` "one person with a public ticket and fresh keys earns nothing"). A co-op
+  that worries about the rest vouches couriers and receivers it knows, and can refuse
+  statements from either.
+- **A fake donor's offer at the receiver's door.** The receiver doesn't know the donor's
+  device key, so a made-up offer on a real ticket can claim a kind (cold for a hot lot) the food
+  isn't. The donor's door never hands that lot over, so the run can't collect food.
+- **Who carried a rerouted lot.** A reroute names the new receiver's key on the driver's word,
+  so a rerouted lot earns no credit, honest or not.
 - **How old a drop-off note is.** `DoorNote.open` doesn't check `note.at`.
 - **Release and accept again.** A run can be released and accepted about 19 times before its
   chain is too long; nothing bounds that sooner.
