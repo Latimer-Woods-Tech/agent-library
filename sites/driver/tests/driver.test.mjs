@@ -22,7 +22,7 @@ async function offered() {
 function fresh() {
   DriverRun.storage = null;
   DriverRun.clear();
-  DriverRun.keyStore = Custody.memoryKeyStore();
+  DriverRun.keyStores = new Map();
 }
 
 test("a driver takes an offered run, signs the door's code, adds a reading and the receiver signs", async () => {
@@ -109,7 +109,7 @@ test("a copied record on another phone isn't that phone's run", async () => {
   fresh();
   await DriverRun.accept(JSON.stringify(await offered()));
   const record = DriverRun.current();
-  DriverRun.keyStore = Custody.memoryKeyStore();
+  DriverRun.keyStores = new Map();
   const seen = await DriverRun.describe(record);
   assert.equal(seen.ok, true);
   assert.equal(seen.mine, false);
@@ -153,4 +153,180 @@ test("a new run is told once, a lapsed one again, and nothing while this phone c
   await RunAlert.set(false);
   assert.deepEqual(await RunAlert.tell([run("d")]), []);
   assert.match((await RunAlert.set(true)).line, /while this page is open\. Close it, and nothing tells you/);
+});
+
+// A lying relay's made-up runs (deep-test "phantom run"): RelayLink.checked shows a run only
+// when its ticket checks against the key a partner donor publishes.
+const { RelayLink } = await import("../relay-link.js");
+const { readFile } = await import("node:fs/promises");
+const KITCHEN_META = JSON.parse(await readFile(new URL("../../kitchen/agent-manifest.json", import.meta.url), "utf8")).slips;
+const { Library: Kitchen } = await import("../../kitchen/library.js");
+
+/**
+ * A ticket the kitchen really signed, from its published table, for today's window.
+ */
+async function signedTicket() {
+  Kitchen.loadShard = async (day) => JSON.parse(await readFile(new URL(`../../kitchen/slips/${day}.json`, import.meta.url), "utf8"));
+  const at = Date.parse("2026-12-25T18:00:00Z");
+  const window = Kitchen.windowStart(at);
+  const unsigned = await Kitchen.unsignedSlip("roast-veg", window);
+  const signed = await Kitchen.signature("roast-veg", window);
+  return { ...unsigned, issuer_origin: signed.issuer_origin, key_id: signed.key_id, signature: signed.signature };
+}
+
+test("a run the relay makes up from a ticket no partner donor signed isn't shown", async () => {
+  RelayLink.issuers = new Map([[KITCHEN_META.issuer_origin, Promise.resolve(KITCHEN_META)]]);
+  const real = await signedTicket();
+  assert.equal(real.issuer_origin, KITCHEN_META.issuer_origin);
+  const stranger = await Custody.newDeviceKey();
+  const runOf = async (ticket) => {
+    clock = Date.parse(ticket.issued_at);
+    const chain = await Custody.append([ticket], "offered", { to: shelter, portions: 200 }, stranger);
+    return { id: await Custody.hash(ticket), chain };
+  };
+  const shown = await RelayLink.checked(await runOf(real));
+  assert.equal(shown.ok, true, shown.reason);
+  assert.equal(shown.verified.portions, 200);
+  // Unsigned, re-signed with junk, a signed field changed, a short signature, another issuer.
+  const phantoms = [
+    { ...real, signature: "00" },
+    { ...real, signature: "ab".repeat(64) },
+    { ...real, item_id: "lobster" },
+    { ...real, due_at: "2099-01-01T00:00:00.000Z" },
+    { ...real, signature: real.signature.slice(0, 126) },
+    { ...real, issuer_origin: "https://kitchen.ijustus.example" },
+    { ...real, terms_hash: undefined },
+  ];
+  for (const ticket of phantoms) {
+    assert.equal((await RelayLink.checked(await runOf(ticket))).code, "bad_ticket", JSON.stringify(ticket).slice(0, 120));
+  }
+  // A partner donor whose manifest can't be read: nothing of its is shown, and it's read again.
+  RelayLink.issuers = new Map();
+  const saved = RelayLink.fetch;
+  let reads = 0;
+  RelayLink.fetch = async () => {
+    reads += 1;
+    return { ok: false, json: async () => ({}) };
+  };
+  try {
+    assert.equal((await RelayLink.checked(await runOf(real))).code, "bad_ticket");
+    assert.equal((await RelayLink.checked(await runOf(real))).code, "bad_ticket");
+    assert.equal(reads, 2);
+    // A manifest that names another issuer, or no key, isn't this donor's.
+    RelayLink.fetch = async () => ({ ok: true, json: async () => ({ slips: { ...KITCHEN_META, issuer_origin: "https://elsewhere.example" } }) });
+    assert.equal((await RelayLink.checked(await runOf(real))).code, "bad_ticket");
+    RelayLink.fetch = async (url) => ({ ok: true, json: async () => (url === `${KITCHEN_META.issuer_origin}/agent-manifest.json` ? { slips: KITCHEN_META } : {}) });
+    assert.equal((await RelayLink.checked(await runOf(real))).ok, true);
+  } finally {
+    RelayLink.fetch = saved;
+    clock = START;
+  }
+});
+
+test("the driver's open runs list only runs whose ticket checks", async () => {
+  RelayLink.issuers = new Map([[KITCHEN_META.issuer_origin, Promise.resolve(KITCHEN_META)]]);
+  const real = await signedTicket();
+  const stranger = await Custody.newDeviceKey();
+  clock = Date.parse(real.issued_at);
+  const make = async (ticket) => ({ id: await Custody.hash(ticket), chain: await Custody.append([ticket], "offered", { to: shelter, portions: 20 }, stranger) });
+  const chains = [await make(real), await make({ ...real, slip_id: "phantom", signature: "00" })];
+  const saved = { fetch: RelayLink.fetch, stored: RelayLink.stored };
+  const hadStorage = "localStorage" in globalThis;
+  globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  RelayLink.stored = "testroom1";
+  RelayLink.fetch = async () => ({ json: async () => ({ ok: true, chains }), headers: { get: () => null } });
+  try {
+    const open = await DriverRun.openRuns();
+    assert.deepEqual(open.map((r) => r.id), [chains[0].id]);
+  } finally {
+    Object.assign(RelayLink, saved);
+    if (!hadStorage) {
+      delete globalThis.localStorage;
+    }
+    clock = START;
+  }
+});
+
+test("a ticket signed by a key its issuer publishes, but from no partner donor or missing a field, isn't shown", async () => {
+  // A donor key of the test's own, published the way a kitchen publishes its key.
+  const pair = await globalThis.crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const jwk = await globalThis.crypto.subtle.exportKey("jwk", pair.publicKey);
+  const sign = async (ticket) => {
+    const fields = RelayLink.RULES.ticket_fields;
+    const payload = new TextEncoder().encode(`${RelayLink.RULES.ticket_protocol}\n${JSON.stringify(Object.fromEntries(fields.map((k) => [k, ticket[k]])))}`);
+    const sig = new Uint8Array(await globalThis.crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, payload));
+    return { ...ticket, signature: [...sig].map((b) => b.toString(16).padStart(2, "0")).join("") };
+  };
+  const base = { slip_id: "s1", item_id: "soup", terms_version: "1", terms_hash: "ab".repeat(32), issued_at: "2026-12-20T16:00:00.000Z", due_at: "2026-12-20T21:00:00.000Z" };
+  const stranger = await Custody.newDeviceKey();
+  const runOf = async (ticket) => ({ id: await Custody.hash(ticket), chain: await Custody.append([ticket], "offered", { to: shelter }, stranger) });
+  const partner = "https://partner.example";
+  const outsider = "https://outsider.example";
+  RelayLink.issuers = new Map([partner, outsider].map((origin) => [origin, Promise.resolve({ issuer_origin: origin, public_key_jwk: jwk })]));
+  RelayLink.RULES.donors.push(partner);
+  try {
+    clock = START;
+    assert.equal((await RelayLink.checked(await runOf(await sign({ ...base, issuer_origin: partner })))).ok, true);
+    // Its own manifest, its own key, its own signature: still no partner of this page.
+    assert.equal((await RelayLink.checked(await runOf(await sign({ ...base, issuer_origin: outsider })))).code, "bad_ticket");
+    // Signed as it is, but missing what every ticket signs.
+    for (const missing of [{ slip_id: "" }, { terms_hash: null }]) {
+      assert.equal((await RelayLink.checked(await runOf(await sign({ ...base, issuer_origin: partner, ...missing })))).code, "bad_ticket", JSON.stringify(missing));
+    }
+  } finally {
+    RelayLink.RULES.donors.pop();
+  }
+});
+
+test("each evening the phone signs with a new key, and a run keeps the key that took it (deep-security 8)", async () => {
+  fresh();
+  // Local times, so the evening's 06:00 edge is this phone's own.
+  const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+  const ticketAt = (ms, id) => ({ ...TICKET, slip_id: id, issued_at: new Date(ms).toISOString(), due_at: new Date(ms + 4 * 3600000).toISOString() });
+  const takeAt = async (ms, id) => {
+    clock = ms;
+    const chain = await Custody.append([ticketAt(ms, id)], "offered", { to: shelter }, donor);
+    clock += 60000;
+    const taken = await DriverRun.accept(JSON.stringify(chain));
+    assert.equal(taken.ok, true, taken.reason);
+    return DriverRun.current().at(-1).key;
+  };
+  const first = await takeAt(at(20, 18), "evening-one");
+  DriverRun.clear();
+  assert.equal(await takeAt(at(20, 23), "evening-one-late"), first, "one evening, one key");
+  DriverRun.clear();
+  const second = await takeAt(at(21, 19), "evening-two");
+  assert.notEqual(second, first, "the next evening, a new key");
+  DriverRun.clear();
+  // Taken at 05:50 on tonight's key, picked up at 06:20 after the evening turned.
+  const late = await takeAt(at(22, 5, 49), "past-the-edge");
+  assert.equal(late, second, "05:50 is still the evening before");
+  clock = at(22, 6, 20);
+  const code = Custody.challenge();
+  const picked = await DriverRun.pickUp(code);
+  assert.equal(picked.ok, true, picked.reason);
+  assert.equal(picked.mine, true);
+  assert.equal(DriverRun.current().at(-1).key, second, "the pickup is signed by the key that took the run");
+  const door = await Custody.doorCheck(DriverRun.current(), { donorKey: donor.public_x, challenge: code, collected: new Set() });
+  assert.equal(door.ok, true, door.reason);
+  assert.equal((await DriverRun.reading("4")).ok, true);
+  // A new run this morning is on the new evening's key.
+  DriverRun.clear();
+  const third = await takeAt(at(22, 7), "new-evening");
+  assert.ok(![first, second].includes(third));
+});
+
+test("a run an older page took on its one kept key can still be collected", async () => {
+  fresh();
+  const old = await Custody.newDeviceKey();
+  await DriverRun.keyStore("driver").put(old);
+  clock = START;
+  let chain = await Custody.append(await offered(), "accepted", {}, old);
+  DriverRun.save(chain);
+  clock += 30 * 60000;
+  const code = Custody.challenge();
+  const picked = await DriverRun.pickUp(code);
+  assert.equal(picked.ok, true, picked.reason);
+  assert.equal(DriverRun.current().at(-1).key, old.public_x);
+  assert.equal((await Custody.doorCheck(DriverRun.current(), { donorKey: donor.public_x, challenge: code, collected: new Set() })).ok, true);
 });

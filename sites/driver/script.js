@@ -3,6 +3,10 @@
 // Ed25519 in IndexedDB and can't be exported, so a copied record can't sign the next step:
 // at the donor's door it can't answer the one-time code.
 //
+// The phone makes a new key each evening. Records are public to the room, so one key kept for
+// months would tie all of a volunteer's evenings together. A run keeps the key that accepted
+// it until it ends, even past the evening's end.
+//
 // No location is ever taken: a checkpoint is a temperature the driver types. No names: the
 // record names sites and this phone's public key, never a person. In a room, each signed step
 // goes to the relay (relay-link.js), so the doors see it without a paste; the first phone to
@@ -29,10 +33,54 @@ export class DriverRun {
     short: ["spilled", "damaged_pack", "too_warm", "other"],
   };
 
+  // An evening runs from 06:00 to 06:00 the next morning, this phone's time, so a late run
+  // isn't cut in two at midnight.
+  static EVENING_STARTS_HOUR = 6;
+
   /**
-   * Where this phone's key lives: IndexedDB in a browser, memory elsewhere.
+   * Where this phone's keys live, one per evening: IndexedDB in a browser, memory elsewhere.
    */
-  static keyStore = globalThis.indexedDB ? Custody.browserKeyStore("driver") : Custody.memoryKeyStore();
+  static keyStores = new Map();
+
+  static keyStore(name) {
+    if (!DriverRun.keyStores.has(name)) {
+      DriverRun.keyStores.set(name, globalThis.indexedDB ? Custody.browserKeyStore(name) : Custody.memoryKeyStore());
+    }
+    return DriverRun.keyStores.get(name);
+  }
+
+  /**
+   * The evening a time falls in, as its local date ("2026-12-20").
+   *
+   * :param ms: The time, in milliseconds.
+   * :return: The date the evening started on.
+   */
+  static evening(ms) {
+    const day = new Date(ms - DriverRun.EVENING_STARTS_HOUR * 3600000);
+    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+  }
+
+  /**
+   * The key this phone signs a run with: the key that accepted it, while the phone still has
+   * it (tonight's, last evening's, or the one key an older page kept), else tonight's key.
+   *
+   * :param chain: The record, or null for a run not yet accepted.
+   * :return: A promise of the key.
+   */
+  static async key(chain = null) {
+    const nowMs = Custody.now();
+    const tonight = DriverRun.keyStore(`driver:${DriverRun.evening(nowMs)}`);
+    const accepted = Array.isArray(chain) ? chain.findLast((link) => link?.event === "accepted") : null;
+    if (accepted) {
+      for (const name of [`driver:${DriverRun.evening(nowMs - 24 * 3600000)}`, "driver"]) {
+        const kept = await DriverRun.keyStore(name).get();
+        if (kept?.public_x === accepted.key) {
+          return kept;
+        }
+      }
+    }
+    return Custody.deviceKey(tonight);
+  }
 
   /**
    * Storage for the run: this browser's localStorage, or memory when it is blocked.
@@ -85,7 +133,7 @@ export class DriverRun {
     if (!result.ok) {
       return result;
     }
-    const key = await Custody.deviceKey(DriverRun.keyStore);
+    const key = await DriverRun.key(chain);
     return {
       ok: true,
       lot: chain[0].item_id,
@@ -148,7 +196,8 @@ export class DriverRun {
    * :return: A promise of describe()'s answer, or the refusal.
    */
   static async sign(chain, event, data) {
-    const key = await Custody.deviceKey(DriverRun.keyStore);
+    // Taking a run signs with tonight's key; every later step with the key that took it.
+    const key = await DriverRun.key(event === "accepted" ? null : chain);
     const next = await Custody.append(chain, event, data, key);
     const checked = await DriverRun.describe(next);
     if (!checked.ok) {
@@ -210,7 +259,7 @@ export class DriverRun {
     if (!held.ok) {
       return { ok: true, changed: false };
     }
-    const mine = (await Custody.deviceKey(DriverRun.keyStore)).public_x;
+    const mine = (await DriverRun.key(chain)).public_x;
     if (held.verified.driver_key && held.verified.driver_key !== mine) {
       DriverRun.clear();
       return { ok: false, code: "taken", reason: "This run lapsed and another phone took it. Nothing to carry." };

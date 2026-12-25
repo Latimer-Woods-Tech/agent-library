@@ -10,7 +10,11 @@
     "replay": "node --test sites/city/tests/replay.test.mjs",
     "shelter": "node --test sites/shelter/tests/agentified.test.mjs",
     "kitchen": "node --test sites/kitchen/tests/agentified.test.mjs",
-    "headers": "node --test protocol/tests/deploy-headers.test.mjs"
+    "headers": "node --test protocol/tests/deploy-headers.test.mjs",
+    "driver": "node scripts/vendor.mjs > /dev/null && node --test sites/driver/tests/driver.test.mjs",
+    "arrival": "node --test sites/shelter/tests/arrival.test.mjs",
+    "witness": "node --test sites/city/tests/witness.test.mjs",
+    "slips": "node --test sites/shelter/tests/slips.test.mjs"
   },
   "mutations": [
     {
@@ -386,6 +390,296 @@
       "replace": "void origin;",
       "tests": [
         "headers"
+      ]
+    },
+    {
+      "name": "courier credit counts an offer no known donor signed",
+      "file": "sites/city/credit.js",
+      "find": "if (!offered || !(known instanceof Set ? known.has(offered.key) : known === offered.key)) return null;",
+      "replace": "if (!offered) return null;",
+      "tests": [
+        "credit",
+        "trust"
+      ]
+    },
+    {
+      "name": "courier credit counts a receiver the donor didn't name",
+      "file": "sites/city/credit.js",
+      "find": "!end || end.key !== offered.data.to_key) return null;",
+      "replace": "!end) return null;",
+      "tests": [
+        "credit",
+        "trust"
+      ]
+    },
+    {
+      "name": "the co-op counts a lot nobody but its couriers signed",
+      "file": "sites/city/credit.js",
+      "find": "const split = Credit.witnessed(chain, verified, donors) ? Credit.split(chain, verified) : null;",
+      "replace": "const split = Credit.split(chain, verified);",
+      "tests": [
+        "credit"
+      ]
+    },
+    {
+      "name": "a vouch from the co-op's key under another co-op's id",
+      "file": "sites/city/vouch.js",
+      "find": "if (!coop || coop.id !== vouch.coop) return",
+      "replace": "if (!coop) return",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a courier's record counts chains that don't verify",
+      "file": "sites/city/vouch.js",
+      "find": "const end = Credit.witnessed(chain, await verify(chain), donors);",
+      "replace": "const end = Credit.witnessed(chain, { ...(await verify(chain)), ok: true }, donors);",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a courier's record counts another phone's pickup",
+      "file": "sites/city/vouch.js",
+      "find": " || picked.key !== accepted.key) continue;",
+      "replace": ") continue;",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a courier's record flips kept and broken",
+      "file": "sites/city/vouch.js",
+      "find": "out[kept ? \"kept\" : \"broken\"] += 1;",
+      "replace": "out[kept ? \"broken\" : \"kept\"] += 1;",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a door time promised past the ticket's end is kept",
+      "file": "sites/city/vouch.js",
+      "find": " && by <= Date.parse(chain[0].due_at)",
+      "replace": "",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a delivery after the ticket's end keeps the door time",
+      "file": "sites/city/vouch.js",
+      "find": " && Date.parse(end.at) <= Date.parse(chain[0].due_at)",
+      "replace": "",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a courier's record counts runs nobody else signed",
+      "file": "sites/city/vouch.js",
+      "find": "if (!end) continue;",
+      "replace": "if (false) continue;",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a page shows a run whose ticket nobody checked",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "if (!(await RelayLink.ticketOk(run.chain[0]))) {",
+      "replace": "if (false) {",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a page takes any issuer's ticket",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "if (!RULES.donors.includes(ticket.issuer_origin) || typeof",
+      "replace": "if (typeof",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a page takes a ticket missing a signed field",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "if (!ticket || RULES.ticket_fields.some((key) => ticket[key] === undefined || ticket[key] === null || ticket[key] === \"\")) {",
+      "replace": "if (!ticket) {",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a page takes a manifest naming another issuer",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "return slips?.issuer_origin === origin && slips.public_key_jwk ? slips : null;",
+      "replace": "return slips?.public_key_jwk ? slips : null;",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a donor manifest that didn't come is never read again",
+      "file": "sites/kitchen/relay-link.js",
+      "find": "read.then((meta) => meta || RelayLink.issuers.delete(origin));",
+      "replace": "",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "the receiver's door takes a record with no donor's offer",
+      "file": "sites/shelter/intake.js",
+      "find": "if (!custody.offered_to && !Intake.expected().some(",
+      "replace": "if (false && !Intake.expected().some(",
+      "tests": [
+        "arrival"
+      ]
+    },
+    {
+      "name": "the receiver's door takes a no-offer record for any ticket of the lot",
+      "file": "sites/shelter/intake.js",
+      "find": "k.ticket.slip_id === chain[0].slip_id && k.ticket.signature === chain[0].signature",
+      "replace": "k.ticket.item_id === chain[0].item_id || true",
+      "tests": [
+        "arrival"
+      ]
+    },
+    {
+      "name": "the receiver's door reads a reading with no number as 0 °C",
+      "file": "sites/shelter/intake.js",
+      "find": "typeof r.temp_c !== \"number\" || !Number.isFinite(r.temp_c)",
+      "replace": "!Number.isFinite(Number(r.temp_c))",
+      "tests": [
+        "arrival"
+      ]
+    },
+    {
+      "name": "the receiver's door refuses an unreadable shelf-stable lot as too cold",
+      "file": "sites/shelter/intake.js",
+      "find": "custody.kind?.includes(\"hot\") ? \"too_cold\" : \"other\"",
+      "replace": "\"too_cold\"",
+      "tests": [
+        "arrival"
+      ]
+    },
+    {
+      "name": "the driver's phone keeps one key for every evening",
+      "file": "sites/driver/script.js",
+      "find": "const tonight = DriverRun.keyStore(`driver:${DriverRun.evening(nowMs)}`);",
+      "replace": "const tonight = DriverRun.keyStore(\"driver:one\");",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a driver's evening turns at midnight, cutting a late run in two",
+      "file": "sites/driver/script.js",
+      "find": "new Date(ms - DriverRun.EVENING_STARTS_HOUR * 3600000)",
+      "replace": "new Date(ms)",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a run's later steps sign with tonight's key, not the one that took it",
+      "file": "sites/driver/script.js",
+      "find": "await DriverRun.key(event === \"accepted\" ? null : chain);",
+      "replace": "await DriverRun.key(null);",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a run taken last evening loses its key at 06:00",
+      "file": "sites/driver/script.js",
+      "find": "for (const name of [`driver:${DriverRun.evening(nowMs - 24 * 3600000)}`, \"driver\"]) {",
+      "replace": "for (const name of [\"driver\"]) {",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a run an older page took loses its one kept key",
+      "file": "sites/driver/script.js",
+      "find": ", \"driver\"]) {",
+      "replace": "]) {",
+      "tests": [
+        "driver"
+      ]
+    },
+    {
+      "name": "a stamp counts for a district its place isn't in",
+      "file": "sites/city/witness.js",
+      "find": " || place.district !== stamp.district) return",
+      "replace": ")return",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "a stamp from later than it's shown for counts",
+      "file": "sites/city/witness.js",
+      "find": "if (!(at <= atMs + skewMs)) return",
+      "replace": "if (false) return",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "a stamp hours old still says where the phone is",
+      "file": "sites/city/witness.js",
+      "find": "if (atMs - at > STAMP_MAX_AGE_MIN * MIN) return",
+      "replace": "if (false) return",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "diagonal districts count as near",
+      "file": "sites/city/witness.js",
+      "find": "return a === b || (a ^ b) !== 3;",
+      "replace": "return true;",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "an offer skips its own district's wave",
+      "file": "sites/city/witness.js",
+      "find": "after >= waves[1] ? \"near\" : \"own\"",
+      "replace": "\"near\"",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "an offer with no waves breaks the door's turn check",
+      "file": "sites/city/witness.js",
+      "find": "if (!offered || !accepted || !Array.isArray(offered.data?.waves)) return",
+      "replace": "if (!offered || !accepted) return",
+      "tests": [
+        "witness"
+      ]
+    },
+    {
+      "name": "a door note's sender card isn't checked",
+      "file": "sites/city/door-note.js",
+      "find": " || !(await Exchange.memberOk(note.from))) return",
+      "replace": ") return",
+      "tests": [
+        "trust"
+      ]
+    },
+    {
+      "name": "a ticket's short signature goes to the key check",
+      "file": "sites/shelter/slips.js",
+      "find": "if (signature && signature.length === 64) {",
+      "replace": "if (signature) {",
+      "tests": [
+        "slips"
       ]
     }
   ]
