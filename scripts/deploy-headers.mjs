@@ -150,10 +150,13 @@ export async function policyProblems(dir, site) {
   const read = (file) => readFile(path.join(dir, file), "utf8");
   for (const file of files.filter((name) => name.endsWith(".html"))) {
     const html = await read(file);
-    for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    // A tag's attributes run to the first > outside quotes.
+    for (const match of html.matchAll(/<script\b((?:"[^"]*"|'[^']*'|[^"'>])*)>([\s\S]*?)<\/script>/gi)) {
       const src = attribute(match[1], "src");
       if (src === null) {
         problems.push(`${file}: inline <script> (script-src 'self' blocks it)`);
+      } else if (!src.trim()) {
+        problems.push(`${file}: <script> with an empty src (it loads the page itself as a script)`);
       } else if (originOf(src)) {
         problems.push(`${file}: script from ${originOf(src)} (script-src 'self' blocks it)`);
       }
@@ -161,13 +164,13 @@ export async function policyProblems(dir, site) {
         problems.push(`${file}: <script src> with inline code`);
       }
     }
-    for (const match of html.matchAll(/<[a-z][^>]*\s(on[a-z]+)\s*=/gi)) {
+    for (const match of html.matchAll(/<[a-z](?:"[^"]*"|'[^']*'|[^"'>])*?\s(on[a-z]+)\s*=/gi)) {
       problems.push(`${file}: inline ${match[1]}= handler (script-src 'self' blocks it)`);
     }
     if (/\bjavascript:/i.test(html)) {
       problems.push(`${file}: javascript: URL (script-src 'self' blocks it)`);
     }
-    for (const match of html.matchAll(/<(link|img|iframe|source|video|audio|embed|object)\b([^>]*)>/gi)) {
+    for (const match of html.matchAll(/<(link|img|iframe|source|video|audio|embed|object)\b((?:"[^"]*"|'[^']*'|[^"'>])*)>/gi)) {
       const tag = match[1].toLowerCase();
       const origin = originOf(attribute(match[2], "src") ?? attribute(match[2], "href") ?? "");
       const isStylesheet = tag !== "link" || /\brel\s*=\s*["']?[^"'>]*stylesheet/i.test(match[0]);

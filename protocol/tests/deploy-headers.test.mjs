@@ -131,6 +131,10 @@ class DeployHeadersTest {
       [{ "runtime/ui.js": 'const R = { router: "https://api.model.example/v1" };' }, /chat runtime calls https:\/\/api\.model\.example/],
       // Unquoted attributes and single-quoted or template strings are read the same way.
       [{ "index.html": "<script src=https://cdn.example/x.js></script>" }, /script from https:\/\/cdn\.example/],
+      // An empty src runs the page itself as a script; a > inside a quoted value doesn't end the tag.
+      [{ "index.html": '<script src=""></script>' }, /empty src/],
+      [{ "index.html": '<img alt="a > b" src="https://img.example/a.png">' }, /<img> from https:\/\/img\.example/],
+      [{ "index.html": '<script data-x="1>2" src="https://cdn.example/x.js"></script>' }, /script from https:\/\/cdn\.example/],
       [{ "index.html": "<img alt=x src=https://img.example/a.png>" }, /<img> from https:\/\/img\.example/],
       [{ "index.html": "<iframe src='https://other.example/'></iframe>" }, /<iframe> from https:\/\/other\.example/],
       [{ "relay-link.js": `const RULES = { base: '${RELAY}' };` }, /relay-link\.js calls https:\/\/relay/],

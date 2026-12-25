@@ -1098,6 +1098,24 @@
       "tests": [
         "headers"
       ]
+    },
+    {
+      "name": "the policy check lets a script with an empty src through",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "} else if (!src.trim()) {",
+      "replace": "} else if (false) {",
+      "tests": [
+        "headers"
+      ]
+    },
+    {
+      "name": "the policy check ends a tag at a > inside a quoted value",
+      "file": "scripts/deploy-headers.mjs",
+      "find": "html.matchAll(/<(link|img|iframe|source|video|audio|embed|object)\\b((?:\"[^\"]*\"|'[^']*'|[^\"'>])*)>/gi)",
+      "replace": "html.matchAll(/<(link|img|iframe|source|video|audio|embed|object)\\b([^>]*)>/gi)",
+      "tests": [
+        "headers"
+      ]
     }
   ]
 }
