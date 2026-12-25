@@ -1,4 +1,4 @@
-// Page script for the Juniper Row board. Everything goes through Board (board.js), which checks
+// Page script for the Wren Hollow board. Everything goes through Board (board.js), which checks
 // each step against the exchange protocol: this file only draws forms and lists from what Board
 // says and hands back what the person picked. site-actions.js uses the same Board, so the page
 // and the assistant can't disagree. It exports App so that site-actions.js and site.js can

@@ -34,7 +34,7 @@ const sites = [
   // The driver's phone page: plain HTML and the custody record, no agent.
   { id: "driver", network: null, placeholder: "https://driver.agentlibrary.example", rewrite: ["index.html", "relay-link.js", "room-bar.js"] },
   // The neighbours' board: posts and steps on the exchange protocol, with its assistant.
-  { id: "neighbors", network: "neighbors_board", placeholder: "https://neighbors.agentlibrary.example", rewrite: ["relay-link.js"] },
+  { id: "neighbors", network: "neighbors_board", placeholder: "https://neighbors.agentlibrary.example", rewrite: ["index.html", "relay-link.js"] },
   // The city: a fictional city running the protocol in one page, with its own relay inside it,
   // and its city desk (one agent per sector). It calls no other host, so nothing in it is
   // rewritten.

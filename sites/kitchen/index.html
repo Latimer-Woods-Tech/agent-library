@@ -5,45 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Juniper Row Kitchen: surplus for rescue (fictional demo)</title>
-  <meta name="description" content="A fictional restaurant in the Agent Library food-rescue demo. It releases tonight's surplus food on signed pickup tickets that end at each lot's safe-until time.">
+  <meta name="description" content="A fictional restaurant in the Agent Library food-rescue demo. It releases tonight's surplus food on signed pickup tickets, each ending at its lot's own end time.">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="script.js"></script>
   <script type="module" src="site.js"></script>
 </head>
 <body>
-  <div class="banner" role="note" id="shelf-notice">Demo: Juniper Row Kitchen is a fictional restaurant. Nothing here is real food, and nothing is charged.</div>
-  <nav class="sites" aria-label="The demo's sites"><a href="https://home.agentlibrary.example/">IJUSTUS</a> <a href="https://kitchen.agentlibrary.example/" aria-current="page">Kitchen</a> <a href="https://bakery.agentlibrary.example/">Bakery</a> <a href="https://shelter.agentlibrary.example/">Shelter</a> <a href="https://pantry.agentlibrary.example/">Fridge</a> <a href="https://driver.agentlibrary.example/">Courier</a> <a href="https://city.agentlibrary.example/">The city</a></nav>
+  <div class="banner" role="note" id="shelf-notice">Demo: Juniper Row Kitchen is a fictional restaurant. Nothing here is real food, and nothing is charged. Each lot's end time is the demo's own rule, not food-safety advice.</div>
+  <nav class="sites" aria-label="The demo's sites"><a href="https://home.agentlibrary.example/">IJUSTUS</a> <a href="https://kitchen.agentlibrary.example/" aria-current="page">Kitchen</a> <a href="https://bakery.agentlibrary.example/">Bakery</a> <a href="https://shelter.agentlibrary.example/">Shelter</a> <a href="https://pantry.agentlibrary.example/">Fridge</a> <a href="https://driver.agentlibrary.example/">Driver</a> <a href="https://neighbors.agentlibrary.example/">Neighbours</a> <a href="https://city.agentlibrary.example/">The city</a></nav>
   <header class="top">
     <h1 id="shelf-name">Juniper Row Kitchen</h1>
-    <p class="tag">Tonight's surplus, released for rescue. Claim a lot and the kitchen signs a pickup ticket that ends when the food is no longer safe. A driver collects with the phone that accepted the run.</p>
+    <p class="tag">Tonight's surplus, released for rescue. Claim a lot and the kitchen signs a pickup ticket that ends at the lot's end time. A driver collects with the phone that accepted the run.</p>
   </header>
   <main>
-    <section class="story" aria-labelledby="story-h">
-      <h2 id="story-h">How tonight works</h2>
-      <ol class="steps">
-        <li><strong>Release.</strong> At closing, the kitchen puts tonight's surplus up as lots, each with a time it stays good until.</li>
-        <li><strong>Claim.</strong> A shelter or fridge claims a lot, and the kitchen signs a pickup ticket naming it.</li>
-        <li><strong>Drive.</strong> Any volunteer's phone can take the run; only the phone that took it can collect here.</li>
-        <li><strong>Check.</strong> At each door, the ticket is checked before the food changes hands.</li>
-      </ol>
-      <p class="note">No model key? <a href="https://city.agentlibrary.example/#assistant">Watch a recorded run of the agents</a> on the city page.</p>
-    </section>
-
-    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-      <h2 id="assistant-heading">Ask Juniper Row Kitchen</h2>
-      <p>This assistant works for the kitchen. Ask what surplus is ready and how long each lot stays safe, claim a lot on a signed pickup ticket, or show or release your tickets. It can't promise a later pickup or anything beyond what the label says.</p>
-      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. You confirm anything that cannot be undone before it happens. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
-      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-      <div id="agent-app">
-        <div data-ns-slot="header"></div>
-        <div class="assistant-panels">
-          <div data-ns-slot="chat"></div>
-          <div data-ns-slot="agents"></div>
-        </div>
-        <div data-ns-slot="settings"></div>
-      </div>
-    </section>
-
     <section aria-labelledby="catalog-h">
       <h2 id="catalog-h">Tonight's surplus</h2>
       <ul id="catalog-list" class="plain catalog"></ul>
@@ -60,6 +34,32 @@
       <h2 id="requests-h">Standing requests</h2>
       <p class="note">Receivers leave these from their own page, or through their assistant: what they take and until when. Offer a lot that fits; in a room, the receiver and the drivers see the offer at once.</p>
       <ul id="request-list" class="plain"></ul>
+    </section>
+
+    <section class="story" aria-labelledby="story-h">
+      <h2 id="story-h">How tonight works</h2>
+      <ol class="steps">
+        <li><strong>Release.</strong> At closing, the kitchen puts tonight's surplus up as lots, each with its own end time.</li>
+        <li><strong>Claim.</strong> A shelter or fridge claims a lot, and the kitchen signs a pickup ticket naming it.</li>
+        <li><strong>Drive.</strong> Any volunteer's phone can take the run; only the phone that took it can collect here.</li>
+        <li><strong>Check.</strong> At each door, the ticket is checked before the food changes hands.</li>
+      </ol>
+      <p class="note">No model key? <a href="https://city.agentlibrary.example/#assistant">Watch a recorded run of the agents</a> on the city page.</p>
+    </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask Juniper Row Kitchen</h2>
+      <p>This assistant works for the kitchen. Ask what surplus is ready and when each lot ends, claim a lot on a signed pickup ticket, or show or release your tickets. It can't promise a later pickup or anything beyond what the label says.</p>
+      <p class="assistant-note">Your messages and this page's data go to the company whose model you pick in the settings below. You confirm anything that cannot be undone before it happens. With an OpenRouter key, enter a model such as <code>qwen/qwen3.8-flash</code> in the settings.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <details class="key-settings"><summary>⚙ Ask with your own model key</summary><div data-ns-slot="settings"></div></details>
+      </div>
     </section>
 
     <section aria-labelledby="door-h">
@@ -84,7 +84,7 @@
     <section aria-labelledby="terms-h">
       <h2 id="terms-h">Ticket terms</h2>
       <dl class="facts">
-        <dt>Safe until</dt><dd id="terms-period"></dd>
+        <dt>Lot ends</dt><dd id="terms-period"></dd>
         <dt>Tickets</dt><dd id="terms-limit"></dd>
         <dt>Extensions</dt><dd id="terms-renew"></dd>
         <dt>Who can collect</dt><dd id="terms-bearer"></dd>

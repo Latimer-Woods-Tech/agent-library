@@ -13,8 +13,8 @@
   <script type="module" src="replay.js"></script>
 </head>
 <body>
-  <div class="banner" role="note">Demo: Quillbrook and every organization in it are fictional. No real food moves, nothing is charged, and nobody is named. Safe-until is the demo's own rule, not food-safety advice.</div>
-  <nav class="sites" aria-label="The demo's sites"><a href="https://home.agentlibrary.example/">IJUSTUS</a> <a href="https://kitchen.agentlibrary.example/">Kitchen</a> <a href="https://bakery.agentlibrary.example/">Bakery</a> <a href="https://shelter.agentlibrary.example/">Shelter</a> <a href="https://pantry.agentlibrary.example/">Fridge</a> <a href="https://driver.agentlibrary.example/">Courier</a> <a href="https://city.agentlibrary.example/" aria-current="page">The city</a></nav>
+  <div class="banner" role="note">Demo: Quillbrook and every organization in it are fictional. No real food moves, nothing is charged, and nobody is named. Each lot's end time is the demo's own rule, not food-safety advice.</div>
+  <nav class="sites" aria-label="The demo's sites"><a href="https://home.agentlibrary.example/">IJUSTUS</a> <a href="https://kitchen.agentlibrary.example/">Kitchen</a> <a href="https://bakery.agentlibrary.example/">Bakery</a> <a href="https://shelter.agentlibrary.example/">Shelter</a> <a href="https://pantry.agentlibrary.example/">Fridge</a> <a href="https://driver.agentlibrary.example/">Driver</a> <a href="https://neighbors.agentlibrary.example/">Neighbours</a> <a href="https://city.agentlibrary.example/" aria-current="page">The city</a></nav>
   <div class="hero">
   <div class="hero-side">
   <header class="top">
@@ -129,7 +129,7 @@
         <div><button type="button" data-trouble="drawer">A phone in a drawer for a day</button><p class="small">A driver's phone goes dark mid-run: its acceptance lapses at the relay and another phone may take the run.</p></div>
         <div><button type="button" data-trouble="skew" aria-pressed="false">A phone's clock 12 minutes fast</button><p class="small">Checkers allow 5 minutes either way: its links are refused as bad_time.</p></div>
         <div><button type="button" data-trouble="double">A donor releases one lot twice</button><p class="small">Both records verify. Only the door can stop the second handover. An open issue, shown below.</p></div>
-        <div><button type="button" data-trouble="forger">The forger tries everything</button><p class="small">Tamper, replay, a copied chain, a weak or respelled key, a stretched safe-until, and more.</p></div>
+        <div><button type="button" data-trouble="forger">The forger tries everything</button><p class="small">Tamper, replay, a copied chain, a weak or respelled key, a stretched end time, and more.</p></div>
         <div><button type="button" data-trouble="clear" class="quiet">Clear trouble</button></div>
       </div>
       <p id="trouble-status" role="status" hidden></p>
@@ -177,7 +177,7 @@
       <ul class="issues">
         <li><strong>A donor who promises one lot twice.</strong> Both tickets and both offers verify. The door is the last word: it hands the lot over once and refuses the second with <code>already_collected</code>. The relay now keeps each lot's offers and passes on proof (<code>Custody.doubleOffer</code>) that the second receiver can check, but only when both offers reach the same relay under the same lot key. The protocol also has receivers pass each offer they hold to the peers they know (<code>Custody.offerOf</code>), so two offers can meet with no relay; in the simulator that cuts the histories where a receiver still counts on food promised elsewhere from 69 to 3 of 120 on the Mars profile. This city doesn't run peer links yet. A donor who names the same food with two item ids is still caught only at the door.
           <ol id="double-steps" class="entries"></ol></li>
-        <li><strong>A lot key is an item id and a day.</strong> Two lots with one item id on one day share a key, so a donor gives each lot its own id. A lot whose safe-until crosses midnight changes key.</li>
+        <li><strong>A lot key is an item id and a day.</strong> Two lots with one item id on one day share a key, so a donor gives each lot its own id. A lot whose end time crosses midnight changes key.</li>
         <li><strong>Two keys, one person.</strong> The time bank counts minutes both sides signed, but nothing stops one person holding both keys. Only membership (who vouches for a key) can stop it. <span id="sybil"></span></li>
         <li><strong>Clocks.</strong> Every check allows 5 minutes of clock skew and no more: a phone whose clock runs fast has its links refused until its clock is right.</li>
         <li><strong>Slow links.</strong> A relay behind a slow link must be set to take records that long in transit (<code>max_transit_ms</code>); this page sets it for the Mars link. Food leases of 45 minutes don't survive a 22-minute light delay each way.</li>

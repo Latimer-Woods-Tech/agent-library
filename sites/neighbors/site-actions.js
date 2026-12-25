@@ -1,4 +1,4 @@
-// Registers the Juniper Row board's operations with the agent runtime.
+// Registers the Wren Hollow board's operations with the agent runtime.
 // agent-manifest.json loads this module through "actions.module". Only the names in
 // "actions.agentTools" become model tools, called website_<name>.
 // Every rule stays in board.js and exchange.js (through the page object); this file only

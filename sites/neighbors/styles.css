@@ -153,3 +153,8 @@ fieldset { border: 1px solid var(--border, #767676); margin: 0.5rem 0; }
 .move label { display: grid; gap: 2px; margin: 0; font-weight: 400; font-size: .9rem; }
 .move button { margin-top: 0; min-height: 44px; }
 .hours { font-size: 1.1rem; }
+
+/* Links across the demo's sites, so a visitor can walk from the board to the rest. */
+.sites { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 16px; padding:6px 16px; border-bottom:1px solid var(--border); font-size:14px; }
+.sites a { color:var(--primary); text-decoration:none; padding:4px 0; }
+.sites a[aria-current="page"] { font-weight:700; text-decoration:underline; }

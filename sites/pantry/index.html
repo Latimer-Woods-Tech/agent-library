@@ -11,13 +11,31 @@
   <script type="module" src="site.js"></script>
 </head>
 <body>
-  <div class="banner" role="note">Demo: Eastside Community Fridge and its partner kitchens are fictional. No real food moves, and nothing is charged.</div>
-  <nav class="sites" aria-label="The demo's sites"><a href="https://home.agentlibrary.example/">IJUSTUS</a> <a href="https://kitchen.agentlibrary.example/">Kitchen</a> <a href="https://bakery.agentlibrary.example/">Bakery</a> <a href="https://shelter.agentlibrary.example/">Shelter</a> <a href="https://pantry.agentlibrary.example/" aria-current="page">Fridge</a> <a href="https://driver.agentlibrary.example/">Courier</a> <a href="https://city.agentlibrary.example/">The city</a></nav>
+  <div class="banner" role="note">Demo: Eastside Community Fridge and its partner kitchens are fictional. No real food moves, and nothing is charged. Each lot's end time is the demo's own rule, not food-safety advice.</div>
+  <nav class="sites" aria-label="The demo's sites"><a href="https://home.agentlibrary.example/">IJUSTUS</a> <a href="https://kitchen.agentlibrary.example/">Kitchen</a> <a href="https://bakery.agentlibrary.example/">Bakery</a> <a href="https://shelter.agentlibrary.example/">Shelter</a> <a href="https://pantry.agentlibrary.example/" aria-current="page">Fridge</a> <a href="https://driver.agentlibrary.example/">Driver</a> <a href="https://neighbors.agentlibrary.example/">Neighbours</a> <a href="https://city.agentlibrary.example/">The city</a></nav>
   <header class="top">
     <h1>Eastside Community Fridge: take food</h1>
-    <p class="tag">Take tonight's surplus from partner kitchens. Each kitchen releases a lot in its own window and signs a pickup ticket with a safe-until time. Any volunteer can take the run; only the phone that accepts it collects the lot.</p>
+    <p class="tag">Take tonight's surplus from partner kitchens. Each kitchen releases a lot in its own window and signs a pickup ticket with an end time. Any volunteer can take the run; only the phone that accepts it collects the lot.</p>
   </header>
   <main>
+    <section aria-labelledby="kitchens-h">
+      <h2 id="kitchens-h">Partner kitchens</h2>
+      <ul id="kitchen-list" class="plain"></ul>
+    </section>
+
+    <section aria-labelledby="expected-h">
+      <h2 id="expected-h">Expected tonight</h2>
+      <p class="note">Each ticket here was checked against its kitchen's published key. This list stays in this browser tab; in a room, offers made to us land here by themselves.</p>
+      <ul id="expected-list" class="plain"></ul>
+      <p id="intake-status" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section aria-labelledby="runs-h">
+      <h2 id="runs-h">Runs for us in this room</h2>
+      <p class="note">Offers the kitchens made us, and where each run is. A run at our door can be checked from here without a paste.</p>
+      <ul id="runs-list" class="plain"></ul>
+    </section>
+
     <section class="story" aria-labelledby="story-h">
       <h2 id="story-h">How tonight works</h2>
       <ol class="steps">
@@ -40,13 +58,8 @@
           <div data-ns-slot="chat"></div>
           <div data-ns-slot="agents"></div>
         </div>
-        <div data-ns-slot="settings"></div>
+        <details class="key-settings"><summary>⚙ Ask with your own model key</summary><div data-ns-slot="settings"></div></details>
       </div>
-    </section>
-
-    <section aria-labelledby="kitchens-h">
-      <h2 id="kitchens-h">Partner kitchens</h2>
-      <ul id="kitchen-list" class="plain"></ul>
     </section>
 
     <section aria-labelledby="ask-h">
@@ -60,7 +73,7 @@
           <p class="note">Without this tick, such lots can still be offered, marked "may contain". Either way, check each lot's label yourself: the kitchen's list is what it says, not a test.</p></fieldset>
         <div class="row">
           <div><label for="ask-portions">Portions</label><input id="ask-portions" inputmode="numeric" value="25" autocomplete="off"></div>
-          <div><label for="ask-minutes">Safe minutes we need after it arrives</label><input id="ask-minutes" inputmode="numeric" value="60" autocomplete="off"></div>
+          <div><label for="ask-minutes">Minutes we need before the lot ends, once it arrives</label><input id="ask-minutes" inputmode="numeric" value="60" autocomplete="off"></div>
           <div><label for="ask-hours">For the next (hours)</label><input id="ask-hours" inputmode="numeric" value="3" autocomplete="off"></div>
         </div>
         <fieldset><legend>Kitchens</legend><div id="ask-kitchens" class="ticks"></div></fieldset>
@@ -69,22 +82,9 @@
       <p id="ask-result" role="status" aria-live="polite" hidden></p>
     </section>
 
-    <section aria-labelledby="runs-h">
-      <h2 id="runs-h">Runs for us in this room</h2>
-      <p class="note">Offers the kitchens made us, and where each run is. A run at our door can be checked from here without a paste.</p>
-      <ul id="runs-list" class="plain"></ul>
-    </section>
-
-    <section aria-labelledby="expected-h">
-      <h2 id="expected-h">Expected tonight</h2>
-      <p class="note">Each ticket here was checked against its kitchen's published key. This list stays in this browser tab; in a room, offers made to us land here by themselves.</p>
-      <ul id="expected-list" class="plain"></ul>
-      <p id="intake-status" role="status" aria-live="polite" hidden></p>
-    </section>
-
     <section aria-labelledby="check-h">
       <h2 id="check-h">Driver at the door: check a ticket</h2>
-      <p class="note">Paste the ticket the driver shows. The fridge fetches the kitchen's public key and checks the signature, the terms and the safe-until time. Change the ticket, lot, kitchen, terms or a time and it fails. Nothing is kept.</p>
+      <p class="note">Paste the ticket the driver shows. The fridge fetches the kitchen's public key and checks the signature, the terms and the lot's end time. Change the ticket, lot, kitchen, terms or a time and it fails. Nothing is kept.</p>
       <form id="check-form">
         <label for="check-ticket">Ticket (JSON)</label>
         <textarea id="check-ticket" rows="6" spellcheck="false" placeholder='{"slip_id": "...", "item_id": "...", "signature": "..."}'></textarea>
@@ -95,7 +95,7 @@
 
     <section aria-labelledby="arrive-h">
       <h2 id="arrive-h">A delivery at our door: receive or refuse</h2>
-      <p class="note">Pick the run in the list above, or paste the record from the driver's phone. The fridge checks every signature, that the run was for this site, the safe-until time and the readings against this demo's rule (not food-safety advice: chilled at 5 °C or below, hot at 57 °C or above). Then this browser signs received or refused with its own key, so the kitchen and the driver can both see how the run ended.</p>
+      <p class="note">Pick the run in the list above, or paste the record from the driver's phone. The fridge checks every signature, that the run was for this site, the lot's end time and the readings against this demo's rule (not food-safety advice: chilled at 5 °C or below, hot at 57 °C or above). Then this browser signs received or refused with its own key, so the kitchen and the driver can both see how the run ended.</p>
       <form id="arrive-form">
         <label for="arrive-record">The driver's record (JSON)</label>
         <textarea id="arrive-record" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
@@ -125,7 +125,7 @@
     <section aria-labelledby="rules-h">
       <h2 id="rules-h">Our rules</h2>
       <dl class="facts">
-        <dt>Safe time</dt><dd id="rule-minutes"></dd>
+        <dt>Time left</dt><dd id="rule-minutes"></dd>
         <dt>Room</dt><dd id="rule-room"></dd>
       </dl>
       <h3>Tonight's needs</h3>
