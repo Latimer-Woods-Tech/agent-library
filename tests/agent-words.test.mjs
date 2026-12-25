@@ -96,6 +96,21 @@ for (const { site, network } of SITES) {
     }
   });
 
+  test(`${site}: the agents list exactly the website tools the manifest declares`, async () => {
+    // A declared action no agent lists is a dead declaration; a website_<name> an agent lists
+    // that the manifest does not declare never reaches the model. Which side registers each
+    // name (the page, or only the bridge for partner sites) is the site's own test.
+    const manifest = JSON.parse(await readFile(at("agent-manifest.json"), "utf8"));
+    const declared = [...((manifest.actions || {}).agentTools || [])].sort();
+    const listed = new Set();
+    for (const agent of JSON.parse(published).tools) {
+      for (const tool of agent.tools || []) {
+        if (typeof tool === "string" && tool.startsWith("website_")) listed.add(tool.slice("website_".length));
+      }
+    }
+    assert.deepEqual([...listed].sort(), declared);
+  });
+
   if (OVER_CLAIMS_SKIP.includes(site)) continue;
   test(`${site}: the agent's words never call food safe`, async () => {
     const seen = { [`${network}.hocon`]: overClaims(source), [`${network}.network.json`]: overClaims(published) };
