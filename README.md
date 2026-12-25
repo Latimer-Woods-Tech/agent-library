@@ -23,7 +23,7 @@ and no database.
 |---|---|---|
 | Landing page | `sites/home` | The story, and a link to every site. No agent. |
 | Juniper Row Kitchen, Calder Street Bakery | `sites/kitchen`, `sites/bakery` | Donors. Release tonight's lots on signed pickup tickets, offer lots to standing requests, check the driver's phone at the door. |
-| Harbor Lane Shelter, Eastside Community Fridge | `sites/shelter`, `sites/pantry` | Receivers. State tonight's needs; the agent asks both donors, picks what fits, says what it turned down and why, and fetches each signed ticket from its kitchen by reference. The door checks the whole record before signing for what it counted. |
+| Harbor Lane Shelter, Larkmoor Community Fridge | `sites/shelter`, `sites/pantry` | Receivers. State tonight's needs; the agent asks both donors, picks what fits, says what it turned down and why, and fetches each signed ticket from its kitchen by reference. The door checks the whole record before signing for what it counted. |
 | The driver's phone | `sites/driver` | A volunteer takes a run, signs the kitchen door's one-time code and shows the record at the shelter. A fresh key each evening. No agent. |
 | Wren Hollow neighbours' board | `sites/neighbors` | Lends, rides and help on the same signed-step protocol, with its own assistant. |
 | Quillbrook, a city in one page | `sites/city` | Six donors, five receivers, fifteen drivers and thirty neighbours, each with its own key, on the same code, in the browser. Trouble switches (relay down, a forger, a fast clock, a donor who offers twice) and invariants checked live. A recorded run of the city desk's agents plays for visitors without a model key. |

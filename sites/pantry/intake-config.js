@@ -1,11 +1,11 @@
-// The Eastside Community Fridge's own settings: who it takes food from and its intake rules.
+// The Larkmoor Community Fridge's own settings: who it takes food from and its intake rules.
 // A fictional community fridge in the food-rescue demo. Every receiving site runs the same intake.js,
 // script.js and site-actions.js; only this file, its page and its agent's words differ.
 //
 // The donor origins are placeholders until deploy: scripts/build-deployment.mjs swaps them
 // for the real hosts.
 export const CONFIG = {
-  name: "Eastside Community Fridge",
+  name: "Larkmoor Community Fridge",
   // Where expected deliveries live in this browser.
   storage_key: "rescue-pantry-intake:v1",
   kitchens: [

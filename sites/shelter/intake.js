@@ -1,4 +1,4 @@
-// Intake for a receiving site in the food-rescue demo: the Harbor Lane Shelter and the Eastside
+// Intake for a receiving site in the food-rescue demo: the Harbor Lane Shelter and the Larkmoor
 // Community Fridge run this same file with their own intake-config.js. No DOM code here, so
 // the page, the agent actions and the tests share it.
 //

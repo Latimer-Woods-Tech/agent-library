@@ -1,4 +1,4 @@
-// Checks that a receiving site's (the Harbor Lane Shelter's or the Eastside Community Fridge's) network, manifest and actions work together, and
+// Checks that a receiving site's (the Harbor Lane Shelter's or the Larkmoor Community Fridge's) network, manifest and actions work together, and
 // that the shelter expects only deliveries whose pickup tickets verify and meet its rules.
 // Run: node --test "sites/shelter/tests/*.test.mjs"   (Node 22 does not accept a bare folder.)
 // These tests use the real runtime, the real page code and real signed tickets from the

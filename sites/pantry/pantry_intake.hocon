@@ -1,4 +1,4 @@
-# Eastside Community Fridge intake assistant (food-rescue demo). Source of truth for
+# Larkmoor Community Fridge intake assistant (food-rescue demo). Source of truth for
 # pantry_intake.network.json.
 #
 # Build and check from this folder:
@@ -36,7 +36,7 @@
 
     "commondefs": {
         "replacement_strings": {
-            "site_name": "Eastside Community Fridge",
+            "site_name": "Larkmoor Community Fridge",
 
             "grounding_rules": """
 Facts come only from website_* tool results, partner replies and this conversation.
