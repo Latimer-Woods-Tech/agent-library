@@ -177,6 +177,14 @@ function partyName(p) {
   return p.org ? `${p.label}: ${p.org}` : p.label;
 }
 
+function arcPath(x1, y1, x2, y2, bend = 0.18) {
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const cx = Math.round((mx - (y2 - y1) * bend) * 10) / 10;
+  const cy = Math.round((my + (x2 - x1) * bend) * 10) / 10;
+  return `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+}
+
 /**
  * Move the drivers and neighbours, and colour each by what it is doing now.
  */
@@ -209,9 +217,9 @@ function moveParties() {
     const d = run.driver ? city.parties.get(run.driver) : null;
     if (d?.task?.run === run.id && d.task.phase === "to receiver") {
       const pos = City.positionOf(d, t);
-      svg("path", { class: "route", d: `M${X(pos.x)} ${Y(pos.y)} L${X(rcv.pos.x)} ${Y(pos.y)} L${X(rcv.pos.x)} ${Y(rcv.pos.y)}` }, ui.routes);
+      svg("path", { class: "route", d: arcPath(X(pos.x), Y(pos.y), X(rcv.pos.x), Y(rcv.pos.y), 0.16) }, ui.routes);
     } else if (["offered", "released"].includes(run.state) && t < run.pickupBy) {
-      svg("path", { class: "offer", d: `M${X(donor.pos.x)} ${Y(donor.pos.y)} L${X(rcv.pos.x)} ${Y(rcv.pos.y)}` }, ui.routes);
+      svg("path", { class: "offer", d: arcPath(X(donor.pos.x), Y(donor.pos.y), X(rcv.pos.x), Y(rcv.pos.y), -0.14) }, ui.routes);
     }
   }
   for (const [id, g] of ui.shapes) g.classList.toggle("picked", id === ui.picked);
@@ -504,11 +512,13 @@ function fillForgeLinks() {
 function marked(before, after) {
   let i = 0;
   while (i < before.length && before[i] === after[i]) i += 1;
-  return [el("code", {}, before), " to ", el("code", {}, after.slice(0, i), el("mark", {}, after[i] ?? ""), after.slice(i + 1))];
+  return [el("code", { class: "diff-orig" }, before), " to ", el("code", { class: "diff-tampered" }, after.slice(0, i), el("mark", {}, after[i] ?? ""), after.slice(i + 1))];
 }
 
 function verdictLine(v) {
-  return v.ok ? [badge(v.state)] : [badge(v.code), ` at link ${v.at_link}: ${v.reason}`];
+  return v.ok
+    ? [el("span", { class: "verdict-pill ok" }, v.state)]
+    : [el("span", { class: "verdict-pill refused" }, v.code), ` at link ${v.at_link}: ${v.reason}`];
 }
 
 function out(id, ...lines) {
@@ -530,7 +540,7 @@ async function tryForge() {
   }
   const refused = !r.forged.ok;
   out("forge-out",
-    refused ? el("li", { class: "verdict" }, "Refused: ", el("code", {}, r.forged.code)) : null,
+    refused ? el("li", { class: "verdict verdict-pill refused" }, "Refused: ", el("code", {}, r.forged.code)) : null,
     [`Run ${r.id.slice(0, 8)}, link ${r.i} (${r.event}), ${r.field}: `, ...marked(r.before, r.after), "."],
     el("li", { "data-verdict": r.forged.ok ? r.forged.state : r.forged.code }, "The changed copy: Custody.verify says ", ...verdictLine(r.forged)),
     el("li", { "data-honest": r.honest.ok ? r.honest.state : r.honest.code }, "The untouched chain: Custody.verify says ", ...verdictLine(r.honest)),
