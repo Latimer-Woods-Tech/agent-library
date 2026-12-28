@@ -694,3 +694,12 @@ test("an acceptance stamped just inside the next wave is taken within wave_ahead
   clock = opens - Relay.RULES.wave_ahead_ms + 1000;
   assert.equal((await call("PUT", `/chains/${id}`, { chain: signed })).status, 200);
 });
+
+test("health endpoints return 200 ok without opening a room", async () => {
+  const relay = new Relay(new MemoryRelayStore());
+  for (const path of ["/health", "/v1/health"]) {
+    const res = await relay.handle("GET", path);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { ok: true });
+  }
+});

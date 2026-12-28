@@ -235,8 +235,7 @@ a.button { display:inline-flex; align-items:center; min-height:44px; padding:8px
 
 /* The engineers' views, folded away until asked for. */
 details.engineers { margin-block:16px; }
-details.engineers > summary { cursor:pointer; padding:12px 16px; background:var(--card); border:1px solid var(--border); border-radius:10px; }
-details.engineers > summary h2 { display:inline; font-size:1.05rem; margin:0; }
+details.engineers > summary { cursor:pointer; padding:12px 16px; background:var(--card); border:1px solid var(--border); border-radius:10px; font-size:1.05rem; font-weight:700; }
 
 /* The first screen: the city itself. The map moving, with the clock, what's happening and the
    empty dispatcher's box beside it (below it on a phone). The recorded run and the live desk
