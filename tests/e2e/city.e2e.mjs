@@ -123,6 +123,19 @@ async function main() {
     check(link.verdict === "bad_signature" && link.honest === "received", "a forged later link fails its signature, and the untouched chain verifies", link);
     const shown = await page.eval(`({ refused: document.querySelector("#forge-out").classList.contains("refused"), verdict: document.querySelector("#forge-out .verdict")?.textContent })`);
     check(shown.refused && shown.verdict === "Refused: bad_signature", "the refused forgery is shown as refused, not as a success", shown);
+    // The ops board draws what the page computed: the changed value beside the original, a red
+    // pill, curved routes, and dark form controls on the dark page.
+    const board = await page.eval(`(() => {
+      const orig = document.querySelector("#forge-out .diff-orig"), tampered = document.querySelector("#forge-out .diff-tampered");
+      const pill = document.querySelector("#forge-out .verdict.verdict-pill.refused");
+      const paths = [...document.querySelectorAll("#map path.route, #map path.offer")].map((p) => p.getAttribute("d"));
+      return { orig: orig?.textContent, tampered: tampered?.textContent, marked: !!tampered?.querySelector("mark")?.textContent,
+        pill: pill ? getComputedStyle(pill).backgroundColor : null, paths: paths.length, curved: paths.every((d) => / Q /.test(d)),
+        scheme: getComputedStyle(document.documentElement).colorScheme };
+    })()`);
+    check(board.orig && board.tampered && board.orig !== board.tampered && board.marked, "the forge shows the original and the changed value, with the change marked", board);
+    check(board.pill && !/rgba\(0, 0, 0, 0\)|transparent/.test(board.pill), "the refused verdict is a filled pill", board);
+    check(board.paths > 0 && board.curved && board.scheme === "dark", "routes on the map are curves, and the page asks for dark controls", board);
     await page.eval(`document.querySelector("#sybil-go").click()`);
     await page.until(`document.querySelector("#sybil-out li[data-credit]")`, 60000);
     const sybil = await page.eval(`({ verify: [...document.querySelectorAll("#sybil-out [data-verify]")].map((li) => li.dataset.verify), credit: [...document.querySelectorAll("#sybil-out [data-credit]")].map((li) => li.dataset.credit), toy: [...document.querySelectorAll("#sybil-out [data-old-rule]")].map((li) => Number(li.dataset.oldRule)) })`);

@@ -1,6 +1,6 @@
 /* Quillbrook: dark operations board by default, phone first. */
 :root {
-  color-scheme: dark light;
+  color-scheme: dark;
   --bg:#0b1017; --fg:#e8eef5; --muted:#9fb0c4; --primary:#38bdf8; --border:#2b384a; --card:#121923; --warn:#362b0e; --warn-fg:#f8e39c;
   --ok:#34d399; --ok-bg:#0d2b20; --bad:#f87171; --bad-bg:#381418; --street:#273445; --block:#141d28; --label:#9fb0c4;
   --donor:#f59e0b; --receiver:#38bdf8; --driver:#94a3b8; --carrying:#34d399; --neighbour:#c084fc; --relay:#2dd4bf; --forger:#fb7185;

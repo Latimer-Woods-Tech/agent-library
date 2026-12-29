@@ -40,7 +40,7 @@ function healthyFetch(overrides = {}) {
       return mockResponse(200, JSON.stringify({ ok: true }), { "content-type": "application/json" });
     }
     if (url.endsWith("/agent-manifest.json")) {
-      return mockResponse(200, JSON.stringify({ name: "demo", version: "1.0" }), {
+      return mockResponse(200, JSON.stringify({ brand: { name: "demo" }, networks: ["demo.network.json"] }), {
         "content-type": "application/json",
         "access-control-allow-origin": "*",
       });
@@ -131,6 +131,24 @@ test("checkLive flags invalid manifest JSON and missing CORS header", async () =
   assert.match(kitchen.details, /invalid JSON/);
   const library = report.results.find((r) => r.url === "https://library.latwoodtech.com/agent-manifest.json");
   assert.match(library.details, /Access-Control-Allow-Origin: \*/);
+});
+
+test("checkLive refuses an empty manifest or one with no network", async () => {
+  const cors = { "access-control-allow-origin": "*" };
+  const report = await checkLive(
+    healthyFetch({
+      "https://kitchen.ijustus.com/agent-manifest.json": mockResponse(200, "{}", cors),
+      "https://bakery.ijustus.com/agent-manifest.json": mockResponse(200, JSON.stringify({ brand: { name: "b" }, networks: [] }), cors),
+    }),
+  );
+
+  assert.equal(report.ok, false);
+  assert.equal(report.failed, 2);
+  const kitchen = report.results.find((r) => r.url === "https://kitchen.ijustus.com/agent-manifest.json");
+  assert.match(kitchen.details, /no brand/);
+  assert.match(kitchen.details, /no network/);
+  const bakery = report.results.find((r) => r.url === "https://bakery.ijustus.com/agent-manifest.json");
+  assert.match(bakery.details, /no network/);
 });
 
 test("checkLive flags missing or unhealthy relay /health", async () => {

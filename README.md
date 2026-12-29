@@ -2,9 +2,9 @@
 
 Entry for the Open Agentic Web Challenge by Latimer + Woods Tech, LLC.
 
-Tonight's surplus food goes from kitchens to shelters with nobody in the middle. Every kitchen,
-shelter and volunteer driver's phone runs its own agent, working only for its own side. The
-agents bargain; only signed code commits. A pickup ticket signed by the kitchen, and a chain of
+Tonight's surplus food goes from kitchens to shelters with nobody in the middle. Every kitchen
+and shelter runs its own agent, working only for its own side, and each volunteer driver's
+phone signs with its own key. The agents bargain; only signed code commits. A pickup ticket signed by the kitchen, and a chain of
 links each signed by the device that made it, is the only contract between them. Anyone holding
 the record can check it offline, with no server and no account.
 

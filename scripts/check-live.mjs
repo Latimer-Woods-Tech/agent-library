@@ -119,7 +119,8 @@ async function checkPage(fetchImpl, url, requiredTitle, timeoutMs) {
 }
 
 /**
- * Check an agent-manifest.json endpoint: HTTP 200, valid JSON, and Access-Control-Allow-Origin: *.
+ * Check an agent-manifest.json endpoint: HTTP 200, Access-Control-Allow-Origin: *, and valid JSON
+ * naming a brand and at least one agent network.
  *
  * :param fetchImpl: Fetch function.
  * :param url: Manifest URL.
@@ -144,6 +145,9 @@ async function checkManifest(fetchImpl, url, timeoutMs) {
       const parsed = JSON.parse(body);
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
         errors.push("manifest JSON is not an object");
+      } else {
+        if (parsed.brand === null || typeof parsed.brand !== "object") errors.push("manifest has no brand");
+        if (!Array.isArray(parsed.networks) || parsed.networks.length === 0) errors.push("manifest names no network");
       }
     } catch {
       errors.push("invalid JSON");
