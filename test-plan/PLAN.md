@@ -234,9 +234,9 @@ Plan built 2026-12-27 at repo commit `2c440c5703ea` (main). App: the Agent Libra
 | F9.7 | PUT a record that replaces rather than extends | 409 conflict; relay never lets a record be replaced | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:626` |
 | F9.8 | Two PUTs accepting at once | One wins; other told so | API | STAGE | no | NOT RUN | NOT RUN | `relay/tests/relay.test.mjs:86; relay/tests/relay.test.mjs:193` |
 | F9.9 | A site's first device key brings its seat | Bound to the site; seat used; a second device with no seat refused | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:8-13 UNVERIFIED: relay/relay.js:8-13 is a file-header or doc comment; the line that does the claimed thing was not pinned (plan defect, not a product FAIL).` |
-| F9.10 | Take a site over with the 12-character recovery code | Relay keeps SHA-256 of code only; new phone signs in; room shows change | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:263` |
+| F9.10 | Take a site over with the 12-character recovery code | Relay keeps SHA-256 of code only; new phone signs in; room shows change | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:266-267` |
 | F9.11 | Ten wrong recovery codes | Lock 15 minutes, then ten more tries | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:71-73` |
-| F9.12 | A site in the room makes new join links | Old links stop working | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:266; relay/relay.js:365 (replacing any seat it had: an old link stops working)` |
+| F9.12 | A site in the room makes new join links | Old links stop working | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:269-270 (seats/reissue); relay/relay.js:368,372-379 (replacing any seat it had: an old link stops working)` |
 | F9.13 | Body over 64 KB / room over 2 MB / over 300 open rooms | 413 too_big / room_full | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:143` |
 | F9.14 | PUT a card and a gone/collected mark with a time over 5 minutes from relay clock | 400 bad_time | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:949` |
 | F9.15 | 51st card / 501st mark | 429 room_full | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:975` |
@@ -260,7 +260,7 @@ Plan built 2026-12-27 at repo commit `2c440c5703ea` (main). App: the Agent Libra
 | F10.1 | get_board and open a post | Posts, offers and steps listed; no names | web | FREE | no | NOT RUN | NOT RUN | `sites/neighbors/site-actions.js:51` |
 | F10.2 | take_step: offer, accept, rate | Only the poster accepts a different phone's offer; each step signed | web | FREE | no | NOT RUN | NOT RUN | `sites/neighbors/site-actions.js:102` |
 | F10.3 | get_hours and the time bank | Hours add up from signed steps only | API | FREE | no | NOT RUN | NOT RUN | `sites/neighbors/site-actions.js:137` |
-| F10.4 | Report and hide a post as steward / non-steward | not_steward / wrong_epoch for a stranger; hidden list capped 500 | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:905-906 (RULES.max_hidden, status 429 full)` |
+| F10.4 | Report and hide a post as steward / non-steward | not_steward / wrong_epoch for a stranger; hidden list capped 500 | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:905-906 (not_steward); relay/relay.js:908-909 (RULES.max_hidden, status 429 full)` |
 | F10.5 | Sealed words over 4096 bytes | 400 bad_words | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:718` |
 | F10.6 | Private talk over 200 messages or 4096 bytes | 429 full | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:831` |
 | F10.7 | Member card for 301st phone | 429 full | API | STAGE | no | NOT RUN | NOT RUN | `relay/relay.js:787` |
