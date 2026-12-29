@@ -135,7 +135,7 @@ async function main() {
     })()`);
     check(board.orig && board.tampered && board.orig !== board.tampered && board.marked, "the forge shows the original and the changed value, with the change marked", board);
     check(board.pill && !/rgba\(0, 0, 0, 0\)|transparent/.test(board.pill), "the refused verdict is a filled pill", board);
-    check(board.curved && board.scheme === "dark", "routes on the map are curves, and the page asks for dark controls", board);
+    check(board.paths > 0 && board.curved && board.scheme === "dark", "routes on the map are curves, and the page asks for dark controls", board);
     await page.eval(`document.querySelector("#sybil-go").click()`);
     await page.until(`document.querySelector("#sybil-out li[data-credit]")`, 60000);
     const sybil = await page.eval(`({ verify: [...document.querySelectorAll("#sybil-out [data-verify]")].map((li) => li.dataset.verify), credit: [...document.querySelectorAll("#sybil-out [data-credit]")].map((li) => li.dataset.credit), toy: [...document.querySelectorAll("#sybil-out [data-old-rule]")].map((li) => Number(li.dataset.oldRule)) })`);
