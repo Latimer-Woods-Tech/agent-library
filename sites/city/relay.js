@@ -152,6 +152,9 @@ export class Relay {
     }
     const url = new URL(path, "http://relay.invalid");
     const parts = url.pathname.split("/").filter(Boolean);
+    if (method === "GET" && (url.pathname === "/health" || url.pathname === "/v1/health")) {
+      return { status: 200, body: { ok: true } };
+    }
     if (parts[0] !== "v1") {
       return fail(404, "not_found", "This relay answers /v1/ only.");
     }

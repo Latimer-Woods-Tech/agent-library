@@ -348,7 +348,7 @@ lot can meet where no relay sees both: the relay is down, far away, or there are
 How often it helps is measured, not claimed: in the survival simulator
 (`protocol/tests/survive.sim.mjs --kind equivocation`, seed 1, 120 histories per profile, with
 each pair across the two runs knowing each other half the time), histories where a receiver
-still counted on food promised elsewhere at safe-until (I10) fall from 69 to 3 on the mars
+still counted on food promised elsewhere at its end time (I10) fall from 69 to 3 on the mars
 profile, 37 to 10 rural, 22 to 0 normal and 13 to 5 drawer. `--no-gossip` gives the old numbers.
 
 This detects a double offer; it doesn't prevent one. The donor's door still hands the lot over

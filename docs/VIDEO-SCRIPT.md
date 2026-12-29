@@ -1,11 +1,11 @@
-# IJUSTUS: demo video script (under 2:00). Draft 5, 2026-12-25: opens and ends on the city
+# IJUSTUS: demo video script (under 2:00). Draft 6, 2026-12-28: punchline cold open and 4-pane grid
 
 Rules this follows:
 - The video is under 2 minutes. This cut runs 1:54.
 - The narration is the founder's own voice, not AI. The Overview says the video "must include the Entrant explaining the Project (not AI generated)".
 - It shows a browser and uses no third-party marks or music.
 
-The founder records the voiceover (about 230 words, 145 a minute) over a separate screen capture of the deployed sites. Show only what the deployed demo really does. If a beat fails on camera, re-record it. Never fake it, and never stitch a success from separate attempts. Every jump cut carries a small "N s later" tag; never speed footage up without one.
+The founder records the voiceover (238 words, ~145 a minute) over a separate screen capture of the deployed sites. Show only what the deployed demo really does. If a beat fails on camera, re-record it. Never fake it, and never stitch a success from separate attempts. Every jump cut carries a small "N s later" tag; never speed footage up without one.
 
 Dates: script final Jan 3, recording Jan 4–5, last deploy Jan 8.
 
@@ -30,13 +30,13 @@ Room set-up: open a room on the kitchen tablet and open its links on the shelter
 
 | # | Time | Screen | Voiceover (founder) |
 |---|---|---|---|
-| 1 | 0:00–0:09 | city.ijustus.com, loaded 8 s before rolling. No clicks. A slow push-in (in the edit) toward the dashed "Dispatcher: Empty, all night." box. Lower third: "Quillbrook: a fictional town". | "A kitchen has forty portions it can't sell. A shelter across town needs dinner. Most apps put a dispatcher in the middle." |
-| 2 | 0:09–0:13 | Hold on the empty Dispatcher box while the feed adds a row. | "This one doesn't. It's just us." |
-| 3 | 0:13–0:18 | ijustus.com: scroll slowly through "Every site in the demo". On screen: "7 sites. No shared server." | "Every kitchen, shelter and driver's phone has its own site and its own agent." |
+| 1 | 0:00–0:10 | Cold open on city.ijustus.com: live map + caption "NO DISPATCHER. 1 BYTE TAMPERED." Cut to a crisp 3-second real-take preview (flash-forward from Beat 10's real take) of "21 -> 20" triggering red "Refused: bad_signature", then snap to the dashed "Dispatcher: Empty, all night." box as a live delivery row lands. Lower third: "Quillbrook: a fictional town". | "Change one byte and the door refuses it. A kitchen has forty portions; a shelter needs dinner. Most apps put a dispatcher in the middle." |
+| 2 | 0:10–0:13 | Hold on the empty Dispatcher box as the live delivery row settles. | "This one doesn't. It's just us." |
+| 3 | 0:13–0:18 | Crisp 4-pane grid (Kitchen \| Shelter \| Phone 1 \| Phone 2) from the four separate Chrome profiles so separate origins read visually at a glance. On screen: "7 sites. No shared server." | "Every kitchen and shelter has its own site and agent; the driver's phone has no agent and signs its own steps." |
 | 4 | 0:18–0:34 | Shelter, cropped to the transcript. Type: "40 beds tonight, no oven, two vegetarians, van free until 8." Cut to the consent cards (kitchen and bakery origins shown). Cut to the plan read back: hot-held roast vegetables and bread, and why it turned down the salad. | "The shelter's agent works only for the shelter. It asks both donors, matches what it actually needs, and says what it turned down and why." |
 | 5 | 0:34–0:47 | "We can't pick up until 7, and we only need 20." The kitchen's own window opens; confirm. Callout on the ticket: "Signed by: Juniper Row Kitchen". | "Agents bargain, but code commits. The later slot and the half lot are real tickets, signed by the kitchen. The agent can't sign anything else." |
 | 6 | 0:47–0:55 | Shelter: "Leave the request". Cut to the kitchen tablet's "Standing requests"; click "Offer"; hold on the bag code line. | "Shelters leave standing requests. The kitchen decides who gets the food. Nobody else does." |
-| 7 | 0:55–1:08 | Driver 1 (right) announces the run without a reload; "Accept this run". Driver 2 tries: "Another phone holds this run." Kitchen: "Show a pickup code"; Driver 1 signs it; the tablet says hand over. Labels "Phone 1 / Phone 2" in the edit. | "The first phone to take the run holds it. At the kitchen door, that phone signs a one-time code. A copied record can't." |
+| 7 | 0:55–1:08 | Driver 1 (right) announces the run without a reload; "Accept this run". Driver 2 tries: "Another phone holds this run." Kitchen: "Show a pickup code"; Driver 1 signs it; the tablet says hand over. Labels "Phone 1 / Phone 2" in the edit. | "The first phone to take the run holds it. At the kitchen door, that phone signs a one-time code. A copied record alone can't." |
 | 8 | 1:08–1:16 | Shelter door: type the code off the bag, count 36, sign received. Cut to the kitchen's "How runs ended": 36 of 40. | "At the shelter, the bag's code must match, and they sign for what they counted. The kitchen sees how it ended." |
 | 9 | 1:16–1:25 | city.ijustus.com, loaded at least 25 s before. No clicks; map and feed at 60x. On screen: "Live, in your browser. No key needed." | "That was one run. Here is a whole town of them. Every kitchen, shelter, driver and neighbour has its own key, and the same code checks every step." |
 | 10 | 1:25–1:41 | "Try to cheat". Run: the newest delivered (picked for you). Link: "1: offered" (the default). "Change one character". In the edit, zoom 200% on the red result: "21 to 20" and "Refused: bad_signature". Hold 3 s. Caption: "One character changed. Refused." | "Now I'll try to cheat. I change one number in a signed offer, twenty-one to twenty. Refused: the signature doesn't match. The untouched record still checks." |
@@ -48,12 +48,11 @@ If beats 4–8 run long, trim beat 3 first, then the kitchen cut in beat 8. Draf
 **Keyless fallback** (if any room beat fails on the day and is still down after 15 minutes): replace beats 4–8 with the city's "Ask the city desk" recorded run. Its own text says it is replayed, not live, and the narration must say so too: "This is a recorded session from the town's own desk." Crop out the model name and the key panel.
 
 **Order to record**
-1. The city first: no key, the same seed gives the same town, the least risk. Bank beats 1, 2, 9, 10 and 11, plus the fallback. For beat 10, reload, wait 25 s, then press "Try to cheat". Take it three times.
-2. Home b-roll (beat 3).
-3. The room story, beats 4–8, in one session and in order: each beat's state feeds the next. Model replies take about 12 s; jump-cut them with tags.
-4. Title card and thumbnail, in the edit.
+1. The city first: no key, the same seed gives the same town, the least risk. Bank beats 1, 2, 9, 10 and 11, plus the fallback. For beat 10, reload, wait 25 s, then press "Try to cheat". Take it three times; pull the 3-second cold-open preview in beat 1 from this real take.
+2. The room story, beats 4–8, in one session and in order: each beat's state feeds the next. Model replies take about 12 s; jump-cut them with tags. Pull the 4-pane grid (`Kitchen | Shelter | Phone 1 | Phone 2`) for beat 3 from these four profile captures.
+3. Title card and thumbnail, in the edit.
 
-**Thumbnail:** a macro of the forge result (the highlighted "20" and the red "Refused: bad_signature") with "CHANGE ONE LETTER. / REFUSED." YouTube title: "IJUSTUS: food rescue with no dispatcher (Open Agentic Web Challenge)". No "AI" in the title, tags or thumbnail.
+**Thumbnail:** high-contrast dark macro crop of the forge result (the highlighted "20" and the red "Refused: bad_signature") with "CHANGE ONE LETTER. / REFUSED." YouTube title: "IJUSTUS: food rescue with no dispatcher (Open Agentic Web Challenge)". No "AI" in the title, tags or thumbnail.
 
 If a beat fails on camera, re-record it. Never fake it.
 
