@@ -1,10 +1,13 @@
 // Offline unit tests for scripts/check-live.mjs using an injectable mock fetch.
 // Run: node --test tests/check-live.test.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { AGENT_SITES, PAGE_SITES, RELAY_HEALTH_URL, checkLive, extractTitle, formatReport } from "../scripts/check-live.mjs";
 
 const DEFAULT_CSP = "default-src 'self'; script-src 'self'";
+// The healthy manifest is a real site's own file, so the check can't drift from what the sites ship.
+const REAL_MANIFEST = readFileSync(new URL("../sites/pantry/agent-manifest.json", import.meta.url), "utf8");
 
 /**
  * Build a Response-like mock object.
@@ -40,7 +43,7 @@ function healthyFetch(overrides = {}) {
       return mockResponse(200, JSON.stringify({ ok: true }), { "content-type": "application/json" });
     }
     if (url.endsWith("/agent-manifest.json")) {
-      return mockResponse(200, JSON.stringify({ brand: { name: "demo" }, networks: ["demo.network.json"] }), {
+      return mockResponse(200, REAL_MANIFEST, {
         "content-type": "application/json",
         "access-control-allow-origin": "*",
       });
@@ -133,22 +136,38 @@ test("checkLive flags invalid manifest JSON and missing CORS header", async () =
   assert.match(library.details, /Access-Control-Allow-Origin: \*/);
 });
 
-test("checkLive refuses an empty manifest or one with no network", async () => {
+test("checkLive refuses an empty manifest, a non-string brand or no network", async () => {
   const cors = { "access-control-allow-origin": "*" };
   const report = await checkLive(
     healthyFetch({
       "https://kitchen.ijustus.com/agent-manifest.json": mockResponse(200, "{}", cors),
-      "https://bakery.ijustus.com/agent-manifest.json": mockResponse(200, JSON.stringify({ brand: { name: "b" }, networks: [] }), cors),
+      "https://bakery.ijustus.com/agent-manifest.json": mockResponse(200, JSON.stringify({ brand: "b", networks: [] }), cors),
+      "https://shelter.ijustus.com/agent-manifest.json": mockResponse(200, JSON.stringify({ brand: " ", networks: ["n.json"] }), cors),
     }),
   );
 
   assert.equal(report.ok, false);
-  assert.equal(report.failed, 2);
+  assert.equal(report.failed, 3);
   const kitchen = report.results.find((r) => r.url === "https://kitchen.ijustus.com/agent-manifest.json");
   assert.match(kitchen.details, /no brand/);
   assert.match(kitchen.details, /no network/);
   const bakery = report.results.find((r) => r.url === "https://bakery.ijustus.com/agent-manifest.json");
   assert.match(bakery.details, /no network/);
+  assert.doesNotMatch(bakery.details, /no brand/);
+  const shelter = report.results.find((r) => r.url === "https://shelter.ijustus.com/agent-manifest.json");
+  assert.match(shelter.details, /no brand/);
+});
+
+test("every site's own manifest passes the manifest check", async () => {
+  const cors = { "access-control-allow-origin": "*" };
+  const overrides = {};
+  for (const { origin } of AGENT_SITES) {
+    const host = new URL(origin).hostname.split(".")[0];
+    const local = { library: "desk", "mimir-shelf": "mimir", "reference-shelf": "reference" }[host] ?? host;
+    overrides[`${origin}/agent-manifest.json`] = mockResponse(200, readFileSync(new URL(`../sites/${local}/agent-manifest.json`, import.meta.url), "utf8"), cors);
+  }
+  const report = await checkLive(healthyFetch(overrides));
+  assert.equal(report.ok, true, formatReport(report));
 });
 
 test("checkLive flags missing or unhealthy relay /health", async () => {
