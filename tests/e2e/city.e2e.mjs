@@ -136,6 +136,14 @@ async function main() {
     check(board.orig && board.tampered && board.orig !== board.tampered && board.marked, "the forge shows the original and the changed value, with the change marked", board);
     check(board.pill && !/rgba\(0, 0, 0, 0\)|transparent/.test(board.pill), "the refused verdict is a filled pill", board);
     check(board.paths > 0 && board.curved && board.scheme === "dark", "routes on the map are curves, and the page asks for dark controls", board);
+    // A run delivered after the forge joins the list, but the forged run stays picked, so the
+    // result never sits under another run's name.
+    const forgedRun = await page.eval(`({ picked: document.querySelector("#forge-run").value, newest: document.querySelector("#forge-run option").value })`);
+    await page.click("Play");
+    await page.until(`document.querySelector("#forge-run option").value !== ${JSON.stringify(forgedRun.newest)}`, 180000);
+    await page.click("Pause");
+    const kept = await page.eval(`({ picked: document.querySelector("#forge-run").value, out: document.querySelector("#forge-out").textContent })`);
+    check(kept.picked === forgedRun.picked && kept.out.includes(`Run ${forgedRun.picked.slice(0, 8)}`), "a newer run joins the list, and the forged run stays picked under its result", { forgedRun, picked: kept.picked });
     await page.eval(`document.querySelector("#sybil-go").click()`);
     await page.until(`document.querySelector("#sybil-out li[data-credit]")`, 60000);
     const sybil = await page.eval(`({ verify: [...document.querySelectorAll("#sybil-out [data-verify]")].map((li) => li.dataset.verify), credit: [...document.querySelectorAll("#sybil-out [data-credit]")].map((li) => li.dataset.credit), toy: [...document.querySelectorAll("#sybil-out [data-old-rule]")].map((li) => Number(li.dataset.oldRule)) })`);

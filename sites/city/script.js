@@ -25,6 +25,7 @@ const ui = {
   lastBank: 0,
   lastPanel: 0,
   forgeNewest: "",
+  forgePicked: false,
 };
 
 /**
@@ -466,6 +467,7 @@ function syncTroubleButtons() {
 function openBreak() {
   $("break").hidden = false;
   $("cheat").setAttribute("aria-expanded", "true");
+  ui.forgePicked = false;
   fillForgeRuns();
   $("break").scrollIntoView({ behavior: "smooth", block: "start" });
   $("break-h").focus({ preventScroll: true });
@@ -485,13 +487,14 @@ function fillForgeRuns() {
 }
 
 // While "Break it" is open, a newly delivered run joins the list; the newest is picked until
-// the visitor picks one. Not while the list is open in the visitor's hand.
+// the visitor picks a run or forges one, so a result never sits under another run's name.
+// Not while the list is open in the visitor's hand.
 function refreshForgeRuns() {
   if ($("break").hidden || document.activeElement === $("forge-run") || !ui.city) return;
   const newest = Break.delivered(ui.city)[0]?.id ?? "";
   if (newest === ui.forgeNewest) return;
   const select = $("forge-run");
-  const followNewest = !select.value || select.value === ui.forgeNewest;
+  const followNewest = !ui.forgePicked && (!select.value || select.value === ui.forgeNewest);
   if (followNewest) select.value = "";
   fillForgeRuns();
   if (followNewest && newest) {
@@ -532,6 +535,7 @@ async function tryForge() {
   const runId = $("forge-run").value;
   const i = Number($("forge-link").value);
   if (!runId) return;
+  ui.forgePicked = true;
   const r = await serial(() => Break.forge(ui.city, runId, i));
   if (!r) {
     say($("forge-out"), "That run isn't in the city any more. Pick another.", true);
@@ -860,7 +864,10 @@ $("break-close").addEventListener("click", () => {
   $("cheat").setAttribute("aria-expanded", "false");
   $("cheat").focus();
 });
-$("forge-run").addEventListener("change", fillForgeLinks);
+$("forge-run").addEventListener("change", () => {
+  ui.forgePicked = true;
+  fillForgeLinks();
+});
 $("forge-go").addEventListener("click", tryForge);
 $("sybil-go").addEventListener("click", trySybil);
 $("unplug-go").addEventListener("click", tryUnplug);
