@@ -437,17 +437,24 @@ export class App {
         li.append(safe);
         button.addEventListener("click", App.onBorrow.bind(null, id));
         li.append(button);
-        // The kitchen's own word that a lot no longer exists.
+        // The kitchen's own word that a lot no longer exists, on its own line under Claim, so
+        // the reason reads with "Mark gone", never as part of the claim.
+        const row = document.createElement("p");
+        row.className = "gone-row";
+        const label = document.createElement("label");
+        label.textContent = "Gone because ";
         const reason = document.createElement("select");
-        reason.setAttribute("aria-label", `Why ${item.title} is gone`);
+        reason.setAttribute("aria-label", `Gone because: why ${item.title} is gone`);
         for (const word of Stock.RULES.gone_reasons) {
           reason.append(new Option(word.replace("_", " "), word));
         }
+        label.append(reason);
         const gone = document.createElement("button");
         gone.type = "button";
         gone.textContent = `Mark ${item.title} gone`;
         gone.addEventListener("click", () => App.page.withdraw(id, reason.value));
-        li.append(reason, gone);
+        row.append(label, " ", gone);
+        li.append(row);
       }
       list.append(li);
     }
