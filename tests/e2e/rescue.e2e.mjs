@@ -115,6 +115,14 @@ async function main() {
     const kitchen = await browser.open(`${ORIGIN.kitchen}/`);
     await kitchen.until(`document.querySelector("#request-list")?.textContent.includes(${JSON.stringify(ORIGIN.shelter)})`);
     check(true, "the kitchen's page lists the shelter's card");
+    // Each open lot's gone reason sits on its own labelled line with "Mark gone", not beside Claim.
+    const lotCards = await kitchen.eval(`[...document.querySelectorAll("#catalog-list > li")].filter((li) => li.querySelector("select")).map((li) => {
+      const select = li.querySelector("select"), claim = [...li.querySelectorAll("button")].find((b) => b.textContent.startsWith("Claim "));
+      const row = select.closest(".gone-row");
+      return { row: !!row, label: select.closest("label")?.firstChild?.textContent ?? "", mark: !!row?.querySelector("button")?.textContent.startsWith("Mark "),
+        apart: !!claim && !row?.contains(claim) && claim.getBoundingClientRect().bottom <= select.getBoundingClientRect().top };
+    })`);
+    check(lotCards.length > 0 && lotCards.every((c) => c.row && c.label === "Gone because " && c.mark && c.apart), "each lot's gone reason is labelled and grouped with Mark gone, below Claim", lotCards);
     await kitchen.click("Offer Roasted vegetable trays");
     // The kitchen's own status line, not the card's "Offered: nothing yet".
     await kitchen.until(`document.querySelector("#shelf-status")?.textContent.startsWith("Offered Roasted vegetable trays to")`);

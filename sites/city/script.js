@@ -25,6 +25,7 @@ const ui = {
   lastBank: 0,
   lastPanel: 0,
   forgeNewest: "",
+  forgePicked: false,
 };
 
 /**
@@ -466,6 +467,9 @@ function syncTroubleButtons() {
 function openBreak() {
   $("break").hidden = false;
   $("cheat").setAttribute("aria-expanded", "true");
+  // A forge result still on show keeps its run picked: reopening must not let a newer run
+  // take the selection from under it.
+  if (!$("forge-out").textContent.trim()) ui.forgePicked = false;
   fillForgeRuns();
   $("break").scrollIntoView({ behavior: "smooth", block: "start" });
   $("break-h").focus({ preventScroll: true });
@@ -476,8 +480,12 @@ function fillForgeRuns() {
   const select = $("forge-run");
   const was = select.value;
   // Pressed while the city is still being made, the list waits for it (refreshForgeRuns).
-  const runs = city ? Break.delivered(city).slice(0, 20) : [];
-  ui.forgeNewest = runs[0]?.id ?? "";
+  const all = city ? Break.delivered(city) : [];
+  const runs = all.slice(0, 20);
+  // A picked run that fell out of the newest 20 stays in the list, so its result keeps its name.
+  const kept = ui.forgePicked && was && !runs.some((x) => x.id === was) ? all.find((x) => x.id === was) : null;
+  if (kept) runs.push(kept);
+  ui.forgeNewest = all[0]?.id ?? "";
   select.replaceChildren(...(runs.length ? runs.map(({ id, run, chain }) => el("option", { value: id }, `${run.title}: ${city.parties.get(run.donor).org} to ${city.parties.get(run.receiver).org}, ${clockText(Date.parse(chain.at(-1).at))}`)) : [el("option", { value: "" }, "No run delivered yet: let the city run")]));
   if (runs.some((x) => x.id === was)) select.value = was;
   $("forge-go").disabled = !runs.length;
@@ -485,13 +493,14 @@ function fillForgeRuns() {
 }
 
 // While "Break it" is open, a newly delivered run joins the list; the newest is picked until
-// the visitor picks one. Not while the list is open in the visitor's hand.
+// the visitor picks a run or forges one, so a result never sits under another run's name.
+// Not while the list is open in the visitor's hand.
 function refreshForgeRuns() {
   if ($("break").hidden || document.activeElement === $("forge-run") || !ui.city) return;
   const newest = Break.delivered(ui.city)[0]?.id ?? "";
   if (newest === ui.forgeNewest) return;
   const select = $("forge-run");
-  const followNewest = !select.value || select.value === ui.forgeNewest;
+  const followNewest = !ui.forgePicked && (!select.value || select.value === ui.forgeNewest);
   if (followNewest) select.value = "";
   fillForgeRuns();
   if (followNewest && newest) {
@@ -532,6 +541,7 @@ async function tryForge() {
   const runId = $("forge-run").value;
   const i = Number($("forge-link").value);
   if (!runId) return;
+  ui.forgePicked = true;
   const r = await serial(() => Break.forge(ui.city, runId, i));
   if (!r) {
     say($("forge-out"), "That run isn't in the city any more. Pick another.", true);
@@ -860,7 +870,10 @@ $("break-close").addEventListener("click", () => {
   $("cheat").setAttribute("aria-expanded", "false");
   $("cheat").focus();
 });
-$("forge-run").addEventListener("change", fillForgeLinks);
+$("forge-run").addEventListener("change", () => {
+  ui.forgePicked = true;
+  fillForgeLinks();
+});
 $("forge-go").addEventListener("click", tryForge);
 $("sybil-go").addEventListener("click", trySybil);
 $("unplug-go").addEventListener("click", tryUnplug);

@@ -124,6 +124,7 @@ body > dialog button { margin-right: 8px; }
 ul.catalog { padding-left:0; list-style:none; display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; }
 ul.catalog > li { border-top:1px solid var(--border); padding-top:8px; }
 #loan-list li { margin-bottom:8px; }
+.gone-row { margin:8px 0 0; padding-top:6px; border-top:1px dashed var(--border); color:var(--muted); font-size:.9em; }
 #loan-list button { margin:4px 6px 0 0; padding:6px 10px; }
 pre { background:#f6f8fa; border:1px solid var(--border); border-radius:8px; padding:10px; overflow-x:auto; font-size:.8rem; }
 button.secondary { background:#fff; color:var(--primary); }
