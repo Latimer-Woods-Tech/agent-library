@@ -139,6 +139,11 @@ async function main() {
     // A run delivered after the forge joins the list, but the forged run stays picked, so the
     // result never sits under another run's name.
     const forgedRun = await page.eval(`({ picked: document.querySelector("#forge-run").value, newest: document.querySelector("#forge-run option").value })`);
+    // Close and reopen "Break it" with the result still shown: the reopen must not let the next
+    // delivered run take the selection from under it.
+    await page.eval(`document.querySelector("#break-close").click()`);
+    await page.eval(`document.querySelector("#cheat").click()`);
+    await page.until(`!document.querySelector("#break").hidden`, 5000);
     await page.click("Play");
     await page.until(`document.querySelector("#forge-run option").value !== ${JSON.stringify(forgedRun.newest)}`, 180000);
     await page.click("Pause");
